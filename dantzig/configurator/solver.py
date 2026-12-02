@@ -90,13 +90,13 @@ class ConfigModel:
                 self.x[(slot.id, v)] = var
                 lits.append(var)
             self.m.AddExactlyOne(lits)
-        # enforcement literals: rule id / __stock__:slot:opt -> literal
-        self.guards: dict[str, cp_model.IntVar] = {}
+        # Rule IDs and stock (slot, option) pairs have separate keys.
+        self.guards: dict[str | tuple[str, str], cp_model.IntVar] = {}
         for slot in cat.slots:
             for o in slot.options:
                 if cat.stock_policy == "strict" and not o.available():
                     g = self.m.NewBoolVar(f"__stock__:{slot.id}:{o.id}")
-                    self.guards[f"__stock__:{slot.id}:{o.id}"] = g
+                    self.guards[slot.id, o.id] = g
                     self.m.Add(self.x[(slot.id, o.id)] == 0).OnlyEnforceIf(g)
         for rule in cat.rules:
             g = self.m.NewBoolVar(rule.id)
@@ -269,11 +269,12 @@ def _out(x: Fraction) -> int | float | str:
     return exact_number(x)
 
 
-def _explain_label(cat: Catalog, key: str) -> dict[str, Any]:
-    if key.startswith("__stock__:"):
-        _, sid, oid = key.split(":", 2)
+def _explain_label(cat: Catalog, key: str | tuple[str, str]) -> dict[str, Any]:
+    if isinstance(key, tuple):
+        sid, oid = key
         o = cat.slot(sid).option(oid)
-        return {"id": key, "kind": "stock", "label": f"Sin existencias: {o.label} ({o.stock} disponibles, necesita {o.qty})"}
+        return {"id": f"__stock__:{sid}:{oid}", "kind": "stock",
+                "label": f"Sin existencias: {o.label} ({o.stock} disponibles, necesita {o.qty})"}
     r = cat.rule(key)
     return {"id": r.id, "kind": "rule", "type": r.type, "label": r.label}
 

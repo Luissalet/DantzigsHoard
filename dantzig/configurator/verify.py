@@ -96,7 +96,10 @@ def verify_result(cat: Catalog, result: dict[str, Any], mode: str, objective: li
         return report
     got = key(cat, asg, objective or [], sel if mode == "repair" else None)
     report["violations"] = violations(cat, asg)
-    report["agrees"] = not report["violations"] and (got == ref if result.get("status") == "optimal" else got >= ref)
+    keeps_selections = mode != "complete" or all(asg.get(slot) == option for slot, option in sel.items())
+    report["agrees"] = keeps_selections and not report["violations"] and (
+        got == ref if result.get("status") == "optimal" else got >= ref
+    )
     report["reference_key"] = [float(x) for x in ref]
     report["result_key"] = [float(x) for x in got]
     return report

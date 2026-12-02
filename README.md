@@ -27,7 +27,8 @@ Cada solución se comprueba fuera del solver, y los problemas guardados son inmu
 - `complete`: rellena lo que falta con objetivo lexicográfico (`price`, `count` o cualquier atributo numérico, `min`/`max`) y devuelve la lista de materiales con precios exactos (enteros, decimales o fracciones `"p/q"`).
 - `repair`: cambia el menor número de elecciones, varias a la vez si hace falta, y después optimiza; lista los cambios y los conflictos de partida.
 - `explain`: conjuntos mínimos de elecciones incompatibles y la regla (o la falta de existencias) que los causa.
-- `verify`: contrasta `complete` y `repair` con enumeración exhaustiva independiente (hasta 250.000 combinaciones).
+- `verify`: contrasta `complete` y `repair` con enumeración exhaustiva independiente (hasta 250.000 combinaciones) y comprueba que `complete` conserve las elecciones fijadas.
+- Si cambian las elecciones o el catálogo, la interfaz descarta las respuestas de cálculos anteriores para conservar la selección actual.
 - Estados `optimal`, `feasible`, `infeasible` e `inconclusive`. `seconds` es el presupuesto total de la operación; si una etapa posterior se queda sin tiempo se devuelve la mejor configuración ya encontrada como `feasible`. Incluye un ejemplo (`drive-kit`).
 
 ## Cómo ejecutarlo
@@ -56,7 +57,7 @@ API del planificador: `GET /api/health`, `GET /api/example`, `POST /api/validate
 
 ## Conexión con Faustus y Hoard Hub
 
-`faustus-plugin.json` registra la app como plugin: el Hub la arranca bajo demanda con una comprobación de salud y adaptación de puerto mediante `--port`, y el panel común entrega a Faustus el borrador real del planificador y los resultados mostrados. El acceso de agentes es por MCP stdio (`python -m dantzig.mcp_server`, 16 herramientas); descubrir herramientas no arranca HTTP ni abre datos.
+`faustus-plugin.json` registra la app como plugin: el Hub la arranca bajo demanda con una comprobación de salud y adaptación de puerto mediante `--port`, y el panel común entrega a Faustus el borrador real del planificador y los resultados mostrados. El acceso de agentes es por MCP stdio (`python -m dantzig.mcp_server`, 16 herramientas); descubrir herramientas no arranca HTTP ni abre datos. `GET /api/copilot/info` devuelve los metadatos locales y el último destino conocido. La búsqueda de Faustus se solicita al abrir el panel o con `?recheck=1`.
 
 | Grupo | Herramientas |
 | --- | --- |

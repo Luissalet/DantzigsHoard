@@ -319,3 +319,53 @@ def test_http_seconds_has_no_arbitrary_cap(tmp_path, monkeypatch):
         bad = {"slots": [{"id": "a", "options": [{"id": "x", "price": "1/0"}]}]}
         assert c.post("/api/configurator/catalogs", json=bad).status_code == 422
         assert c.post("/api/configurator/complete", json={"catalog": bad}).status_code == 422
+
+
+def test_stock_guards_keep_slot_and_option_ids_separate():
+    cat = load_catalog({
+        "slots": [
+            {"id": "frame:left", "options": [
+                {"id": "short", "stock": 0}, {"id": "long", "price": 1},
+            ]},
+            {"id": "frame", "options": [
+                {"id": "left:short", "stock": 0}, {"id": "wide", "price": 1},
+            ]},
+        ],
+    })
+
+    result = complete(cat)
+
+    assert result["status"] == "optimal"
+    assert result["configuration"] == {"frame:left": "long", "frame": "wide"}
+    assert result["violations"] == []
+
+
+def test_explain_stock_for_slot_ids_with_colons():
+    cat = load_catalog({
+        "slots": [{"id": "frame:left", "options": [
+            {"id": "short", "label": "Short", "stock": 0}, {"id": "long"},
+        ]}],
+    })
+
+    result = explain(cat, {"frame:left": "short"})
+
+    assert result["status"] == "infeasible"
+    assert result["conflict"]["rules"] == [{
+        "id": "__stock__:frame:left:short",
+        "kind": "stock",
+        "label": "Sin existencias: Short (0 disponibles, necesita 1)",
+    }]
+
+
+@pytest.mark.parametrize("status", ["optimal", "feasible"])
+def test_verify_completion_rejects_replaced_fixed_selections(status):
+    cat = load_catalog({
+        "slots": [{"id": "frame", "options": [{"id": "short"}, {"id": "long"}]}],
+    })
+    result = {
+        "status": status, "selections": {"frame": "short"},
+        "configuration": {"frame": "long"},
+    }
+
+    assert not verify_result(cat, result, "complete")["agrees"]
+    assert verify_result(cat, dict(result, configuration={"frame": "short"}), "complete")["agrees"]

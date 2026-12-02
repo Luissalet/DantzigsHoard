@@ -64,12 +64,18 @@ details summary{cursor:pointer;color:var(--mu)}
 <script>
 const $=s=>document.querySelector(s);
 let catalog=null, catalogId=null, sel={}, last=null;
+let propagationRevision=0;
+let resultRevision=0;
 const num=v=>{if(typeof v==='string'&&v.includes('/')){const [a,b]=v.split('/');return Number(a)/Number(b)}return Number(v)};
 const fmt=(v,c)=>new Intl.NumberFormat('es-ES',{style:'currency',currency:c||'EUR'}).format(num(v));
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 async function api(path,body){const r=await fetch(path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.detail?.toString()||r.statusText);return j}
 function req(extra){return Object.assign({selections:sel},catalogId?{catalog_id:catalogId}:{catalog},extra||{})}
 function label(slot,id){if(id===null)return'— vacío —';const o=catalog.slots.find(s=>s.id===slot).options.find(o=>o.id===id);return o?o.label:id}
+function clearResult(){
+  resultRevision++;
+  $('#out').innerHTML='';
+}
 async function loadList(){
   const [ex,saved]=await Promise.all([api('/api/configurator/examples'),api('/api/configurator/catalogs')]);
   $('#cat').innerHTML=ex.map(e=>`<option value="ex:${esc(e.id)}">${esc(e.name)} (ejemplo)</option>`).join('')+saved.map(c=>`<option value="db:${esc(c.id)}">${esc(c.name)} · ${esc(c.created)}</option>`).join('');
@@ -77,7 +83,7 @@ async function loadList(){
 async function pick(v){
   const [k,id]=[v.slice(0,2),v.slice(3)];
   if(k==='ex'){catalog=await api('/api/configurator/examples/'+id);}else{catalog=(await api('/api/configurator/catalogs/'+id)).catalog;}
-  catalogId=id;sel={};$('#json').value=JSON.stringify(catalog,null,2);await refresh();
+  catalogId=id;sel={};clearResult();$('#json').value=JSON.stringify(catalog,null,2);await refresh();
 }
 function renderSlots(pr){
   const rows=pr?Object.fromEntries(pr.slots.map(s=>[s.slot,s])):{};
@@ -89,21 +95,31 @@ function renderSlots(pr){
     const flag=s.id in sel?(r.selection_ok===false?'<span class="bad" title="No encaja con el resto">✕</span>':'<span class="good">✓</span>'):(r.forced!==undefined&&r.forced!==null&&r.viable.length===1?'<span class="warn" title="Única opción posible">!</span>':'');
     return `<div class="slot"><label for="s-${esc(s.id)}">${esc(s.label)}</label><select id="s-${esc(s.id)}" data-slot="${esc(s.id)}">${opts.join('')}</select><span class="flag">${flag}</span></div>`;
   }).join('');
-  document.querySelectorAll('#slots select').forEach(e=>e.onchange=async()=>{const v=e.value;if(v==='__unset__')delete sel[e.dataset.slot];else sel[e.dataset.slot]=v==='__none__'?null:v;await refresh();});
+  document.querySelectorAll('#slots select').forEach(e=>e.onchange=async()=>{const v=e.value;if(v==='__unset__')delete sel[e.dataset.slot];else sel[e.dataset.slot]=v==='__none__'?null:v;clearResult();await refresh();});
 }
 async function refresh(){
+  const revision=++propagationRevision;
   renderSlots(null);
-  try{const pr=await api('/api/configurator/propagate',req());renderSlots(pr);
+  try{
+    const pr=await api('/api/configurator/propagate',req());
+    if(revision!==propagationRevision)return;
+    renderSlots(pr);
     const forced=pr.slots.filter(s=>!s.is_set&&s.viable.length===1).map(s=>`${catalog.slots.find(x=>x.id===s.slot).label}: ${label(s.slot,s.viable[0])}`);
     $('#state').innerHTML=(pr.consistent?'<span class="good">Las elecciones encajan.</span>':'<span class="bad">Las elecciones no encajan entre sí.</span>')+(forced.length?` <span class="warn">Obligado: ${esc(forced.join('; '))}</span>`:'')+(pr.status==='inconclusive'?' <span class="warn">Algunas opciones no se pudieron comprobar a tiempo.</span>':'');
-  }catch(e){$('#state').innerHTML=`<span class="bad">${esc(e.message)}</span>`}
+  }catch(e){
+    if(revision===propagationRevision)$('#state').innerHTML=`<span class="bad">${esc(e.message)}</span>`;
+  }
 }
 function statusPill(s){const m={optimal:['óptimo','good'],feasible:['válido, sin prueba de óptimo','warn'],infeasible:['imposible','bad'],inconclusive:['sin respuesta a tiempo','warn']}[s]||[s,''];return `<span class="pill ${m[1]}">${m[0]}</span>`}
 function conflicts(list){return (list||[]).map(c=>`<div class="conf">${c.selections.map(s=>`<b>${esc(catalog.slots.find(x=>x.id===s.slot).label)}</b>: ${esc(label(s.slot,s.option))}`).join(' + ')}<div class="muted">${c.rules.map(r=>esc(r.label)).join(' · ')}</div></div>`).join('')}
 function bomTable(b){return `<table><tr><th>Elemento</th><th>Opción</th><th class="n">Ud.</th><th class="n">Precio</th><th class="n">Total</th></tr>${b.lines.map(l=>`<tr><td>${esc(l.slot_label)}</td><td>${esc(l.label)}</td><td class="n">${l.qty}</td><td class="n">${fmt(l.unit_price,b.currency)}</td><td class="n">${fmt(l.total,b.currency)}</td></tr>`).join('')}<tr><th colspan="4">Total</th><th class="n">${fmt(b.total,b.currency)}</th></tr></table>`}
 async function act(op){
+  const revision=++resultRevision;
   $('#out').innerHTML='<span class="muted">Calculando…</span>';
-  try{const r=await api('/api/configurator/'+op,req({save:op==='complete'||op==='repair'}));last=r;let h='';
+  try{
+    const r=await api('/api/configurator/'+op,req({save:op==='complete'||op==='repair'}));
+    if(revision!==resultRevision)return;
+    last=r;let h='';
     if(op==='complete'){h=`<h2>Configuración completa ${statusPill(r.status)}</h2>`+(r.bom?bomTable(r.bom):'')+(r.conflict?`<p class="bad">No hay forma de completar con estas elecciones:</p>`+conflicts([r.conflict]):'');
       if(r.configuration){sel=Object.assign({},r.configuration);await refresh();}}
     if(op==='repair'){h=`<h2>Reparación ${statusPill(r.status)}</h2>`;
@@ -114,12 +130,14 @@ async function act(op){
     if(op==='explain'){h=r.status==='feasible'?'<p class="good">Las elecciones encajan: no hay conflicto.</p>':r.status==='inconclusive'?'<p class="warn">No se pudo decidir a tiempo.</p>':`<h2>Conflictos mínimos</h2><p class="muted">Cada bloque es un grupo de elecciones que no pueden ir juntas; quitar cualquiera de ellas deshace ese conflicto.${r.exhaustive?'':' Puede haber más.'}</p>`+conflicts(r.conflicts)}
     if(op==='verify'){h=`<h2>Comprobación independiente</h2><p>${r.agrees?'<span class="good">El resultado del motor coincide con la enumeración exhaustiva.</span>':'<span class="bad">Discrepancia con la enumeración.</span>'}</p><p class="muted">${r.space.toLocaleString('es-ES')} combinaciones revisadas. Completar: ${r.complete.agrees?'coincide':'no coincide'} · Reparar: ${r.repair.agrees?'coincide':'no coincide'}.</p>`}
     if(r.record_id)h+=`<p class="muted">Guardado como ${esc(r.record_id)}</p>`;
-    $('#out').innerHTML=h;
-  }catch(e){$('#out').innerHTML=`<p class="bad">${esc(e.message)}</p>`}
+    if(revision===resultRevision)$('#out').innerHTML=h;
+  }catch(e){
+    if(revision===resultRevision)$('#out').innerHTML=`<p class="bad">${esc(e.message)}</p>`;
+  }
 }
 $('#cat').onchange=e=>pick(e.target.value);
 $('#b-complete').onclick=()=>act('complete');$('#b-repair').onclick=()=>act('repair');$('#b-explain').onclick=()=>act('explain');$('#b-verify').onclick=()=>act('verify');
-$('#b-clear').onclick=async()=>{sel={};$('#out').innerHTML='';await refresh()};
+$('#b-clear').onclick=async()=>{sel={};clearResult();await refresh()};
 $('#b-save').onclick=async()=>{try{const c=JSON.parse($('#json').value);const r=await api('/api/configurator/catalogs',c);$('#save-msg').textContent='Guardado.';await loadList();$('#cat').value='db:'+r.id;await pick('db:'+r.id)}catch(e){$('#save-msg').textContent=e.message}};
 (async()=>{await loadList();await pick($('#cat').value)})();
 </script>
