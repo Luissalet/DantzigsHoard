@@ -40,9 +40,9 @@ details summary{cursor:pointer;color:var(--mu)}
     <label class="muted" for="cat">Catálogo</label>
     <select id="cat"></select>
     <h2>Elecciones</h2>
-    <div id="slots"></div>
+    <div id="slots" inert></div>
     <div id="state" class="muted"></div>
-    <div class="row">
+    <div class="row" id="catalog-actions" inert>
       <button class="primary" id="b-complete">Completar al menor precio</button>
       <button id="b-repair">Reparar</button>
       <button id="b-explain">¿Por qué no encaja?</button>
@@ -64,6 +64,7 @@ details summary{cursor:pointer;color:var(--mu)}
 <script>
 const $=s=>document.querySelector(s);
 let catalog=null, catalogId=null, sel={}, last=null;
+let catalogChoice='', catalogRevision=0;
 let propagationRevision=0;
 let resultRevision=0;
 const num=v=>{if(typeof v==='string'&&v.includes('/')){const [a,b]=v.split('/');return Number(a)/Number(b)}return Number(v)};
@@ -81,9 +82,33 @@ async function loadList(){
   $('#cat').innerHTML=ex.map(e=>`<option value="ex:${esc(e.id)}">${esc(e.name)} (ejemplo)</option>`).join('')+saved.map(c=>`<option value="db:${esc(c.id)}">${esc(c.name)} · ${esc(c.created)}</option>`).join('');
 }
 async function pick(v){
+  const revision=++catalogRevision;
+  const controls=[$('#slots'),$('#catalog-actions')];
+  controls.forEach(control=>control.inert=true);
+  propagationRevision++;
+  clearResult();
+  $('#state').textContent='';
   const [k,id]=[v.slice(0,2),v.slice(3)];
-  if(k==='ex'){catalog=await api('/api/configurator/examples/'+id);}else{catalog=(await api('/api/configurator/catalogs/'+id)).catalog;}
-  catalogId=id;sel={};clearResult();$('#json').value=JSON.stringify(catalog,null,2);await refresh();
+  try{
+    const next=k==='ex'
+      ? await api('/api/configurator/examples/'+id)
+      : (await api('/api/configurator/catalogs/'+id)).catalog;
+    if(revision!==catalogRevision)return;
+    catalog=next;
+    catalogChoice=v;
+    catalogId=id;
+    sel={};
+    $('#json').value=JSON.stringify(catalog,null,2);
+  }catch(e){
+    if(revision===catalogRevision){
+      $('#cat').value=catalogChoice;
+      $('#state').innerHTML=`<span class="bad">${esc(e.message)}</span>`;
+    }
+    return;
+  }finally{
+    if(revision===catalogRevision)controls.forEach(control=>control.inert=!catalog);
+  }
+  await refresh();
 }
 function renderSlots(pr){
   const rows=pr?Object.fromEntries(pr.slots.map(s=>[s.slot,s])):{};
