@@ -1,5 +1,7 @@
 # Dantzig's Hoard
 
+*English version: [README.en.md](README.en.md).*
+
 Planificador de taller y configurador de catálogos con restricciones, en local.
 
 ![Dantzig's Hoard](app-icon.png)

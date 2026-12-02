@@ -1,0 +1,98 @@
+# Dantzig's Hoard
+
+*Versión en español: [README.md](README.md).*
+
+Local workshop planner and constraint-based catalog configurator.
+
+![Dantzig's Hoard](app-icon.png)
+
+## Overview
+
+Dantzig's Hoard uses the in-process CP-SAT solver from OR-Tools. Its two modules share a SQLite store and are available through HTTP and MCP. The **planner** schedules jobs on alternative resources. The **configurator** selects catalog components subject to compatibility rules.
+
+The planner checks every returned schedule independently of the solver. Saved problems are immutable. Saving a variant creates a new ID, and each run stores the normalized problem it solved. The planner and configurator calculate results without a language model.
+
+## Features
+
+**Planner** (`/`)
+
+- Assigns each job to exactly one compatible resource, without interruption, using integer times. Supports precedence, release times, due dates with weighted tardiness, hard deadlines, and minimum gaps between successive jobs from different families on the same resource.
+- Resource calendars use half-open downtime intervals for closures and maintenance. The solver merges overlapping and adjacent intervals while the saved problem retains the original windows.
+- Optimizes weighted tardiness and makespan lexicographically in either order. The second stage fixes the first objective only after proving its optimum. Both stages share the search budget.
+- Reports `optimal`, `feasible` (a verified schedule without proof of optimality), `infeasible` (no plan meets the constraints and horizon), or `unknown` (the search was inconclusive). When there is a schedule, `objective_bounds.primary` and `objective_bounds.secondary` report the available bounds. The secondary bound can be null.
+- Rejects precedence cycles with a specific message. With no explicit horizon, the solver derives one from release times, downtime, job durations, and family-change gaps.
+- Provides a form-based editor, a timeline and equivalent table, downtime markers and a text calendar summary, objective comparison, a saved history of problems and runs, and a browser draft that survives reloads.
+- Imports a problem or the problem from a single run. Exports the current problem, a single run, or compared runs as JSON. `POST /api/exports` saves the document and returns a download link.
+
+**Configurator** (`/configurator`)
+
+- Catalogs have required and optional slots, with prices, quantities, stock, and option attributes. Rules include `requires`, `excludes`, `compare` (attribute-to-attribute or attribute-to-constant comparisons, with a factor and offset), and `sum`. `stock_policy` defaults to `strict` and can be set to `ignore`.
+- `propagate` shows which choices remain possible given the selections in other slots, which choices are forced, and whether the current selections fit. It returns `ok` or `inconclusive` and keeps options it could not rule out within the search budget.
+- `complete` fills unset slots while retaining selections. It defaults to minimizing price and accepts lexicographic objectives over `price`, `count`, or numeric attributes (`min` or `max`). Its bill of materials reports exact prices as integers, decimals, or `"p/q"` fractions.
+- `repair` minimizes the number of changed selections, then applies the requested objectives. It reports the changes and any original conflicts it finds.
+- `explain` looks for minimal sets of incompatible selections and the rules or stock constraints behind them. An `infeasible` response includes up to six conflicts and the `minimal` and `exhaustive` flags, which indicate whether minimality was established and whether the search was exhaustive. A `feasible` or `inconclusive` response includes an empty `conflicts` list.
+- `verify` checks `complete` and `repair` against independent exhaustive enumeration, with a limit of 250,000 combinations, and checks that `complete` keeps the fixed selections.
+- When the selections or the catalog change, the interface discards responses from earlier calculations so the current selection is kept.
+- `complete` and `repair` return `optimal`, `feasible`, `infeasible`, or `inconclusive`. A later stage that runs out of time preserves the best configuration found so far as `feasible`. `seconds` sets the search budget (10 by default). `verify` applies it separately to its completion and repair searches, and enumeration runs separately.
+- The interface opens example (`drive-kit`) and saved catalogs, edits catalog JSON, saves new catalogs, and records completion and repair runs. Both the planner and configurator screens are in Spanish.
+
+## Running locally
+
+Requires Python 3.11 or later.
+
+```powershell
+python -m venv .venv
+.venv\Scripts\pip install -e .
+.venv\Scripts\python -m dantzig          # http://127.0.0.1:5241/
+```
+
+`--port` changes the listening port. `DANTZIG_DATA` changes the folder for the SQLite store and the copilot's data-space ID. In a checkout, the default is `data/` beside the project files, ignored by Git.
+
+Planner API. `GET /api/health`, `GET /api/example`, `POST /api/validate`, `POST /api/problems`, `POST /api/solve` (body `{"problem": ..., "seconds": 10}`), `GET /api/records`, `GET /api/records/{key}`, `POST /api/exports`, and `GET /api/exports/{key}`. An export takes `document` and an optional `kind` (`problem` or `results`).
+
+Configurator API (under `/api/configurator`). `GET /examples` and `GET /examples/{key}` read bundled examples. `GET /catalogs`, `POST /catalogs`, and `GET /catalogs/{key}` list, save, and retrieve catalogs. `POST /{operation}` accepts `propagate`, `complete`, `repair`, `explain`, or `verify`. Pass an inline `catalog` or a saved or example `catalog_id`, and use a `selections` map from slot ID to option ID or `null` for an explicitly empty optional slot. `save: true` records the run and returns `record_id`.
+
+Interactive API documentation is at `/docs` and the schema is at `/openapi.json`.
+
+## Planner semantics
+
+- `durations` maps each compatible resource to a positive duration.
+- `release` is the earliest start. `after` lists jobs that must finish first.
+- `due` is a preferred finish time. Positive lateness is multiplied by `weight`. `deadline` is a hard limit.
+- `family_change` measures elapsed time between jobs and can run through downtime.
+- With `unavailability: {"Lathe": [{"start": 10, "end": 20}]}`, a job can finish at 10 or start at 20. The solver clips downtime to the planning horizon.
+- Durations and dates must share a unit and a time origin.
+- The planner models exclusive resources and indivisible jobs. Shared workers, routes, and inventory are outside its scope. The configurator checks logical compatibility. Physical and strength calculations require a separate check.
+
+## Connecting to Faustus and Hoard Hub
+
+`faustus-plugin.json` describes on-demand startup through the Hub, a health check, and port selection through `--port`. The shared copilot can read the planner's current draft and displayed results. `GET /api/copilot/info` returns the local metadata and the last known destination; Faustus is looked up when the panel opens or with `?recheck=1`. The copilot exposes `GET /api/copilot/info`, `GET /api/copilot/panel.js`, `GET /api/copilot/launcher.js`, and `POST /api/copilot/proxy`. Set `DANTZIG_FAUSTUS_URL` or the shared `HOARD_FAUSTUS_URL` to configure the Faustus address. `HOARD_FAUSTUS_TOKEN` supplies the relay credential and `HOARD_HUB_URL` sets the Hub address for placement lookup.
+
+The MCP stdio entry point is `python -m dantzig.mcp_server`. Discovery of its 16 native tools is independent of the HTTP service and scheduling database.
+
+| Group | Tools |
+| --- | --- |
+| Planning, read-only hints for Plan mode | `dantzig_example`, `dantzig_validate` |
+| Planning, calculation and records | `dantzig_solve`, `dantzig_save_problem`, `dantzig_export`, `dantzig_records`, `dantzig_record` |
+| Configuration, catalogs | `dantzig_config_examples`, `dantzig_config_example`, `dantzig_config_save_catalog`, `dantzig_config_catalogs` |
+| Configuration, calculation | `dantzig_config_propagate`, `dantzig_config_complete`, `dantzig_config_repair`, `dantzig_config_explain`, `dantzig_config_verify` |
+
+The manifest requests `constraint-scheduling`, `spec-driven-development`, and `verification-loop` from the family skill library. Manage them in the Hub's Skills tab. When the local shelf is populated, MCP includes the available skills in its instructions, offers `skill-<slug>` prompts, and adds `skills_list`, `skill_read`, `skills_library`, and `skills_assign`. `DANTZIG_DATA_DIR` selects the folder containing the skill shelf, which defaults to `data/` beside the manifest. Set `HOARD_SKILLS=0` to disable this MCP integration.
+
+## Project structure
+
+| Path | Contents |
+| --- | --- |
+| `dantzig/solver.py`, `dantzig/models.py`, `dantzig/service.py` | Planner model, schemas, and service |
+| `dantzig/app.py`, `dantzig/static/` | HTTP app and planner interface |
+| `dantzig/configurator/` | Configurator catalog, rules, solver, verification, API, MCP tools, and interface |
+| `dantzig/mcp_server.py` | MCP server |
+| `dantzig/hoard_link/` | Shared Hoard family code |
+| `tests/` | Planner, calendar, configurator, HTTP, and MCP tests |
+| `data/` | Local SQLite store for problems, runs, catalogs, and exports |
+
+Run `python -m pip install pytest` in the project environment, then `python -m pytest -q`. The project already installs `httpx`.
+
+## Credits
+
+[OR-Tools](https://developers.google.com/optimization/scheduling/job_shop) (Apache 2.0, Google) runs in-process. The bundled examples use synthetic data.
