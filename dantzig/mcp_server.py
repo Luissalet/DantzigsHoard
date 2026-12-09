@@ -51,6 +51,12 @@ def dantzig_replan_draft(record_id: str, cutoff: int) -> dict:
     return service.replan_draft(record_id, cutoff)
 
 
+@mcp.tool()
+def dantzig_deadline_variant(record_id: str, name: str | None = None) -> dict:
+    """Save a variant of an infeasible run with hard deadlines treated as due dates. Reports exceeded deadlines."""
+    return service.deadline_variant(record_id, name)
+
+
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
 def dantzig_configuration_draft(record_id: str, resource: str = "Preparation") -> dict:
     """Create an editable planning draft from a saved bill of materials, without estimated times."""

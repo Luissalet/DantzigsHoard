@@ -146,10 +146,41 @@ def export_document(document: dict | list[dict], kind: str = "problem"):
     return {"id": record["id"], "url": f"/api/exports/{record['id']}", "filename": filename, "uri": record["uri"]}
 
 
-def solve_problem(problem: dict, seconds: float = 10):
+def run_problem(problem: dict, seconds: float) -> dict:
     request = SolveRequest(problem=problem, seconds=seconds)
-    result = solve(request.problem, request.seconds)
-    return save("run", {"name": request.problem.name, "problem": request.problem.model_dump(), "result": result})
+    return {"name": request.problem.name, "problem": request.problem.model_dump(),
+            "result": solve(request.problem, request.seconds)}
+
+
+def solve_problem(problem: dict, seconds: float = 10):
+    return save("run", run_problem(problem, seconds))
+
+
+def deadline_variant(key: str, name: str | None = None) -> dict:
+    original = load(key)
+    if original["kind"] != "run" or original["result"]["status"] != "infeasible":
+        raise KeyError(key)
+
+    draft = original["problem"]
+    deadlines = {}
+    for job in draft["jobs"]:
+        if job.get("deadline") is not None:
+            deadlines[job["id"]] = job["deadline"]
+            job.update(due=job["deadline"], deadline=None)
+    if not deadlines:
+        raise KeyError(key)
+
+    draft["name"] = name or f"{original['name']} \u00b7 Plazos flexibles"
+    draft["objective"] = "tardiness_then_makespan"
+    variant = run_problem(draft, 10)
+    exceeded = [
+        {"job": row["job"], "deadline": deadlines[row["job"]], "end": row["end"],
+         "delay": row["end"] - deadlines[row["job"]]}
+        for row in variant["result"]["schedule"]
+        if row["job"] in deadlines and row["end"] > deadlines[row["job"]]
+    ]
+    variant["deadline_review"] = {"original_uri": original["uri"], "exceeded": exceeded}
+    return save("run", variant)
 
 
 def replan_draft(key: str, cutoff: int) -> dict:

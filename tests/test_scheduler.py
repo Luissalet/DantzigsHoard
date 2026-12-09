@@ -313,3 +313,26 @@ def test_replan_from_cutoff_keeps_work_in_progress(tmp_path, monkeypatch):
         assert [row["start"] for row in result["schedule"]] == [0, 8]
         original = client.get("/api/records/" + run["id"]).json()
         assert original["problem"]["jobs"][0]["fixed_start"] is None
+
+
+def test_deadline_variant_keeps_other_constraints_and_the_original(tmp_path, monkeypatch):
+    monkeypatch.setenv("DANTZIG_DATA", str(tmp_path))
+    problem = {
+        "name": "Fictional backlog", "resources": ["Bench"],
+        "jobs": [{"id": "A", "durations": {"Bench": 5}, "deadline": 3}],
+        "unavailability": {"Bench": [{"start": 0, "end": 4}]},
+    }
+    with TestClient(app) as client:
+        original = client.post("/api/solve", json={"problem": problem}).json()
+        assert original["result"]["status"] == "infeasible"
+        original_url = "/api/records/" + original["id"]
+        response = client.post(original_url + "/deadline-variant")
+        response.raise_for_status()
+        variant = response.json()
+        assert variant["result"]["schedule"] == [{"job": "A", "resource": "Bench", "start": 4, "end": 9}]
+        assert variant["deadline_review"] == {
+            "original_uri": original["uri"],
+            "exceeded": [{"job": "A", "deadline": 3, "end": 9, "delay": 6}],
+        }
+        assert client.get(original_url).json()["problem"]["jobs"][0]["deadline"] == 3
+        assert client.get("/api/records/" + variant["id"]).json()["deadline_review"] == variant["deadline_review"]

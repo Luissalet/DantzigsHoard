@@ -600,6 +600,52 @@ function replanControls(run) {
   return panel;
 }
 
+function deadlineVariantAction(run) {
+  const panel = node("div", undefined, "deadline-review");
+  const button = node("button", tr("Calcular con plazos flexibles", "Calculate with flexible deadlines"));
+  button.type = "button";
+  const status = node("p", undefined, "help");
+  status.setAttribute("role", "status");
+  const note = node("p", tr("Trata los límites obligatorios como fechas deseadas y prioriza las entregas.",
+    "Treat hard deadlines as due times and prioritize deliveries."), "help");
+  button.onclick = async () => {
+    const version = epoch;
+    button.disabled = true;
+    status.textContent = tr("Calculando variante…", "Calculating variant…");
+    try {
+      const query = new URLSearchParams({ name: run.name + tr(" · Plazos flexibles", " · Flexible deadlines") });
+      const variant = await api("/api/records/" + encodeURIComponent(run.id) + "/deadline-variant?" + query, {});
+      if (epoch === version && panel.isConnected) await openRecord(variant.id);
+      await history();
+    } catch (error) {
+      status.textContent = tr("No se pudo calcular la variante. Vuelve a intentarlo.",
+        "Could not calculate the variant. Try again.");
+    } finally {
+      button.disabled = false;
+    }
+  };
+  panel.append(note, button, status);
+  return panel;
+}
+
+function deadlineReview(run) {
+  const panel = node("div", undefined, "deadline-review");
+  panel.append(node("h4", tr("Límites originales", "Original deadlines")));
+  const original = node("a", tr("Abrir cálculo original", "Open original run"));
+  original.href = "#/record/" + run.deadline_review.original_uri.split("/").at(-1);
+  panel.append(original);
+  const items = run.deadline_review.exceeded;
+  if (items.length) {
+    const list = node("ul");
+    for (const { job, deadline, end, delay } of items) {
+      list.append(node("li", job + tr(": límite " + deadline + ", termina en " + end,
+        ": deadline " + deadline + ", finishes at " + end) + " (+" + delay + " " + run.problem.unit + ")"));
+    }
+    panel.append(list);
+  }
+  return panel;
+}
+
 function drawPlan(run) {
   const r = run.result;
   const section = node("article", undefined, "plan");
@@ -612,10 +658,14 @@ function drawPlan(run) {
     ),
   );
   section.append(node("p", labels[r.status] || r.status, "status"));
+  if (run.deadline_review) section.append(deadlineReview(run));
   if (!r.schedule.length) {
     section.append(node("p", lang === "en"
       ? (r.status === "infeasible" ? "No plan fits the constraints and horizon." : "The search reached its time limit.")
       : r.message));
+    if (r.status === "infeasible" && run.problem.jobs.some(job => job.deadline != null)) {
+      section.append(deadlineVariantAction(run));
+    }
     return section;
   }
   const summary = node("p", undefined, "summary");

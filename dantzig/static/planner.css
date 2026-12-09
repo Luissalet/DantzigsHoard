@@ -396,6 +396,9 @@ tbody tr:last-child td {
 .sequence-filters [role="status"] { flex-basis: 100%; margin: 0; }
 .sequence-filters [role="status"]:empty { display: none; }
 
+.deadline-review { margin-block: 12px; overflow-wrap: anywhere; }
+.deadline-review h4 { margin: 0 0 6px; }
+.deadline-review p[role="status"]:empty { display: none; }
 .plan-capacity { margin-block: 14px; }
 .plan-capacity h4 { margin: 0 0 4px; }
 .plan-deliveries { margin: 0 0 12px; }

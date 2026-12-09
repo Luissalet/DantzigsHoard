@@ -187,6 +187,14 @@ def replan_draft(key: str, cutoff: int):
         raise HTTPException(404, "Este documento no tiene una secuencia calculada")
 
 
+@app.post("/api/records/{key}/deadline-variant")
+def deadline_variant(key: str, name: str | None = None):
+    try:
+        return service.deadline_variant(key, name)
+    except KeyError:
+        raise HTTPException(404, "El cálculo no tiene límites obligatorios que flexibilizar")
+
+
 @app.get("/api/records/{key}/preparation")
 def configuration_draft(key: str, resource: str = "Preparation"):
     try:
