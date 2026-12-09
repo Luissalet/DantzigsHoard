@@ -2,11 +2,13 @@
 
 from hashlib import sha256
 from itertools import count
+import json
 from pathlib import Path, PurePosixPath
 from tempfile import NamedTemporaryFile
 from urllib.parse import quote, unquote
 
 from . import orders, service
+from .models import Problem
 from .hoard_link import family
 
 ATLAS_PROJECT = "hoard://atlas/project/"
@@ -29,16 +31,17 @@ def projects(query: str = "") -> dict:
     ]}
 
 
-def order_files(project_id: str, query: str = "", offset: int = 0) -> dict:
+def order_files(project_id: str, query: str = "", offset: int = 0, file_format: str = "csv") -> dict:
     page_size = 100
-    answer = _call("atlas_files_search", {"project_id": project_id, "query": (query + " .csv").strip(),
+    suffix = "." + file_format
+    answer = _call("atlas_files_search", {"project_id": project_id, "query": (query + " " + suffix).strip(),
                                         "availability": "present", "limit": page_size, "offset": offset})
     if not answer:
         return {"ok": False, "items": [], "next_offset": None}
     items = []
     for row in answer["files"]:
         path = Path(row.get("relative_path") or row["path"])
-        if path.suffix.casefold() == ".csv":
+        if path.suffix.casefold() == suffix:
             items.append({"id": row["id"], "name": row.get("title") or path.name,
                           "uri": row.get("uri") or ATLAS_FILE + quote(row["id"], safe="")})
     return {"ok": True, "items": items, "next_offset": offset + page_size if answer.get("has_more") else None}
@@ -70,8 +73,19 @@ def file_draft(file_id: str) -> dict:
         text = data.decode("utf-8-sig")
     except UnicodeDecodeError:
         text = data.decode("cp1252")
+    address = ATLAS_FILE + quote(file["id"], safe="")
+    if path.suffix.casefold() == ".json":
+        try:
+            draft = Problem.model_validate_json(text).model_dump()
+        except ValueError:
+            return {"ok": False, "reason": "invalid_problem_json"}
+        sources = list(dict.fromkeys([draft["source_uri"], *draft["additional_sources"]]))
+        draft["additional_sources"] = [source for source in sources if source and source != address]
+        draft["source_uri"] = address
+        return {"ok": True, "draft": draft, "format": "json"}
+
     draft = orders.import_csv(text, file.get("title") or path.stem)
-    draft["source_uri"] = ATLAS_FILE + quote(file["id"], safe="")
+    draft["source_uri"] = address
     return {"ok": True, "draft": draft}
 
 
@@ -80,6 +94,8 @@ def append_orders(file_id: str, draft: dict) -> dict:
     if not response["ok"]:
         return response
 
+    if response.get("format") == "json":
+        raise ValueError("Para añadir pedidos al borrador, elige un CSV de pedidos.")
     incoming = response["draft"]
     current_jobs = draft.get("jobs", [])
     occupied = {job["id"] for job in current_jobs}
@@ -141,6 +157,22 @@ def publish_project(record_id: str) -> dict:
 
 def publish_csv(record_id: str) -> dict:
     table = service.record_csv(record_id)
+    return _publish_file(record_id, Path(table["filename"]).stem, "csv", table["csv"].encode("utf-8-sig"))
+
+
+def publish_problem(record_id: str) -> dict:
+    record = service.load(record_id)
+    if record["kind"] == "run":
+        problem = record["problem"]
+    elif record["kind"] == "problem":
+        problem = {key: value for key, value in record.items() if key not in {"id", "kind", "uri"}}
+    else:
+        raise KeyError(record_id)
+    content = json.dumps(problem, ensure_ascii=False, indent=2) + "\n"
+    return _publish_file(record_id, "plan", "json", content.encode("utf-8"))
+
+
+def _publish_file(record_id: str, stem: str, extension: str, data: bytes) -> dict:
     project = publish_project(record_id)
     if not project.get("uri"):
         return {"ok": False}
@@ -148,14 +180,12 @@ def publish_csv(record_id: str) -> dict:
     folder = _call("atlas_location", {"project_id": project_id, "area": "hoard", "app": "dantzig"})
     if not folder:
         return {"ok": False}
-    data = table["csv"].encode("utf-8-sig")
-    stem = Path(table["filename"]).stem
     fingerprint = sha256(data).hexdigest()[:12]
     base = f"{stem}-{record_id}-{fingerprint}"
     staging = None
     try:
         for index in count(1):
-            filename = base + (f"-{index}" if index > 1 else "") + ".csv"
+            filename = base + (f"-{index}" if index > 1 else "") + "." + extension
             destination = Path(folder["path"]) / filename
             if destination.exists():
                 if destination.read_bytes() == data:
@@ -176,7 +206,7 @@ def publish_csv(record_id: str) -> dict:
         "project_id": project_id,
         "relative_path": PurePosixPath(folder["relative_path"], filename).as_posix(),
         "app": "dantzig",
-        "request_id": "dantzig:csv:" + filename,
+        "request_id": f"dantzig:{extension}:{filename}",
     })
     if not result:
         return {"ok": False, "reason": "registration_pending", "project_uri": project["uri"]}

@@ -64,6 +64,7 @@ Interactive API documentation is at `/docs` and the schema is at `/openapi.json`
 - `family_change` measures elapsed time between jobs and can run through downtime.
 - In a resource calendar, select Add recurring closure and enter the start, end, interval and total occurrences, including the first. The JSON field is `recurring_unavailability: {"Lathe": [{"start": 10, "end": 20, "every": 24, "repetitions": 5}]}`. Closures within the scheduled time appear in the timeline and reduce available capacity.
 - If a run with hard deadlines is infeasible, Calculate with flexible deadlines uses those deadlines as due times and prioritizes deliveries. The variant shows which jobs exceed their original deadlines and links to the original run.
+- On a saved problem or run, Save plan in Atlas registers its full scheduling conditions as JSON. Choose JSON plan in the Atlas picker to reopen the jobs, resources and calendars in an editable draft with links to the source file and earlier sources.
 - Select a resource or the late-job count in the summary to jump to the matching rows. Select a timeline bar to jump to the exact job row. If a filter hides the row, the planner adjusts it.
 - With `unavailability: {"Lathe": [{"start": 10, "end": 20}]}`, a job can finish at 10 or start at 20. The solver clips downtime to the planning horizon.
 - Import CSV or JSON from the planner. The CSV template uses a row per job and resource pair with `job/resource/duration` columns. Optional columns include due times and predecessors separated by `|`.

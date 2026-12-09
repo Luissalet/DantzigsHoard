@@ -48,7 +48,11 @@
         <div class="atlas-picker">
           <label><span data-en="Project">Proyecto</span><select id="atlas-project" disabled></select></label>
           <label><span data-en="Filter files">Filtrar archivos</span><input id="atlas-file-query" type="search" disabled></label>
-          <label><span data-en="Order CSV">CSV de pedidos</span><select id="atlas-file" disabled></select></label>
+          <label><span data-en="File format">Formato</span><select id="atlas-format">
+            <option value="csv" data-en="Order CSV">CSV de pedidos</option>
+            <option value="json" data-en="JSON plan">Plan JSON</option>
+          </select></label>
+          <label><span data-en="File">Archivo</span><select id="atlas-file" disabled></select></label>
           <div class="actions">
             <button type="button" id="atlas-use-file" disabled data-en="Import CSV">Importar CSV</button>
             <button type="button" id="atlas-append-file" disabled data-en="Add orders to draft">Añadir pedidos al borrador</button>
@@ -57,7 +61,7 @@
           <p id="atlas-picker-state" class="help" role="status"></p>
         </div>
         <div class="actions">
-          <label><span data-en="Project or CSV file address">Dirección del proyecto o del archivo CSV</span><input id="project-address" /></label>
+          <label><span data-en="Project or file address">Dirección del proyecto o del archivo</span><input id="project-address" /></label>
           <button type="button" id="project-import"><span data-en="Import from address">Importar dirección</span></button>
         </div>
       </details>

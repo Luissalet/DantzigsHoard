@@ -256,7 +256,7 @@ export function familySearch() {
 export function recordActions() {
   const block = document.getElementById("record-actions");
   let activeUri;
-  return (uri, { memory = true } = {}) => {
+  return (uri, { memory = true, plan = false } = {}) => {
     if (activeUri === uri) return;
     activeUri = uri;
     block.hidden = !uri;
@@ -331,23 +331,25 @@ export function recordActions() {
       });
       block.append(project);
     }
+    if (plan) block.append(projectFileAction(decodeURIComponent(key), "problem"));
     block.append(status);
     if (activeReferences) block.append(activeReferences.panel);
   };
 }
 
-export function projectCsvAction(recordId) {
+export function projectFileAction(recordId, format = "csv") {
   const block = document.createElement("div");
   const button = document.createElement("button");
   const status = document.createElement("span");
   status.setAttribute("role", "status");
   button.type = "button";
-  button.textContent = tr("Guardar CSV en Atlas", "Save CSV in Atlas");
+  const isPlan = format === "problem";
+  button.textContent = isPlan ? tr("Guardar plan en Atlas", "Save plan in Atlas") : tr("Guardar CSV en Atlas", "Save CSV in Atlas");
   button.onclick = async () => {
     button.disabled = true;
     status.textContent = tr(" Guardando\u2026", " Saving\u2026");
     try {
-      const response = await fetch("/api/records/" + encodeURIComponent(recordId) + "/project/csv", { method: "POST" });
+      const response = await fetch("/api/records/" + encodeURIComponent(recordId) + "/project/" + format, { method: "POST" });
       const result = response.ok && await response.json();
       if (result?.ok) {
         const link = document.createElement("a");
@@ -356,7 +358,7 @@ export function projectCsvAction(recordId) {
         status.textContent = tr(" Guardado en Atlas. ", " Saved in Atlas. ");
         status.append(link);
       } else if (result?.reason === "registration_pending") {
-        status.textContent = tr(" CSV escrito. Pulsa de nuevo para registrarlo.", " CSV written. Select Save again to register it.");
+        status.textContent = tr(" Archivo escrito. Pulsa de nuevo para registrarlo.", " File written. Select Save again to register it.");
       } else {
         status.textContent = tr(" No se pudo guardar en Atlas.", " Could not save in Atlas.");
       }
@@ -366,7 +368,7 @@ export function projectCsvAction(recordId) {
       button.disabled = false;
     }
   };
-  block.className = "project-csv-action";
+  block.className = "project-file-action";
   block.append(button, status);
   return block;
 }

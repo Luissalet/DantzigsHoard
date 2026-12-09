@@ -348,3 +348,40 @@ def test_atlas_append_keeps_draft_and_remaps_new_precedence(client, monkeypatch,
     saved = client.post("/api/problems", json=merged)
     saved.raise_for_status()
     assert saved.json()["additional_sources"] == ["hoard://atlas/file/second"]
+
+
+def test_publish_and_reopen_a_complete_problem_through_atlas(client, monkeypatch, tmp_path):
+    files = {}
+
+    def call(tool, args):
+        if tool == "atlas_location":
+            return {"path": str(tmp_path), "relative_path": "hoards/dantzig"}
+        if tool == "atlas_file_register":
+            filename = args["relative_path"].rsplit("/", 1)[-1]
+            assert filename.endswith(".json")
+            files["fixture-plan"] = {"id": "fixture-plan", "path": str(tmp_path / filename), "exists": True}
+            return {"file": files["fixture-plan"]}
+        if tool == "atlas_files_search":
+            assert args["query"] == ".json"
+            return {"files": list(files.values()), "has_more": False}
+        if tool == "atlas_file_resolve":
+            return {"file": files[args["file_id"]]}
+        assert tool == "atlas_family_reference_save"
+        return {}
+
+    monkeypatch.setattr("dantzig.atlas._call", call)
+    draft = {
+        "name": "Fictional backlog", "source_uri": "hoard://atlas/project/fixture", "unit": "min",
+        "resources": ["Bench"], "jobs": [
+            {"id": "A", "durations": {"Bench": 2}},
+            {"id": "B", "durations": {"Bench": 3}, "after": ["A"]},
+        ],
+        "recurring_unavailability": {"Bench": [{"start": 2, "end": 4, "every": 6, "repetitions": 2}]},
+    }
+    run = client.post("/api/solve", json={"problem": draft}).json()
+    sent = client.post(f"/api/records/{run['id']}/project/problem").json()
+    assert sent["uri"] == "hoard://atlas/file/fixture-plan"
+    found = client.get("/api/atlas/projects/fixture/order-files", params={"file_format": "json"}).json()
+    assert found["items"][0]["uri"] == sent["uri"]
+    reopened = client.get("/api/atlas/files/fixture-plan/draft").json()["draft"]
+    assert reopened == {**run["problem"], "source_uri": sent["uri"], "additional_sources": [draft["source_uri"]]}

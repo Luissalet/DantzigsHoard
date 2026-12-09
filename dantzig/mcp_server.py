@@ -1,4 +1,6 @@
 """Static discovery; neither import nor tools/list opens the database."""
+from typing import Literal
+
 from mcp.server.mcpserver import MCPServer
 from mcp_types import ToolAnnotations
 from . import atlas, knowledge, orders, service
@@ -114,9 +116,10 @@ def dantzig_atlas_projects(query: str = "") -> dict:
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=True))
-def dantzig_atlas_order_files(project_id: str, query: str = "", offset: int = 0) -> dict:
-    """Find registered order CSVs in an Atlas project without opening their contents."""
-    return atlas.order_files(project_id, query, offset)
+def dantzig_atlas_order_files(project_id: str, query: str = "", offset: int = 0,
+                              file_format: Literal["csv", "json"] = "csv") -> dict:
+    """Find registered order CSVs or planning JSON files in an Atlas project without opening their contents."""
+    return atlas.order_files(project_id, query, offset, file_format)
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=True))
@@ -127,7 +130,7 @@ def dantzig_atlas_draft(project_id: str) -> dict:
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=True))
 def dantzig_atlas_file_draft(file_id: str) -> dict:
-    """Import an Atlas CSV into an editable planning draft with a link to the original."""
+    """Import an Atlas order CSV or planning JSON into an editable draft with links to its sources."""
     return atlas.file_draft(file_id)
 
 
@@ -147,6 +150,12 @@ def dantzig_atlas_publish(record_id: str) -> dict:
 def dantzig_atlas_publish_csv(record_id: str) -> dict:
     """Save a schedule or bill of materials CSV inside its Atlas project and return its file address."""
     return atlas.publish_csv(record_id)
+
+
+@mcp.tool()
+def dantzig_atlas_publish_problem(record_id: str) -> dict:
+    """Register the full scheduling problem from a saved plan or run as a JSON file in its project."""
+    return atlas.publish_problem(record_id)
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=True))

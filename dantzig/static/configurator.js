@@ -1,4 +1,4 @@
-import { arrive, familySearch, lang, linkReadOnly, localize, moveTo, projectCsvAction, recordActions, relatedPanel, tr } from "./family-ui.js";
+import { arrive, familySearch, lang, linkReadOnly, localize, moveTo, projectFileAction, recordActions, relatedPanel, tr } from "./family-ui.js";
 
 localize();
 familySearch();
@@ -376,7 +376,7 @@ function materialsDownload(result, id) {
   link.textContent = tr("Descargar materiales CSV", "Download materials CSV");
   link.href = "/api/records/" + encodeURIComponent(id) + "/table.csv";
   link.download = "";
-  $("#out").append(link, projectCsvAction(id));
+  $("#out").append(link, projectFileAction(id));
   if (result.bom.lines.length) {
     const plan = document.createElement("a");
     const params = new URLSearchParams({ lang, configuration: id });

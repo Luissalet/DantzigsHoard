@@ -2,6 +2,7 @@ from fastapi import FastAPI, HTTPException
 
 from fastapi.responses import FileResponse, Response
 import json
+from typing import Literal
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 from . import atlas, family_related, knowledge, orders, service
@@ -125,8 +126,9 @@ def atlas_projects(query: str = ""):
 
 
 @app.get("/api/atlas/projects/{project_id}/order-files")
-def atlas_order_files(project_id: str, query: str = "", offset: int = 0):
-    return atlas.order_files(project_id, query, offset)
+def atlas_order_files(project_id: str, query: str = "", offset: int = 0,
+                      file_format: Literal["csv", "json"] = "csv"):
+    return atlas.order_files(project_id, query, offset, file_format)
 
 
 @app.get("/api/atlas/projects/{project_id}/draft")
@@ -164,6 +166,14 @@ def atlas_publish_csv(key: str):
         return atlas.publish_csv(key)
     except KeyError:
         raise HTTPException(404, "Este documento no tiene una tabla exportable")
+
+
+@app.post("/api/records/{key}/project/problem")
+def atlas_publish_problem(key: str):
+    try:
+        return atlas.publish_problem(key)
+    except KeyError:
+        raise HTTPException(404, "Este documento no tiene un problema exportable")
 
 
 @app.get("/api/knowledge/search")
