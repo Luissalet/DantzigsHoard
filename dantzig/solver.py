@@ -20,17 +20,35 @@ def integer_bound(solver):
     return max(0, floor(nextafter(value, -inf))) if isfinite(value) else None
 
 
+def unavailable_intervals(problem, resource, horizon):
+    for window in problem.unavailability.get(resource, []):
+        if window.start < horizon:
+            yield window.start, min(window.end, horizon)
+    for window in problem.recurring_unavailability.get(resource, []):
+        count = min(window.repetitions, (horizon - 1 - window.start) // window.every + 1)
+        if count <= 0:
+            continue
+        if window.every <= window.end - window.start:
+            yield window.start, min(window.end + (count - 1) * window.every, horizon)
+        else:
+            for index in range(count):
+                offset = index * window.every
+                yield window.start + offset, min(window.end + offset, horizon)
+
+
+def overlaps_recurrence(window, start, end):
+    first = max(0, (start - window.end) // window.every + 1)
+    return first < window.repetitions and window.start + first * window.every < end
+
+
 def blocked_periods(problem, resource, horizon):
     """Union of half-open unavailable intervals, clipped to this solve horizon."""
     merged = []
-    for window in sorted(problem.unavailability.get(resource, []), key=lambda w: w.start):
-        if window.start >= horizon:
-            continue
-        end = min(window.end, horizon)
-        if merged and window.start <= merged[-1][1]:
+    for start, end in sorted(unavailable_intervals(problem, resource, horizon)):
+        if merged and start <= merged[-1][1]:
             merged[-1] = (merged[-1][0], max(merged[-1][1], end))
         else:
-            merged.append((window.start, end))
+            merged.append((start, end))
     return merged
 
 
@@ -70,8 +88,10 @@ def verify(problem: Problem, rows: list[dict]) -> list[str]:
         if row["start"] < j.release:
             errors.append(f"{key}: empieza antes de estar disponible")
         # Check the original windows, independently of the solver's merged union.
-        if any(row["start"] < w.end and row["end"] > w.start
-               for w in problem.unavailability.get(row["resource"], [])):
+        resource = row["resource"]
+        if (any(row["start"] < w.end and row["end"] > w.start for w in problem.unavailability.get(resource, []))
+                or any(overlaps_recurrence(w, row["start"], row["end"])
+                       for w in problem.recurring_unavailability.get(resource, []))):
             errors.append(f"{key}: ocupa un periodo sin disponibilidad de {row['resource']}")
         if j.fixed_resource is not None and row["resource"] != j.fixed_resource:
             errors.append(f"{key}: no respeta el recurso fijado")
@@ -96,7 +116,9 @@ def verify(problem: Problem, rows: list[dict]) -> list[str]:
 def solve(problem: Problem, seconds: float = 10) -> dict:
     horizon = problem.horizon or (
         max([max(j.release, j.fixed_start or 0) for j in problem.jobs]
-            + [w.end for periods in problem.unavailability.values() for w in periods])
+            + [w.end for periods in problem.unavailability.values() for w in periods]
+            + [w.end + (w.repetitions - 1) * w.every
+               for periods in problem.recurring_unavailability.values() for w in periods])
         + sum(max(j.durations.values()) for j in problem.jobs)
         + problem.family_change * (len(problem.jobs) - 1)
     )
@@ -199,4 +221,9 @@ def solve(problem: Problem, seconds: float = 10) -> dict:
                   weighted_tardiness=sum(j.weight * max(0, rows[i]["end"] - j.due) for i, j in enumerate(problem.jobs) if j.due is not None),
                   objective_bound=None, objective_bounds=bounds)
     result["summary"] = schedule_summary(problem, rows, result["makespan"])
+    if problem.recurring_unavailability:
+        result["closed_periods"] = {
+            resource: [{"start": start, "end": end} for start, end in blocked_periods(problem, resource, result["makespan"])]
+            for resource in problem.resources
+        }
     return result

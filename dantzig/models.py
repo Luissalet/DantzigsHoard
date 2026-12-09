@@ -33,6 +33,11 @@ class Unavailable(Record):
         return self
 
 
+class RecurringUnavailable(Unavailable):
+    every: Positive
+    repetitions: Positive
+
+
 class Problem(Record):
     name: str = Field(min_length=1)
     source_uri: str | None = None
@@ -40,6 +45,7 @@ class Problem(Record):
     resources: list[str] = Field(min_length=1)
     jobs: list[Job] = Field(min_length=1)
     unavailability: dict[str, list[Unavailable]] = Field(default_factory=dict)
+    recurring_unavailability: dict[str, list[RecurringUnavailable]] = Field(default_factory=dict)
     family_change: Nonnegative = 0
     horizon: Positive | None = None
     objective: Literal["tardiness_then_makespan", "makespan_then_tardiness"] = "tardiness_then_makespan"
@@ -51,7 +57,7 @@ class Problem(Record):
             raise ValueError("Los identificadores de trabajos y recursos deben ser únicos")
         if any(not r.strip() for r in self.resources):
             raise ValueError("Cada recurso necesita un nombre")
-        if set(self.unavailability) - set(self.resources):
+        if (self.unavailability.keys() | self.recurring_unavailability.keys()) - set(self.resources):
             raise ValueError("Periodo sin disponibilidad para un recurso desconocido")
         for j in self.jobs:
             if set(j.durations) - set(self.resources):

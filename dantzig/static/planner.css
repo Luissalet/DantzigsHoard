@@ -404,6 +404,9 @@ tbody tr:last-child td {
 .resource-usage span { font-variant-numeric: tabular-nums; }
 .resource-usage strong { overflow-wrap: anywhere; min-width: 0; }
 
+.recurring-controls { display: grid; justify-items: start; gap: 8px; margin-block: 8px; max-inline-size: 30rem; }
+.recurring-period { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; inline-size: 100%; min-inline-size: 0; border: 1px solid var(--line); }
+.recurring-period button { grid-column: 1 / -1; justify-self: start; }
 .calendar-summary { color: var(--muted); font-size: 13px; }
 .history-row small {
   display: block;

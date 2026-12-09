@@ -28,6 +28,25 @@ def test_job_cannot_cross_a_closure_and_automatic_horizon_is_sufficient():
     assert verify(p, [{"job": "A", "resource": "M", "start": 0, "end": 12}])
 
 
+def test_recurring_closures_block_jobs_and_reduce_available_capacity():
+    schedule_problem = problem(
+        jobs=[{"id": "A", "durations": {"M": 5}}],
+        unavailability={},
+        recurring_unavailability={"M": [{"start": 2, "end": 3, "every": 4, "repetitions": 3}]},
+    )
+
+    result = solve(schedule_problem)
+
+    assert result["schedule"] == [{"job": "A", "resource": "M", "start": 11, "end": 16}]
+    assert result["closed_periods"]["M"] == [
+        {"start": 2, "end": 3}, {"start": 6, "end": 7}, {"start": 10, "end": 11},
+    ]
+    assert result["summary"]["resources"] == [
+        {"resource": "M", "work": 5, "available": 13, "unavailable": 3},
+    ]
+    assert verify(schedule_problem, [{"job": "A", "resource": "M", "start": 7, "end": 12}])
+
+
 def test_overlapping_touching_and_unsorted_windows_are_a_union():
     p = problem(jobs=[{"id": "A", "durations": {"M": 2}}],
         unavailability={"M": [{"start":3,"end":6},{"start":1,"end":4},{"start":6,"end":7}]})

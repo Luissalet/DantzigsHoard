@@ -29,12 +29,17 @@ const setDuration = (job, resource, value) =>
     enumerable: true,
     configurable: true,
   });
-const setWindows = (resource, value) =>
-  Object.defineProperty(problem.unavailability, resource, {
+const setWindows = (resource, value, map = problem.unavailability) =>
+  Object.defineProperty(map, resource, {
     value, writable: true, enumerable: true, configurable: true,
   });
 const windows = (map, resource) =>
   map && Object.hasOwn(map, resource) ? map[resource] : [];
+function calendarShape(map, fields) {
+  return map === undefined || (map && typeof map === "object" && !Array.isArray(map) &&
+    Object.values(map).every(items => Array.isArray(items) &&
+      items.every(window => window && typeof window === "object" && fields.every(field => field in window))));
+}
 function editable(value) {
   return (
     value &&
@@ -42,11 +47,8 @@ function editable(value) {
     typeof value.unit === "string" &&
     Array.isArray(value.resources) &&
     value.resources.every((r) => typeof r === "string") &&
-    (value.unavailability === undefined ||
-      (value.unavailability && typeof value.unavailability === "object" &&
-       !Array.isArray(value.unavailability) &&
-       Object.values(value.unavailability).every((items) => Array.isArray(items) &&
-         items.every((w) => w && typeof w === "object" && "start" in w && "end" in w)))) &&
+    calendarShape(value.unavailability, ["start", "end"]) &&
+    calendarShape(value.recurring_unavailability, ["start", "end", "every", "repetitions"]) &&
     Array.isArray(value.jobs) &&
     value.jobs.every(
       (j) =>
@@ -162,8 +164,51 @@ $("planner").addEventListener("invalid", event => {
   setTimeout(() => { revealingInvalidJob = false; }, 0);
 }, true);
 
+function recurringControls(resource, periods) {
+  const panel = node("div", undefined, "recurring-controls");
+  const fields = [
+    ["start", tr("Inicio", "Start"), 0], ["end", tr("Fin", "End"), 1],
+    ["every", tr("Cada", "Every"), 1], ["repetitions", tr("Ocurrencias", "Occurrences"), 1],
+  ];
+  periods.forEach((period, index) => {
+    const group = node("fieldset", undefined, "recurring-period");
+    group.append(node("legend", tr("Serie ", "Series ") + (index + 1)));
+    for (const [field, caption, min] of fields) {
+      const label = node("label", caption);
+      const input = node("input");
+      input.type = "number";
+      input.required = true;
+      input.min = String(min);
+      input.step = "1";
+      input.value = period[field];
+      bind(input, value => { period[field] = number(value); });
+      label.append(input);
+      group.append(label);
+    }
+    const remove = node("button", tr("Retirar serie", "Remove series"));
+    remove.type = "button";
+    remove.onclick = () => {
+      periods.splice(index, 1);
+      changed();
+      render();
+    };
+    group.append(remove);
+    panel.append(group);
+  });
+  const add = node("button", tr("Añadir cierre recurrente", "Add recurring closure"));
+  add.type = "button";
+  add.onclick = () => {
+    setWindows(resource, [...periods, { start: 0, end: 1, every: 2, repetitions: 2 }], problem.recurring_unavailability);
+    changed();
+    render();
+  };
+  panel.append(add);
+  return panel;
+}
+
 function render() {
   problem.unavailability ??= {};
+  problem.recurring_unavailability ??= {};
   $("name").value = problem.name;
   $("unit").value = problem.unit;
   $("change").value = problem.family_change;
@@ -210,9 +255,11 @@ function render() {
           delete j.durations[resource];
         }
       }
-      if (Object.hasOwn(problem.unavailability, resource)) {
-        setWindows(next, problem.unavailability[resource]);
-        delete problem.unavailability[resource];
+      for (const map of [problem.unavailability, problem.recurring_unavailability]) {
+        if (Object.hasOwn(map, resource)) {
+          setWindows(next, map[resource], map);
+          delete map[resource];
+        }
       }
       changed();
       render();
@@ -228,14 +275,17 @@ function render() {
         if (j.fixed_resource === resource) j.fixed_resource = null;
       }
       delete problem.unavailability[resource];
+      delete problem.recurring_unavailability[resource];
       changed();
       render();
     };
     group.append(remove);
     const calendar = node("details", undefined, "resource-calendar");
     const periods = windows(problem.unavailability, resource);
-    calendar.open = periods.length > 0;
-    calendar.append(node("summary", tr(`Sin disponibilidad (${periods.length})`, `Unavailable (${periods.length})`)));
+    const series = windows(problem.recurring_unavailability, resource);
+    const total = periods.length + series.length;
+    calendar.open = total > 0;
+    calendar.append(node("summary", tr(`Sin disponibilidad (${total})`, `Unavailable (${total})`)));
     const table = node("table");
     const thead = node("thead");
     const headings = node("tr");
@@ -274,7 +324,7 @@ function render() {
       changed();
       render();
     };
-    calendar.append(table, add);
+    calendar.append(table, recurringControls(resource, series), add);
     group.append(calendar);
     $("resources").append(group);
   }
@@ -565,7 +615,7 @@ function drawPlan(run) {
     const lane = node("div", undefined, "lane");
     lane.append(node("span", resource));
     const track = node("div", undefined, "track");
-    for (const period of windows(run.problem.unavailability, resource)) {
+    for (const period of windows(r.closed_periods || run.problem.unavailability, resource)) {
       const end = Math.min(period.end, r.makespan);
       if (period.start >= end) continue;
       const block = node("span", undefined, "unavailable");
@@ -589,7 +639,7 @@ function drawPlan(run) {
   section.append(timeline);
   const calendarText = node("ul", undefined, "calendar-summary");
   for (const resource of run.problem.resources)
-    for (const period of windows(run.problem.unavailability, resource))
+    for (const period of windows(r.closed_periods || run.problem.unavailability, resource))
       calendarText.append(node("li", tr(`${resource}: sin disponibilidad ${period.start}–${period.end} ${r.unit}`, `${resource}: unavailable ${period.start}–${period.end} ${r.unit}`)));
   if (calendarText.childElementCount) section.append(calendarText);
   const wrap = node("div", undefined, "table-scroll");
