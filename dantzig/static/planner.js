@@ -130,6 +130,38 @@ function cellInput(row, value, label, type, update) {
   row.append(td);
   return input;
 }
+const jobMode = $("single-job-view");
+const jobSelector = $("job-selector");
+
+function jobChoice(job, index) {
+  return job.id || tr("Pedido ", "Job ") + (index + 1);
+}
+
+function showJobCard(index = jobSelector.selectedIndex) {
+  const table = $("jobs");
+  const rows = table.tBodies[0].rows;
+  const selected = Math.max(0, Math.min(index, rows.length - 1));
+  jobSelector.selectedIndex = rows.length ? selected : -1;
+  table.classList.toggle("job-card", jobMode.checked);
+  $("job-navigation").hidden = !jobMode.checked || !rows.length;
+  $("job-previous").disabled = selected === 0;
+  $("job-next").disabled = selected >= rows.length - 1;
+  for (const row of rows) row.hidden = jobMode.checked && row.sectionRowIndex !== selected;
+}
+
+jobMode.onchange = jobSelector.onchange = () => showJobCard();
+$("job-previous").onclick = () => showJobCard(jobSelector.selectedIndex - 1);
+$("job-next").onclick = () => showJobCard(jobSelector.selectedIndex + 1);
+
+let revealingInvalidJob = false;
+$("planner").addEventListener("invalid", event => {
+  const row = event.target.closest("#jobs tbody tr");
+  if (!row || !jobMode.checked || revealingInvalidJob) return;
+  revealingInvalidJob = true;
+  showJobCard(row.sectionRowIndex);
+  setTimeout(() => { revealingInvalidJob = false; }, 0);
+}, true);
+
 function render() {
   problem.unavailability ??= {};
   $("name").value = problem.name;
@@ -274,7 +306,10 @@ function render() {
       j.id,
       tr(`Identificador pedido ${index + 1}`, `Job ${index + 1} ID`),
       "text",
-      (v) => (j.id = v),
+      (v) => {
+        j.id = v;
+        jobSelector.options[index].text = jobChoice(j, index);
+      },
     ).required = true;
     cellInput(
       row,
@@ -360,8 +395,12 @@ function render() {
     };
     td.append(remove);
     row.append(td);
+    for (const cell of row.cells) cell.dataset.caption = head.cells[cell.cellIndex].textContent;
     body.append(row);
   });
+  const selected = jobSelector.selectedIndex;
+  jobSelector.replaceChildren(...problem.jobs.map((job, index) => new Option(jobChoice(job, index))));
+  showJobCard(selected);
 }
 function install(value, { keepAddress = false } = {}) {
   problem = structuredClone(value);
@@ -591,6 +630,7 @@ function drawPlan(run) {
       draft.jobs[index].fixed_resource = row.resource;
       draft.jobs[index].fixed_start = row.start;
       install(draft);
+      showJobCard(index);
       moveTo($("jobs").tBodies[0].rows[index].querySelector("input"));
       message(tr("Pedido fijado en el borrador.", "Job fixed in the draft."));
     };
@@ -953,6 +993,7 @@ $("add-job").onclick = () => {
   });
   changed();
   render();
+  showJobCard(problem.jobs.length - 1);
 };
 $("save").onclick = async () => {
   if (busy || !formValid()) return;

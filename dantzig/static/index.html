@@ -119,6 +119,15 @@
             <button id="add-job" type="button"><span data-en="Add job">Añadir pedido</span></button>
           </div>
           <p class="help"><span data-en="A blank duration means the resource cannot process that job. All times share the same origin. A due time can be missed. A hard deadline must be met.">Una duración vacía significa que ese recurso no puede realizar el pedido. Todas las fechas son instantes desde el mismo origen. «Entrega deseada» admite retrasos; «límite obligatorio» debe cumplirse.</span></p>
+          <label class="job-view-choice">
+            <input id="single-job-view" type="checkbox">
+            <span data-en="Edit one job at a time">Editar un pedido por vez</span>
+          </label>
+          <div id="job-navigation" class="job-navigation" hidden>
+            <label><span data-en="Job">Pedido</span><select id="job-selector"></select></label>
+            <button type="button" id="job-previous" data-en="Previous">Anterior</button>
+            <button type="button" id="job-next" data-en="Next">Siguiente</button>
+          </div>
           <div
             class="table-scroll"
             tabindex="0"

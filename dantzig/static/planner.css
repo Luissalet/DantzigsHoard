@@ -216,6 +216,33 @@ section {
   font-size: 13px;
   max-width: 100ch;
 }
+.job-view-choice { display: flex; align-items: center; gap: 8px; min-block-size: 40px; }
+.job-view-choice input { inline-size: auto; }
+.job-navigation { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.job-navigation label { flex: 1 1 12rem; min-inline-size: 0; }
+#job-selector { inline-size: 100%; }
+#jobs.job-card thead { display: none; }
+#jobs.job-card, #jobs.job-card tbody { display: block; }
+#jobs.job-card tr {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding: 14px;
+}
+#jobs.job-card td { display: grid; min-inline-size: 0; gap: 4px; padding: 0; border: 0; }
+#jobs.job-card td:first-child, #jobs.job-card td:last-child {
+  grid-column: 1 / -1;
+  position: static;
+}
+#jobs.job-card td:not(:last-child)::before {
+  content: attr(data-caption);
+  font-size: 0.85rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+#jobs.job-card td input, #jobs.job-card td select { inline-size: 100%; min-inline-size: 0; }
+#jobs.job-card td:last-child button { justify-self: start; }
+
 .table-scroll {
   border-radius: var(--hoard-radius-lg);
   overflow: auto;

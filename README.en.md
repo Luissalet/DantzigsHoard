@@ -88,7 +88,7 @@ The MCP stdio entry point is `python -m dantzig.mcp_server`. Discovery of its na
 
 The manifest requests `constraint-scheduling`, `spec-driven-development`, and `verification-loop` from the family skill library. Manage them in the Hub's Skills tab. When the local shelf is populated, MCP includes the available skills in its instructions, offers `skill-<slug>` prompts, and adds `skills_list`, `skill_read`, `skills_library`, and `skills_assign`. `DANTZIG_DATA_DIR` selects the folder containing the skill shelf, which defaults to `data/` beside the manifest. Set `HOARD_SKILLS=0` to disable this MCP integration.
 
-The planner displays the result first when opening a saved calculation and filters the history by name. On narrow screens, the job column stays visible while scrolling the editor table.
+The planner displays the result first when opening a saved calculation and filters the history by name. Edit one job at a time to see its fields in a responsive card. On narrow screens, the job column stays visible while scrolling the editor table.
 
 ## Project structure
 
