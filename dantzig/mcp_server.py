@@ -120,6 +120,12 @@ def dantzig_atlas_publish_csv(record_id: str) -> dict:
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=True))
+def dantzig_family_search(query: str, offset: int = 0) -> dict:
+    """Search the family's memory for exact addresses and available order CSVs."""
+    return knowledge.search_family(query, offset)
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=True))
 def dantzig_memory_status(record_id: str) -> dict:
     """Check whether the saved record has a card in central memory."""
     return knowledge.memory_status(record_id)

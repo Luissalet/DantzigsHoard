@@ -64,6 +64,16 @@ header nav a { margin:0; padding-block:6px }
 <main>
 <section>
   <h1 data-en="Configurator">Configurador</h1>
+      <details class="family-search" id="family-search">
+        <summary data-en="Search across the family">Buscar en la familia</summary>
+        <form class="family-search-form">
+          <label><span data-en="Words to search">Palabras de búsqueda</span><input type="search" id="family-query"></label>
+          <button type="submit" data-en="Search">Buscar</button>
+        </form>
+        <p id="family-search-state" role="status"></p>
+        <ul id="family-search-results"></ul>
+        <button type="button" id="family-search-more" hidden data-en="More results">Más resultados</button>
+      </details>
   <p class="visually-hidden" id="arrival-status" role="status"></p>
   <div id="catalog-error" tabindex="-1" hidden>
     <p id="catalog-error-message"></p>

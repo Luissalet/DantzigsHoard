@@ -60,6 +60,16 @@
           <button type="button" id="project-import"><span data-en="Import from address">Importar dirección</span></button>
         </div>
       </details>
+      <details class="family-search" id="family-search">
+        <summary data-en="Search across the family">Buscar en la familia</summary>
+        <form class="family-search-form">
+          <label><span data-en="Words to search">Palabras de búsqueda</span><input type="search" id="family-query"></label>
+          <button type="submit" data-en="Search">Buscar</button>
+        </form>
+        <p id="family-search-state" role="status"></p>
+        <ul id="family-search-results"></ul>
+        <button type="button" id="family-search-more" hidden data-en="More results">Más resultados</button>
+      </details>
       <p id="project-source" hidden></p>
       <p class="intro"><span data-en="Assign jobs to resources, respect their constraints and compare priorities for lateness and total time.">Asigna pedidos a recursos, respeta sus condiciones y compara qué cambia al priorizar los plazos o el tiempo total.</span></p>
       <p id="notice" role="status"></p>

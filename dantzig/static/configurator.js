@@ -1,6 +1,7 @@
-import { arrive, lang, linkReadOnly, localize, moveTo, projectCsvAction, recordActions, relatedPanel, tr } from "./family-ui.js";
+import { arrive, familySearch, lang, linkReadOnly, localize, moveTo, projectCsvAction, recordActions, relatedPanel, tr } from "./family-ui.js";
 
 localize();
+familySearch();
 const setRelated = relatedPanel();
 const setRecordActions = recordActions();
 const $ = selector => document.querySelector(selector);

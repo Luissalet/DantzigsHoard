@@ -24,3 +24,12 @@
 }
 
 .project-csv-action { margin-block: 8px; overflow-wrap: anywhere; }
+
+.family-search { max-inline-size: 46rem; margin-block: 12px; }
+.family-search-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-block-start: 10px; }
+.family-search-form label { display: grid; flex: 1 1 12rem; min-inline-size: 0; gap: 6px; }
+.family-search-form input { padding: 8px; inline-size: 100%; }
+#family-search-results { padding-inline-start: 20px; }
+#family-search-results li { margin-block: 8px; overflow-wrap: anywhere; }
+#family-search-results li p { margin-block: 4px; }
+#family-search-state:empty, #family-search-results:empty { display: none; }

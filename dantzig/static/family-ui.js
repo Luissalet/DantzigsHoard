@@ -55,6 +55,81 @@ export function linkReadOnly(root) {
   return enhance(root, { lang, describe: false });
 }
 
+export function familySearch() {
+  const panel = document.getElementById("family-search");
+  const field = document.getElementById("family-query");
+  const results = document.getElementById("family-search-results");
+  const state = document.getElementById("family-search-state");
+  const more = document.getElementById("family-search-more");
+  let nextOffset = null;
+  let activeQuery = "";
+  let revision = 0;
+  linkReadOnly(results);
+
+  async function search(offset = 0) {
+    const query = field.value.trim();
+    if (query !== activeQuery) offset = 0;
+    activeQuery = query;
+    const current = ++revision;
+    if (!offset) results.replaceChildren();
+    more.hidden = true;
+    if (!query) {
+      state.textContent = tr("Escribe alguna palabra para buscar.", "Enter a word to search.");
+      return;
+    }
+    state.textContent = tr("Buscando en la memoria central…", "Searching central memory…");
+    try {
+      const http = await fetch("/api/knowledge/search?" + new URLSearchParams({ query, offset }));
+      const response = await http.json();
+      if (current !== revision) return;
+      if (!http.ok || !response.ok) throw Error();
+      for (const item of response.items) {
+        const row = document.createElement("li");
+        const link = document.createElement("a");
+        link.href = item.locator && !item.uri.includes("#")
+          ? item.uri + "#" + encodeURIComponent(item.locator)
+          : item.uri;
+        link.textContent = item.title;
+        row.append(link, document.createTextNode(" · " + item.app));
+        if (item.snippet) {
+          const snippet = document.createElement("p");
+          snippet.textContent = item.snippet;
+          row.append(snippet);
+        }
+        if (item.draft_file) {
+          const draft = document.createElement("a");
+          draft.href = "/?" + new URLSearchParams({ lang, atlas_file: item.draft_file });
+          draft.textContent = tr("Importar pedidos", "Import orders");
+          row.append(document.createTextNode(" "), draft);
+        }
+        results.append(row);
+      }
+      nextOffset = response.next_offset;
+      more.hidden = nextOffset === null;
+      state.textContent = !results.childElementCount
+        ? tr("No se encontraron elementos.", "No items were found.")
+        : response.cached ? tr("Resultados guardados de esta búsqueda.", "Saved results for this search.") : "";
+    } catch {
+      if (current === revision) {
+        state.textContent = tr("No se pudo consultar la memoria central.", "Could not reach central memory.");
+      }
+    }
+  }
+
+  panel.querySelector("form").onsubmit = event => {
+    event.preventDefault();
+    void search();
+  };
+  more.onclick = () => void search(nextOffset);
+  document.addEventListener("keydown", event => {
+    if (!event.defaultPrevented && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+      event.preventDefault();
+      panel.open = true;
+      field.focus();
+    }
+  });
+}
+
 export function recordActions() {
   const block = document.getElementById("record-actions");
   let activeUri;

@@ -134,6 +134,11 @@ def atlas_publish_csv(key: str):
         raise HTTPException(404, "Este documento no tiene una tabla exportable")
 
 
+@app.get("/api/knowledge/search")
+def search_family(query: str, offset: int = 0):
+    return knowledge.search_family(query, offset)
+
+
 @app.get("/api/records/{key}/memory")
 def memory_status(key: str):
     try:

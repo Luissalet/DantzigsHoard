@@ -293,3 +293,21 @@ def test_atlas_picker_lists_project_csv_addresses_without_local_paths(client, mo
     assert files["next_offset"] == 200
     assert calls[-1] == ("atlas_files_search", {"project_id": "p1", "query": "motor .csv",
                                                "availability": "present", "limit": 100, "offset": 100})
+
+
+def test_family_search_keeps_document_locator_and_atlas_draft_action(client, monkeypatch):
+    from dantzig import knowledge
+
+    def recall(query, *, offset, granularity, limit, timeout_s):
+        assert (query, offset, granularity, limit) == ("motor", 0, "document", 20)
+        return {"ok": True, "result": {"has_more": True, "hits": [
+            {"uri": "hoard://links/book/42", "locator": "page:7", "title": "Motor handbook"},
+            {"uri": "hoard://atlas/file/f1", "title": "Orders", "meta": {"filename": "orders.CSV"}},
+        ]}}
+
+    monkeypatch.setattr(knowledge.fam_know, "recall", recall)
+    result = client.get("/api/knowledge/search", params={"query": "motor"}).json()
+    assert result["ok"] and result["next_offset"] == 20
+    book, file = result["items"]
+    assert book["uri"] == "hoard://links/book/42" and book["locator"] == "page:7"
+    assert file["draft_file"] == "f1"

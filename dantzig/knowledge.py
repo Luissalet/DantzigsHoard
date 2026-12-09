@@ -3,6 +3,7 @@
 import os
 import threading
 import time
+from urllib.parse import unquote, urlsplit
 
 from . import service
 from .hoard_link import fam_know
@@ -61,6 +62,35 @@ def _check(uri):
                 del _CHECKED[next(iter(_CHECKED))]
             _CHECKED[uri] = time.monotonic() + (5 if outcome == "failed" else 60)
             _pending = False
+
+
+def search_family(query: str, offset: int = 0) -> dict:
+    query = query.strip()
+    if not query:
+        return {"ok": True, "items": [], "next_offset": None}
+    limit = 20
+    answer = fam_know.recall(query, offset=offset, granularity="document", limit=limit, timeout_s=4.0)
+    if not answer.get("ok"):
+        return {"ok": False, "items": [], "next_offset": None}
+    data = answer["result"]
+    items = []
+    for hit in data.get("hits", []):
+        uri = hit.get("uri")
+        if not isinstance(uri, str) or not uri.startswith("hoard://"):
+            continue
+        address = urlsplit(uri)
+        title = hit.get("title") or uri
+        meta = hit["meta"] if isinstance(hit.get("meta"), dict) else {}
+        entry = {"uri": uri, "title": title, "app": address.netloc,
+                 "locator": hit.get("locator"), "snippet": hit.get("snippet")}
+        if address.netloc == "atlas":
+            kind, _, key = address.path.lstrip("/").partition("/")
+            names = (title, meta.get("filename") or "", meta.get("path") or "")
+            if kind == "file" and any(isinstance(name, str) and name.strip().casefold().endswith(".csv") for name in names):
+                entry["draft_file"] = unquote(key)
+        items.append(entry)
+    return {"ok": True, "items": items, "cached": bool(answer.get("cached")),
+            "next_offset": offset + limit if data.get("has_more") else None}
 
 
 def memory_status(record_id: str) -> dict:
