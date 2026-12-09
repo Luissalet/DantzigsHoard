@@ -115,6 +115,8 @@ function applyCatalog(value, id, choice, initial = {}) {
   catalogId = id;
   catalogChoice = choice;
   selections = Object.assign(Object.create(null), initial);
+  $("#slot-query").value = "";
+  $("#slot-pending").checked = false;
   $("#active-catalog").textContent = catalog.name;
   $("#active-catalog").hidden = false;
   $("#json").value = JSON.stringify(catalog, null, 2);
@@ -122,7 +124,7 @@ function applyCatalog(value, id, choice, initial = {}) {
 }
 
 function setControls(inert) {
-  for (const control of [$("#slots"), $("#catalog-actions"), $("#batch-controls")]) control.inert = inert;
+  for (const control of [$("#slots"), $("#slot-filters"), $("#catalog-actions"), $("#batch-controls")]) control.inert = inert;
 }
 
 async function pick(choice, fromAddress = false) {
@@ -153,6 +155,27 @@ async function pick(choice, fromAddress = false) {
   }
 }
 
+function slotSearchText(text) {
+  return text.toLocaleLowerCase(lang).normalize("NFD").replace(/\p{M}/gu, "");
+}
+
+function filterSlots() {
+  const terms = slotSearchText($("#slot-query").value).trim().split(/\s+/).filter(Boolean);
+  const pending = $("#slot-pending").checked;
+  const rows = $("#slots").children;
+  let visible = 0;
+  catalog.slots.forEach((slot, index) => {
+    const name = slotSearchText(slot.label + " " + slot.id);
+    const hidden = (pending && Object.hasOwn(selections, slot.id)) || !terms.every(term => name.includes(term));
+    rows[index].hidden = hidden;
+    if (!hidden) visible++;
+  });
+  const count = $("#slot-count");
+  if (visible) count.textContent = tr(visible + " de " + rows.length + " posiciones.", visible + " of " + rows.length + " positions.");
+  else if (pending && !terms.length) count.textContent = tr("No quedan posiciones pendientes.", "No positions are pending.");
+  else count.textContent = tr("No hay posiciones que coincidan.", "No positions match.");
+}
+
 function renderSlots(result) {
   const focused = document.activeElement?.dataset.slot;
   const rows = new Map((result?.slots || []).map(slot => [slot.slot, slot]));
@@ -180,7 +203,6 @@ function renderSlots(result) {
       <select id="s-${id}" data-slot="${id}">${options.join("")}</select><span class="flag" aria-hidden="true">${flag}</span></div>`;
   }).join("");
   for (const select of $("#slots").querySelectorAll("select")) {
-    if (select.dataset.slot === focused) select.focus({ preventScroll: true });
     select.onchange = () => {
       const key = select.dataset.slot;
       if (select.value === "__unset__") delete selections[key];
@@ -189,6 +211,17 @@ function renderSlots(result) {
       clearResult();
       void refresh();
     };
+  }
+  filterSlots();
+  if (focused) {
+    const former = document.getElementById("s-" + focused);
+    if (former?.closest(".slot").hidden) {
+      const row = former.closest(".slot");
+      const remaining = [...$("#slots").children];
+      const index = remaining.indexOf(row);
+      const next = [...remaining.slice(index + 1), ...remaining.slice(0, index)].find(item => !item.hidden);
+      (next?.querySelector("select") || $("#slot-count")).focus();
+    } else former?.focus({ preventScroll: true });
   }
 }
 
@@ -470,6 +503,8 @@ $("#batch-size").onchange = event => {
   clearResult();
   void refresh();
 };
+$("#slot-query").oninput = filterSlots;
+$("#slot-pending").onchange = filterSlots;
 $("#cat").onchange = event => pick(event.target.value);
 for (const operation of ["complete", "repair", "explain", "verify"]) $("#b-" + operation).onclick = () => act(operation);
 $("#b-clear").onclick = () => {

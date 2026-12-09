@@ -26,6 +26,7 @@ Cada solución se comprueba fuera del solver, y los problemas guardados son inmu
 **Configurador** (`/configurator`)
 - Catálogos con huecos (`slots`) obligatorios u opcionales y opciones con precio, cantidad, existencias y atributos; reglas `requires`, `excludes`, `compare` (atributo frente a atributo de otro hueco o a una constante, con factor y desplazamiento) y `sum`.
 - `propagate`: qué opciones siguen siendo posibles en cada hueco, cuáles quedan obligadas y si las elecciones encajan.
+- En las elecciones del configurador, busca una posición por su nombre o activa «Solo pendientes». Las elecciones previas se conservan al ajustar los filtros.
 - En una configuración guardada, «Comparar materiales» contrasta las opciones, cantidades y costes con otra configuración. Muestra los dos totales y, cuando comparten moneda, su diferencia.
 - Cambia «Unidades del lote» en el configurador. El campo también está disponible como `batch_size` en el editor JSON. Su valor inicial es 1. Para un lote de unidades idénticas, la lista de materiales multiplica las cantidades y el coste por el tamaño del lote y comprueba las existencias necesarias. El ejemplo «Delta · 3 × X1» muestra una alternativa que cambia al aumentar el lote.
 - `complete`: rellena lo que falta con objetivo lexicográfico (`price`, `count` o cualquier atributo numérico, `min`/`max`) y devuelve la lista de materiales con precios exactos (enteros, decimales o fracciones `"p/q"`).

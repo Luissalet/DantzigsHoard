@@ -25,6 +25,12 @@ button.primary{background:var(--ac);color:#111;border-color:var(--ac);font-weigh
 .batch-size input { width:7rem; min-height:40px; padding:6px 8px }
 textarea{width:100%;min-height:260px;font-family:var(--hoard-font-mono,monospace);font-size:12px;padding:8px}
 .slot{display:grid;grid-template-columns:minmax(0,120px) minmax(0,1fr) 26px;gap:8px;align-items:center;margin:6px 0}
+#slot-filters { display:flex; flex-wrap:wrap; align-items:end; gap:8px 14px; margin-block:8px }
+#slot-filters .slot-search { display:grid; gap:4px; flex:1 1 11rem; min-inline-size:0 }
+.slot-search input { inline-size:100%; min-inline-size:0; padding:6px 8px }
+.slot-pending { display:flex; align-items:center; gap:6px; min-height:34px }
+#slot-count { flex-basis:100%; margin:0 }
+#slot-count:empty, .slot[hidden] { display:none }
 .slot label{color:var(--mu)}.slot .flag{text-align:center}
 .bad{color:var(--er)}.good{color:var(--ok)}.warn{color:var(--wa)}.muted{color:var(--mu)}
 .row{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
@@ -92,7 +98,12 @@ header nav a { margin:0; padding-block:6px }
       <input id="batch-size" type="number" min="1" step="1" value="1">
     </label>
     <h2><span data-en="Selections">Elecciones</span></h2>
-    <div id="slots" inert></div>
+    <div id="slot-filters" inert>
+    <label class="slot-search"><span data-en="Find a position">Buscar posición</span><input id="slot-query" type="search"></label>
+    <label class="slot-pending"><input id="slot-pending" type="checkbox"><span data-en="Pending only">Solo pendientes</span></label>
+    <p id="slot-count" class="muted" role="status" tabindex="-1"></p>
+  </div>
+  <div id="slots" inert></div>
     <div id="state" class="muted" role="status"></div>
     <div class="row" id="catalog-actions" inert>
       <button class="primary" id="b-complete"><span data-en="Complete at lowest cost">Completar al menor precio</span></button>

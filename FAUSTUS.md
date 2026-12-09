@@ -54,6 +54,8 @@ Desde el resumen de un cálculo se puede filtrar la tabla de la secuencia por re
 
 `dantzig_deadline_variant` y `POST /api/records/{id}/deadline-variant` guardan una variante de un cálculo inviable que convierte sus límites en entregas deseadas. `deadline_review` conserva la dirección original y los pedidos que rebasan el plazo.
 
+El configurador filtra las posiciones por nombre o por elecciones pendientes y conserva las elecciones al mostrar u ocultar filas.
+
 `dantzig_config_compare_materials` y `GET /api/configurator/material-runs/{id}/compare` comparan las listas de materiales guardadas por posición, con totales y diferencia en la misma moneda.
 
 `dantzig_atlas_publish_problem` y `POST /api/records/{id}/project/problem` registran en Atlas el problema de un cálculo o un problema guardado. `file_format=json` busca esos archivos y `dantzig_atlas_file_draft` los abre con sus condiciones y sus referencias de origen.
