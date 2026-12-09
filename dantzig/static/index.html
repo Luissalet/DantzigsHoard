@@ -45,6 +45,16 @@
       <a href="/api/orders/template.csv" download data-en="Order CSV template">Plantilla CSV de pedidos</a>
       <details id="family-import">
         <summary><span data-en="Import from Atlas">Importar desde Atlas</span></summary>
+        <div class="atlas-picker">
+          <label><span data-en="Project">Proyecto</span><select id="atlas-project" disabled></select></label>
+          <label><span data-en="Filter files">Filtrar archivos</span><input id="atlas-file-query" type="search" disabled></label>
+          <label><span data-en="Order CSV">CSV de pedidos</span><select id="atlas-file" disabled></select></label>
+          <div class="actions">
+            <button type="button" id="atlas-use-file" disabled data-en="Import CSV">Importar CSV</button>
+            <button type="button" id="atlas-more-files" hidden data-en="More files">Más archivos</button>
+          </div>
+          <p id="atlas-picker-state" class="help" role="status"></p>
+        </div>
         <div class="actions">
           <label><span data-en="Project or CSV file address">Dirección del proyecto o del archivo CSV</span><input id="project-address" /></label>
           <button type="button" id="project-import"><span data-en="Import from address">Importar dirección</span></button>

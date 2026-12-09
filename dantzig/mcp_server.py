@@ -78,6 +78,18 @@ def dantzig_record(record_id: str) -> dict:
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=True))
+def dantzig_atlas_projects(query: str = "") -> dict:
+    """Find Atlas project names and addresses for importing or linking workshop work."""
+    return atlas.projects(query)
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=True))
+def dantzig_atlas_order_files(project_id: str, query: str = "", offset: int = 0) -> dict:
+    """Find registered order CSVs in an Atlas project without opening their contents."""
+    return atlas.order_files(project_id, query, offset)
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=True))
 def dantzig_atlas_draft(project_id: str) -> dict:
     """Start a scheduling draft from an existing shared project address."""
     return atlas.project_draft(project_id)

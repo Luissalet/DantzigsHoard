@@ -948,6 +948,7 @@ $("import").onchange = async (e) => {
     e.target.value = "";
   }
 };
+let atlasImportRevision = 0;
 async function importAtlas(address) {
   const match = /^hoard:\/\/atlas\/(project|file)\/([^/?#]+)$/.exec(address.trim());
   if (!match) {
@@ -956,10 +957,11 @@ async function importAtlas(address) {
   }
   $("project-import").disabled = true;
   const version = epoch;
+  const revision = ++atlasImportRevision;
   message(tr("Importando desde Atlas…", "Importing from Atlas…"));
   try {
     const data = await api("/api/atlas/" + match[1] + "s/" + encodeURIComponent(decodeURIComponent(match[2])) + "/draft");
-    if (version !== epoch) return;
+    if (version !== epoch || revision !== atlasImportRevision) return;
     if (!data.ok) throw Error(tr("No se pudo leer el elemento de Atlas.", "The Atlas item could not be loaded."));
     install(data.draft);
     $("family-import").open = false;
@@ -968,12 +970,94 @@ async function importAtlas(address) {
       : tr("Borrador vinculado. Añade los recursos y pedidos.", "Draft linked. Add resources and jobs."));
     moveTo($("name"));
   } catch (error) {
-    if (version === epoch) message(error.message, true);
+    if (version === epoch && revision === atlasImportRevision) message(error.message, true);
   } finally {
-    $("project-import").disabled = false;
+    if (revision === atlasImportRevision) $("project-import").disabled = false;
   }
 }
 $("project-import").onclick = () => importAtlas($("project-address").value);
+
+const atlasProject = $("atlas-project");
+const atlasFile = $("atlas-file");
+const atlasQuery = $("atlas-file-query");
+const atlasState = $("atlas-picker-state");
+const atlasMore = $("atlas-more-files");
+const atlasUse = $("atlas-use-file");
+let atlasLoading = false;
+let atlasFileRevision = 0;
+let atlasSearchTimer;
+let atlasNextOffset = null;
+
+async function showAtlasFiles(offset = 0) {
+  const revision = ++atlasFileRevision;
+  if (!offset) atlasFile.replaceChildren();
+  atlasFile.disabled = atlasUse.disabled = atlasMore.disabled = true;
+  atlasQuery.disabled = !atlasProject.value;
+  if (!atlasProject.value) {
+    atlasMore.hidden = true;
+    atlasState.textContent = "";
+    return;
+  }
+  atlasState.textContent = tr("Cargando archivos…", "Loading files…");
+  try {
+    const params = new URLSearchParams({ query: atlasQuery.value, offset });
+    const data = await api("/api/atlas/projects/" + encodeURIComponent(atlasProject.value) + "/order-files?" + params);
+    if (revision !== atlasFileRevision) return;
+    if (!data.ok) throw Error();
+    atlasFile.append(...data.items.map(item => new Option(item.name, item.uri)));
+    atlasFile.disabled = atlasUse.disabled = !atlasFile.options.length;
+    atlasNextOffset = data.next_offset;
+    atlasMore.hidden = atlasNextOffset === null;
+    atlasMore.disabled = false;
+    atlasState.textContent = atlasFile.options.length
+      ? ""
+      : tr("No se encontraron archivos CSV.", "No CSV files found.");
+  } catch {
+    if (revision !== atlasFileRevision) return;
+    atlasFile.disabled = atlasUse.disabled = !atlasFile.options.length;
+    atlasMore.disabled = atlasMore.hidden;
+    atlasState.textContent = tr("No se pudieron cargar los archivos de Atlas.", "Could not load Atlas files.");
+  }
+}
+
+atlasProject.onchange = () => {
+  clearTimeout(atlasSearchTimer);
+  void showAtlasFiles();
+};
+atlasQuery.oninput = () => {
+  atlasUse.disabled = atlasMore.disabled = true;
+  atlasFileRevision++;
+  clearTimeout(atlasSearchTimer);
+  atlasSearchTimer = setTimeout(() => void showAtlasFiles(), 220);
+};
+atlasMore.onclick = () => void showAtlasFiles(atlasNextOffset);
+atlasUse.onclick = async () => {
+  atlasUse.disabled = true;
+  await importAtlas(atlasFile.value);
+  atlasUse.disabled = !atlasFile.value;
+};
+
+$("family-import").addEventListener("toggle", async event => {
+  if (!event.currentTarget.open || atlasLoading || atlasProject.options.length > 1) return;
+  atlasLoading = true;
+  atlasState.textContent = tr("Cargando proyectos…", "Loading projects…");
+  try {
+    const response = await api("/api/atlas/projects");
+    if (!response.ok) throw Error();
+    atlasProject.replaceChildren(new Option(tr("Elegir proyecto", "Choose a project"), ""),
+      ...response.items.map(item => new Option(item.name, item.id)));
+    atlasProject.disabled = !response.items.length;
+    atlasState.textContent = response.items.length ? "" : tr("Atlas no devolvió proyectos.", "Atlas returned no projects.");
+    if (response.items.length === 1) {
+      atlasProject.value = response.items[0].id;
+      await showAtlasFiles();
+    }
+  } catch {
+    atlasState.textContent = tr("No se pudieron cargar los proyectos de Atlas.", "Could not load Atlas projects.");
+  } finally {
+    atlasLoading = false;
+  }
+});
 
 async function prepareConfiguration(id, restored) {
   const resource = encodeURIComponent(tr("Preparación", "Preparation"));

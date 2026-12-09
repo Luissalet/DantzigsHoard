@@ -265,3 +265,31 @@ def test_publish_saved_csv_to_its_project_is_repeatable(client, monkeypatch, tmp
     assert client.post(path).json() == new
     assert original.read_text(encoding="utf-8") == "Edited copy"
     assert len(list(destination.iterdir())) == 2
+
+
+def test_atlas_picker_lists_project_csv_addresses_without_local_paths(client, monkeypatch):
+    from dantzig import atlas
+
+    calls = []
+
+    def call(app, tool, args, *, timeout):
+        assert app == "atlas"
+        calls.append((tool, args))
+        if tool == "atlas_projects":
+            data = {"projects": [{"id": "p1", "name": "Fictional workshop"}]}
+        else:
+            assert tool == "atlas_files_search"
+            data = {"has_more": True, "files": [
+                {"id": "f1", "relative_path": "fixtures/cases.CSV", "title": "Motor orders"},
+                {"id": "f2", "relative_path": "fixtures/cases.csv.txt", "title": "Notes"},
+            ]}
+        return {"ok": True, "result": {"ok": True, **data}}
+
+    monkeypatch.setattr(atlas.family, "call", call)
+    projects = client.get("/api/atlas/projects").json()
+    assert projects["items"] == [{"id": "p1", "name": "Fictional workshop", "uri": "hoard://atlas/project/p1"}]
+    files = client.get("/api/atlas/projects/p1/order-files", params={"query": "motor", "offset": 100}).json()
+    assert files["items"] == [{"id": "f1", "name": "Motor orders", "uri": "hoard://atlas/file/f1"}]
+    assert files["next_offset"] == 200
+    assert calls[-1] == ("atlas_files_search", {"project_id": "p1", "query": "motor .csv",
+                                               "availability": "present", "limit": 100, "offset": 100})

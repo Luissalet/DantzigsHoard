@@ -95,6 +95,16 @@ def download(key: str):
                     media_type="application/json", headers={"Content-Disposition": f'attachment; filename="{record["name"]}"'})
 
 
+@app.get("/api/atlas/projects")
+def atlas_projects(query: str = ""):
+    return atlas.projects(query)
+
+
+@app.get("/api/atlas/projects/{project_id}/order-files")
+def atlas_order_files(project_id: str, query: str = "", offset: int = 0):
+    return atlas.order_files(project_id, query, offset)
+
+
 @app.get("/api/atlas/projects/{project_id}/draft")
 def atlas_project_draft(project_id: str):
     return atlas.project_draft(project_id)

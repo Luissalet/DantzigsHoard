@@ -81,6 +81,9 @@ p {
 }
 #history-search { max-inline-size: 30rem; margin-block: 12px 4px; }
 
+.atlas-picker { display: grid; gap: 8px; max-inline-size: 34rem; margin-block: 12px; }
+.atlas-picker [role="status"] { margin: 0; }
+
 #family-import {
   margin-top: 12px;
 }

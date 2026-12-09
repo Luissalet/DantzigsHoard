@@ -19,6 +19,31 @@ def _call(tool, arguments):
     return result if reply.get("ok") and isinstance(result, dict) and result.get("ok") else None
 
 
+def projects(query: str = "") -> dict:
+    answer = _call("atlas_projects", {"query": query})
+    if not answer:
+        return {"ok": False, "items": []}
+    return {"ok": True, "items": [
+        {"id": row["id"], "name": row["name"], "uri": ATLAS_PROJECT + quote(row["id"], safe="")}
+        for row in answer["projects"]
+    ]}
+
+
+def order_files(project_id: str, query: str = "", offset: int = 0) -> dict:
+    page_size = 100
+    answer = _call("atlas_files_search", {"project_id": project_id, "query": (query + " .csv").strip(),
+                                        "availability": "present", "limit": page_size, "offset": offset})
+    if not answer:
+        return {"ok": False, "items": [], "next_offset": None}
+    items = []
+    for row in answer["files"]:
+        path = Path(row.get("relative_path") or row["path"])
+        if path.suffix.casefold() == ".csv":
+            items.append({"id": row["id"], "name": row.get("title") or path.name,
+                          "uri": row.get("uri") or ATLAS_FILE + quote(row["id"], safe="")})
+    return {"ok": True, "items": items, "next_offset": offset + page_size if answer.get("has_more") else None}
+
+
 def project_draft(project_id: str) -> dict:
     answer = _call("atlas_project", {"project_id": project_id})
     if not answer:
