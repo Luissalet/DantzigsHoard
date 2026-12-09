@@ -35,6 +35,7 @@ class Unavailable(Record):
 
 class Problem(Record):
     name: str = Field(min_length=1)
+    source_uri: str | None = None
     unit: str = "minutos"
     resources: list[str] = Field(min_length=1)
     jobs: list[Job] = Field(min_length=1)

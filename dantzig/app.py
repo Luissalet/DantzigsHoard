@@ -4,7 +4,7 @@ from fastapi.responses import FileResponse, Response
 import json
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
-from . import family_related, knowledge, service
+from . import atlas, family_related, knowledge, service
 from .models import CompareRequest, Problem, SolveRequest, ExportRequest
 from .solver import VerificationError
 from .configurator.api import router as configurator_router
@@ -79,6 +79,19 @@ def download(key: str):
         raise HTTPException(404, "Ese documento no es una exportación")
     return Response(json.dumps(record["document"], ensure_ascii=False, indent=2),
                     media_type="application/json", headers={"Content-Disposition": f'attachment; filename="{record["name"]}"'})
+
+
+@app.get("/api/atlas/projects/{project_id}/draft")
+def atlas_project_draft(project_id: str):
+    return atlas.project_draft(project_id)
+
+
+@app.post("/api/records/{key}/project")
+def atlas_publish_project(key: str):
+    try:
+        return atlas.publish_project(key)
+    except KeyError:
+        raise HTTPException(404, "Este documento no se encuentra")
 
 
 @app.get("/api/records/{key}/memory")

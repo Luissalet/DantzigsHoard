@@ -136,6 +136,9 @@ function render() {
   $("change").value = problem.family_change;
   $("horizon").value = problem.horizon ?? "";
   $("objective").value = problem.objective;
+  const source = $("project-source");
+  source.hidden = !problem.source_uri;
+  source.textContent = problem.source_uri ? tr("Proyecto de origen: ", "Source project: ") + problem.source_uri : "";
   $("resources").replaceChildren();
   for (const resource of problem.resources) {
     const group = node("div", undefined, "resource");
@@ -864,6 +867,30 @@ $("import").onchange = async (e) => {
     e.target.value = "";
   }
 };
+async function importProject(address) {
+  const match = /^hoard:\/\/atlas\/project\/([^/?#]+)$/.exec(address.trim());
+  if (!match) {
+    message(tr("Introduce la dirección de un proyecto de Atlas.", "Enter an Atlas project address."), true);
+    return;
+  }
+  $("project-import").disabled = true;
+  const version = epoch;
+  message(tr("Cargando proyecto…", "Loading project…"));
+  try {
+    const data = await api("/api/atlas/projects/" + encodeURIComponent(match[1]) + "/draft");
+    if (version !== epoch) return;
+    if (!data.ok) throw Error(tr("No se pudo leer el proyecto de Atlas.", "The Atlas project could not be loaded."));
+    install(data.draft);
+    $("family-import").open = false;
+    message(tr("Borrador vinculado. Añade los recursos y pedidos.", "Draft linked. Add resources and jobs."));
+    moveTo($("name"));
+  } catch (error) {
+    if (version === epoch) message(error.message, true);
+  } finally {
+    $("project-import").disabled = false;
+  }
+}
+$("project-import").onclick = () => importProject($("project-address").value);
 try {
   let restored;
   try {
@@ -885,6 +912,10 @@ try {
   }
   install(restored || await api("/api/example"), { keepAddress: true });
   if (wantedAtLoad) await openRecord(wantedAtLoad[2], wantedAtLoad[1]);
+  else {
+    const project = new URLSearchParams(location.search).get("project");
+    if (project) await importProject("hoard://atlas/project/" + project);
+  }
 } catch (error) {
   message(
     tr("No se pudo cargar la aplicación: ", "Could not load the app: ") +
@@ -895,7 +926,7 @@ try {
 }
 
 void history();
-for (const id of ["plans", "history", "export-detail", "notice", "comparison"]) linkReadOnly($(id));
+for (const id of ["plans", "history", "export-detail", "notice", "comparison", "record-actions", "project-source"]) linkReadOnly($(id));
 
 // The shared Faustus panel reads the actual draft, never a DOM approximation.
 window.hoardCopilot = {

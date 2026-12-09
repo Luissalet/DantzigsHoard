@@ -1,7 +1,7 @@
 """Static discovery; neither import nor tools/list opens the database."""
 from mcp.server.mcpserver import MCPServer
 from mcp_types import ToolAnnotations
-from . import knowledge, service
+from . import atlas, knowledge, service
 from .hoard_link import family
 from .configurator.mcp_tools import register as register_configurator
 
@@ -63,6 +63,18 @@ def dantzig_record(record_id: str) -> dict:
     saved = service.load(record_id)
     knowledge.observe(saved["uri"])
     return saved
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=True))
+def dantzig_atlas_draft(project_id: str) -> dict:
+    """Start a scheduling draft from an existing shared project address."""
+    return atlas.project_draft(project_id)
+
+
+@mcp.tool()
+def dantzig_atlas_publish(record_id: str) -> dict:
+    """Create or reuse a shared project and attach the saved record's address."""
+    return atlas.publish_project(record_id)
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=True))

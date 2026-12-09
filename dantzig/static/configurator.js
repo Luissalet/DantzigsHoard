@@ -394,6 +394,7 @@ $("#back-to-list").onclick = event => {
 
 linkReadOnly($("#out"));
 linkReadOnly($("#active-catalog"));
+linkReadOnly($("#record-actions"));
 window.addEventListener("hashchange", openRoute);
 void loadHistory();
 try {

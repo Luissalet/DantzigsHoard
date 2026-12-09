@@ -117,6 +117,27 @@ export function recordActions() {
       memoryAction(tr("Consultar memoria", "Check memory"), "GET");
       memoryAction(tr("Publicar", "Publish"), "POST");
     }
+    if (memory) {
+      const project = button(tr("Vincular a un proyecto", "Link to a project"), async () => {
+        project.disabled = true;
+        status.textContent = tr("Guardando en Atlas…", "Saving in Atlas…");
+        try {
+          const key = encodeURIComponent(uri.split("/").at(-1));
+          const response = await fetch("/api/records/" + key + "/project", { method: "POST" });
+          const answer = response.ok && await response.json();
+          if (!answer?.uri) throw Error();
+          status.textContent = answer.ok
+            ? tr("Proyecto vinculado. ", "Project linked. ")
+            : tr("Falta guardar la referencia. Pulsa Vincular para reintentar. ", "The reference is pending. Select Link to retry. ");
+          status.append(document.createTextNode(answer.uri));
+        } catch {
+          status.textContent = tr("Atlas no está disponible ahora.", "Atlas is unavailable right now.");
+        } finally {
+          project.disabled = false;
+        }
+      });
+      block.append(project);
+    }
     block.append(status);
   };
 }

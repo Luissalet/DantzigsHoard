@@ -173,3 +173,29 @@ def test_publish_and_read_exact_saved_address(client, monkeypatch):
     assert client.get(path).json() == {"ok": True, "title": None, "cached": False}
     assert client.post(path).json()["uri"] == saved["uri"]
     assert client.get(path).json()["title"] == "Invented workshop"
+
+
+def test_project_draft_and_reference_round_trip(client, monkeypatch):
+    from dantzig import atlas
+
+    calls = []
+
+    def call(app, tool, args, *, timeout):
+        assert app == "atlas"
+        calls.append((tool, args))
+        return {"ok": True, "result": {"ok": True, "project": {"id": "p1", "name": "Invented project"}}}
+
+    monkeypatch.setattr(atlas.family, "call", call)
+    draft = client.get("/api/atlas/projects/p1/draft").json()["draft"]
+    problem = {**service.example(), "name": draft["name"], "source_uri": draft["source_uri"]}
+    saved = client.post("/api/problems", json=problem).json()
+    answer = client.post("/api/records/" + saved["id"] + "/project").json()
+    assert answer == {"ok": True, "uri": "hoard://atlas/project/p1"}
+    assert calls == [
+        ("atlas_project", {"project_id": "p1"}),
+        ("atlas_family_reference_save", {"project_id": "p1", "uri": saved["uri"], "title": "Invented project"}),
+    ]
+    new = client.post("/api/problems", json=service.example()).json()
+    assert client.post("/api/records/" + new["id"] + "/project").json()["ok"]
+    assert calls[-2][0] == "atlas_project_create"
+    assert calls[-2][1]["request_id"] == "dantzig:record:" + new["id"]
