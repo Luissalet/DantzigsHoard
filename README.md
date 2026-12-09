@@ -63,9 +63,9 @@ API del planificador: `GET /api/health`, `GET /api/example`, `POST /api/validate
 
 ## Conexión con Faustus y Hoard Hub
 
-**Direcciones de familia.** `faustus-plugin.json` declara `x-family.open`, de modo que la paleta y la búsqueda del Hub abren el elemento exacto: un problema guardado (`hoard://dantzig/plan/<id>`) y un cálculo (`hoard://dantzig/run/<id>`) se abren en el planificador en `/#/record/<id>`, un catálogo guardado (`hoard://dantzig/catalog/<id>`) en `/configurator#/catalog/<id>` y una exportación (`hoard://dantzig/export/<id>`) en su descarga. Un documento abierto muestra **Relacionado en la familia**: lo que guardan las demás Hoards sobre ese plan (papeles, actas). El servidor pregunta solo con el nombre guardado del plan, siempre en la esfera personal, envíe lo que envíe la página; un borrador no pregunta nada.
+**Direcciones de familia.** Las direcciones de problemas, cálculos, comparaciones, catálogos, configuraciones y exportaciones llevan al elemento exacto. Abre un documento guardado para copiar su dirección o consultar «Relacionado en la familia». La consulta parte del nombre guardado en la esfera personal. Desde la ficha puedes consultar y publicar su referencia en la memoria central.
 
-`faustus-plugin.json` registra la app como plugin: el Hub la arranca bajo demanda con una comprobación de salud y adaptación de puerto mediante `--port`, y el panel común entrega a Faustus el borrador real del planificador y los resultados mostrados. El acceso de agentes es por MCP stdio (`python -m dantzig.mcp_server`, 16 herramientas); descubrir herramientas no arranca HTTP ni abre datos. `GET /api/copilot/info` devuelve los metadatos locales y el último destino conocido. La búsqueda de Faustus se solicita al abrir el panel o con `?recheck=1`.
+`faustus-plugin.json` registra la app como plugin: el Hub la arranca bajo demanda con una comprobación de salud y adaptación de puerto mediante `--port`, y el panel común entrega a Faustus el borrador real del planificador y los resultados mostrados. El acceso de agentes es por MCP stdio (`python -m dantzig.mcp_server`); descubrir herramientas no arranca HTTP ni abre datos. `GET /api/copilot/info` devuelve los metadatos locales y el último destino conocido. La búsqueda de Faustus se solicita al abrir el panel o con `?recheck=1`.
 
 | Grupo | Herramientas |
 | --- | --- |

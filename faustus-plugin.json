@@ -106,7 +106,7 @@
   },
   "skills": {"slugs": ["constraint-scheduling", "spec-driven-development", "verification-loop"], "limit": 3},
   "x-knowledge": {
-    "writes": [],
+    "writes": ["plan", "run", "catalog", "configuration", "comparison"],
     "catalog": {
       "engine": "sqlite",
       "path": "{DATA_DIR}/dantzig.db",

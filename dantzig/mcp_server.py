@@ -65,6 +65,18 @@ def dantzig_record(record_id: str) -> dict:
     return saved
 
 
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=True))
+def dantzig_memory_status(record_id: str) -> dict:
+    """Check whether the saved record has a card in central memory."""
+    return knowledge.memory_status(record_id)
+
+
+@mcp.tool()
+def dantzig_publish_memory(record_id: str) -> dict:
+    """Publish a saved record's address and summary to central memory."""
+    return knowledge.publish(record_id)
+
+
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
 def dantzig_knowledge_status() -> dict:
     """Report the local source and the status of optional central-memory address checks."""

@@ -55,6 +55,72 @@ export function linkReadOnly(root) {
   return enhance(root, { lang, describe: false });
 }
 
+export function recordActions() {
+  const block = document.getElementById("record-actions");
+  let activeUri;
+  function button(label, action) {
+    const control = document.createElement("button");
+    control.type = "button";
+    control.textContent = label;
+    control.onclick = action;
+    return control;
+  }
+  return (uri, { memory = true } = {}) => {
+    if (activeUri === uri) return;
+    activeUri = uri;
+    block.hidden = !uri;
+    block.replaceChildren();
+    if (!uri) return;
+
+    const path = "/api/records/" + encodeURIComponent(uri.split("/").at(-1)) + "/memory";
+    const status = document.createElement("span");
+    status.setAttribute("role", "status");
+    const copy = button(tr("Copiar dirección", "Copy address"), async () => {
+      try {
+        await navigator.clipboard.writeText(uri);
+        status.textContent = tr("Dirección copiada.", "Address copied.");
+      } catch {
+        status.textContent = uri;
+      }
+    });
+    block.append(copy);
+    function memoryAction(label, method) {
+      const control = button(label, async () => {
+        control.disabled = true;
+        status.textContent = tr("Consultando la memoria central…", "Contacting central memory…");
+        try {
+          const response = await fetch(path, { method });
+          const answer = response.ok && await response.json();
+          if (answer?.queued) {
+            status.textContent = tr("Publicación en espera. Pulsa Publicar para reintentar.", "Publication queued. Select Publish to retry.");
+          } else if (!answer?.ok) {
+            status.textContent = tr("La memoria central no ha podido contestar.", "Central memory could not answer.");
+          } else if (method === "POST") {
+            status.textContent = tr("Publicado en la memoria central.", "Published to central memory.");
+          } else if (answer.title) {
+            const prefix = answer.cached
+              ? tr("Última lectura: ", "Last available result: ")
+              : tr("En la memoria central: ", "In central memory: ");
+            status.textContent = prefix + answer.title;
+          } else {
+            status.textContent = tr("Este elemento aún no está en la memoria central.", "This item is not in central memory yet.");
+          }
+        } catch {
+          status.textContent = tr("La memoria central no ha podido contestar.", "Central memory could not answer.");
+        } finally {
+          control.disabled = false;
+        }
+      });
+      block.append(control);
+    }
+    if (memory) {
+      memoryAction(tr("Consultar memoria", "Check memory"), "GET");
+      memoryAction(tr("Publicar", "Publish"), "POST");
+    }
+    block.append(status);
+  };
+}
+
 export function relatedPanel() {
   const element = document.getElementById("related");
   const section = document.getElementById("related-section");

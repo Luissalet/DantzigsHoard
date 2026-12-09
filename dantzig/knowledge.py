@@ -1,10 +1,14 @@
-"""Optional background comparison of local record addresses with central memory."""
+"""Read and publish stable record references in central memory."""
 
 import os
 import threading
 import time
 
+from . import service
 from .hoard_link import fam_know
+
+SCOPE = {"sphere": "personal"}
+PUBLISHED_KINDS = frozenset({"problem", "run", "catalog", "config_run", "comparison"})
 
 _LOCK = threading.Lock()
 _CHECKED = {}
@@ -57,3 +61,34 @@ def _check(uri):
                 del _CHECKED[next(iter(_CHECKED))]
             _CHECKED[uri] = time.monotonic() + (5 if outcome == "failed" else 60)
             _pending = False
+
+
+def memory_status(record_id: str) -> dict:
+    record = service.load(record_id)
+    answer = fam_know.get(record["uri"], scope=SCOPE, timeout_s=4.0)
+    if not answer.get("ok"):
+        return {"ok": False}
+    items = (answer.get("result") or {}).get("items", [])
+    card = next((item for item in items if item.get("uri") == record["uri"]), None)
+    return {"ok": True, "title": card.get("title") if card else None,
+            "cached": bool(answer.get("cached"))}
+
+
+def publish(record_id: str) -> dict:
+    record = service.load(record_id)
+    if record["kind"] not in PUBLISHED_KINDS:
+        raise KeyError(record_id)
+    kind = service.ADDRESS_TYPES[record["kind"]]
+    result = record.get("result") or {}
+    meta = {}
+    if record["kind"] == "run":
+        meta = {key: result[key] for key in ("status", "makespan", "weighted_tardiness", "unit") if key in result}
+    elif record["kind"] == "comparison":
+        meta = {"changed_jobs": len(record["changes"])}
+    item = {
+        "uri": record["uri"], "kind": kind, "title": record["name"],
+        "scope": SCOPE, "by_app": "dantzig", "meta": meta,
+        "source": {"id": record_id},
+    }
+    answer = fam_know.remember(item, idempotency_key="dantzig:record:" + record_id, timeout_s=4.0)
+    return {"ok": bool(answer.get("ok")), "queued": bool(answer.get("queued")), "uri": record["uri"]}

@@ -81,6 +81,22 @@ def download(key: str):
                     media_type="application/json", headers={"Content-Disposition": f'attachment; filename="{record["name"]}"'})
 
 
+@app.get("/api/records/{key}/memory")
+def memory_status(key: str):
+    try:
+        return knowledge.memory_status(key)
+    except KeyError:
+        raise HTTPException(404, "Este documento ya no está")
+
+
+@app.post("/api/records/{key}/memory")
+def publish_memory(key: str):
+    try:
+        return knowledge.publish(key)
+    except KeyError:
+        raise HTTPException(404, "Este documento no se puede publicar")
+
+
 @app.get("/api/records/{key}/table.csv")
 def table_download(key: str):
     try:

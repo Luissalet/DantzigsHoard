@@ -1,7 +1,8 @@
-import { arrive, lang, linkReadOnly, localize, moveTo, relatedPanel, tr } from "./family-ui.js";
+import { arrive, lang, linkReadOnly, localize, moveTo, recordActions, relatedPanel, tr } from "./family-ui.js";
 
 localize();
 const setRelated = relatedPanel();
+const setRecordActions = recordActions();
 
 const $ = (id) => document.getElementById(id);
 const node = (tag, text, cls) => {
@@ -702,6 +703,7 @@ function setRecord(record, syncHash = true) {
   const defaultTitle = tr("Plan de trabajo", "Work plan");
   $("plan-heading").textContent = kind === "problem" ? record.name : defaultTitle;
   $("results-heading").textContent = ["run", "comparison"].includes(kind) ? record.name : tr("Resultado", "Result");
+  setRecordActions(record?.uri, { memory: kind !== "export" });
   setRelated(kind === "export" ? null : record?.uri, record?.name);
 }
 

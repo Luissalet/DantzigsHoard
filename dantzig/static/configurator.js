@@ -1,7 +1,8 @@
-import { arrive, lang, linkReadOnly, localize, moveTo, relatedPanel, tr } from "./family-ui.js";
+import { arrive, lang, linkReadOnly, localize, moveTo, recordActions, relatedPanel, tr } from "./family-ui.js";
 
 localize();
 const setRelated = relatedPanel();
+const setRecordActions = recordActions();
 const $ = selector => document.querySelector(selector);
 const currency = new Map();
 const idPattern = /^[A-Za-z0-9_-]{1,64}$/;
@@ -63,6 +64,7 @@ function setAddress(type, id, uri, title, syncHash = true) {
   if (syncHash && location.hash !== address) {
     window.history.replaceState(null, "", address || location.pathname + location.search);
   }
+  setRecordActions(uri);
   setRelated(uri, title);
 }
 

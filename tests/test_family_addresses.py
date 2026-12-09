@@ -150,3 +150,26 @@ def test_a_draft_an_unknown_record_or_another_kind_asks_nothing(client, memory):
         body = client.get("/api/family/related", params={"uri": uri, "title": "A page title", "text": "page text"}).json()
         assert body["reason"] == "no_query" and body["items"] == [], uri
     assert memory == []
+
+def test_publish_and_read_exact_saved_address(client, monkeypatch):
+    from dantzig import knowledge
+
+    saved = client.post("/api/problems", json={**service.example(), "name": "Invented workshop"}).json()
+    cards = {}
+
+    def remember(item, *, idempotency_key, timeout_s):
+        assert idempotency_key == "dantzig:record:" + saved["id"]
+        assert item["scope"] == {"sphere": "personal"}
+        assert "jobs" not in item
+        cards[item["uri"]] = item
+        return {"ok": True}
+
+    def get(uri, *, scope, timeout_s):
+        return {"ok": True, "result": {"items": [cards[uri]] if uri in cards else []}}
+
+    monkeypatch.setattr(knowledge.fam_know, "remember", remember)
+    monkeypatch.setattr(knowledge.fam_know, "get", get)
+    path = "/api/records/" + saved["id"] + "/memory"
+    assert client.get(path).json() == {"ok": True, "title": None, "cached": False}
+    assert client.post(path).json()["uri"] == saved["uri"]
+    assert client.get(path).json()["title"] == "Invented workshop"

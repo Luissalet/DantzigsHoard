@@ -40,7 +40,7 @@ Campo opcional del problema: `unavailability: {recurso: [{start, end}]}`. Period
 
 117pruebas positivas en esta rama, incluidas25de calendarios y24contrastes exhaustivos. MCPstdio/HTTP y Brave probados, móvil390px. No afirmar capacidad integrada: tarea1980 pendiente de revisión propia y de integrar su base1938/1942. No se añade conversión de horas ni recurrencia semanal automática.
 
-Direcciones de familia (ola C, 09-12-2026): `x-family.open` lleva `hoard://dantzig/plan|run/<id>` a `/#/record/<id>`, `catalog` a `/configurator#/catalog/<id>` y `export` a su descarga; el documento abierto lleva `<hoard-related>` servido por `dantzig/family_related.py` (consulta = nombre guardado del plan, esfera personal impuesta). Tests: `tests/test_family_addresses.py`.
+Las direcciones de familia abren problemas, cálculos, comparaciones, catálogos, configuraciones y exportaciones guardadas. Las fichas permiten copiar la dirección, consultar sus relacionados y publicar una referencia en la memoria central. Las herramientas `dantzig_memory_status` y `dantzig_publish_memory` consultan y publican la misma dirección. `dantzig_knowledge_status` informa del modo sombra opcional. Los cálculos leen la base local.
 
 ## Skills for the agents that connect
 
