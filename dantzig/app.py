@@ -6,11 +6,12 @@ from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 import os
 
-from . import service
+from . import family_related, service
 from .models import Problem, SolveRequest, ExportRequest
 from .solver import VerificationError
 from .configurator.api import router as configurator_router
 from .hoard_link.copilot import install_copilot
+from .hoard_link import family
 
 app = FastAPI(title="Dantzig's Hoard")
 
@@ -18,7 +19,10 @@ static = Path(__file__).parent / "static"
 app.mount("/static", StaticFiles(directory=static), name="static")
 
 app.include_router(configurator_router)
-install_copilot(app, "dantzig", os.environ.get("DANTZIG_DATA", str(Path(__file__).resolve().parents[1] / "data")), app_name="Dantzig's Hoard")
+DATA_DIR = os.environ.get("DANTZIG_DATA", str(Path(__file__).resolve().parents[1] / "data"))
+install_copilot(app, "dantzig", DATA_DIR, app_name="Dantzig's Hoard")
+family.configure("dantzig", DATA_DIR)   # who asks the hub (the related panel relays through this app's token)
+family_related.install(app, service.load)
 
 
 @app.get("/")

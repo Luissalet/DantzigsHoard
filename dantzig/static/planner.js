@@ -313,6 +313,7 @@ function install(value) {
   epoch++;
   runs = [];
   $("results").hidden = true;
+  setRecord(null);
   render();
   stash();
 }
@@ -466,6 +467,7 @@ async function calculate(compare = false) {
       );
     if (epoch === version) {
       showRuns(results);
+      setRecord(results[0]);
       message("Cálculo guardado con sus condiciones originales.");
     } else
       message(
@@ -518,11 +520,43 @@ async function history() {
     );
     const open = node("button", "Abrir");
     open.type = "button";
-    open.onclick = async () => {
+    open.onclick = () => openRecord(item.id);
+    row.append(label, open);
+    target.append(row);
+  }
+}
+// A saved plan or calculation has an address, #/record/<id>: the history, a family link and the page's own
+// start all open it through here.
+const routeRecord = () => {
+  const m = /^#\/record\/([A-Za-z0-9-]{1,64})$/.exec(location.hash);
+  return m ? m[1] : null;
+};
+const wantedAtLoad = routeRecord();
+let current = null;
+function setRecord(record) {
+  current = record && record.id ? record.id : null;
+  const hash = current ? `#/record/${current}` : "";
+  if (location.hash !== hash)
+    window.history.replaceState(null, "", hash || location.pathname + location.search);
+  const related = $("related");
+  if (!related) return;
+  $("related-section").hidden = !current;
+  if (!current) return related.removeAttribute("uri");
+  related.setAttribute("item-title", record.name || "");
+  related.setAttribute(
+    "uri",
+    `hoard://dantzig/${record.kind === "run" || record.result ? "run" : "plan"}/${current}`,
+  );
+}
+window.addEventListener("hashchange", () => {
+  const id = routeRecord();
+  if (id && id !== current) openRecord(id);
+});
+async function openRecord(id) {
       try {
         if (busy) return;
         const version = epoch;
-        const record = await api("/api/records/" + encodeURIComponent(item.id));
+        const record = await api("/api/records/" + encodeURIComponent(id));
         const input = record.kind === "run" ? record.problem : record;
         const clean = await api(
           "/api/validate",
@@ -544,13 +578,10 @@ async function history() {
         if (record.kind === "run") showRuns([record]);
         message("Documento recuperado. Puedes editar una nueva versión.");
         $("name").focus();
+        setRecord(record);
       } catch (e) {
         message(e.message, true);
       }
-    };
-    row.append(label, open);
-    target.append(row);
-  }
 }
 for (const [id, field] of [
   ["name", "name"],
@@ -669,6 +700,7 @@ try {
   }
   install(restored || (await api("/api/example")));
   await history();
+  if (wantedAtLoad) await openRecord(wantedAtLoad);
 } catch (error) {
   message(
     "No se pudo cargar la aplicación: " +

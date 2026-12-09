@@ -164,7 +164,11 @@ $('#cat').onchange=e=>pick(e.target.value);
 $('#b-complete').onclick=()=>act('complete');$('#b-repair').onclick=()=>act('repair');$('#b-explain').onclick=()=>act('explain');$('#b-verify').onclick=()=>act('verify');
 $('#b-clear').onclick=async()=>{sel={};clearResult();await refresh()};
 $('#b-save').onclick=async()=>{try{const c=JSON.parse($('#json').value);const r=await api('/api/configurator/catalogs',c);$('#save-msg').textContent='Guardado.';await loadList();$('#cat').value='db:'+r.id;await pick('db:'+r.id)}catch(e){$('#save-msg').textContent=e.message}};
-(async()=>{await loadList();await pick($('#cat').value)})();
+// A saved catalog has an address, /configurator#/catalog/<id> (an example's id works too).
+const routeCatalog=()=>{const m=/^#\/catalog\/([A-Za-z0-9_-]{1,64})$/.exec(location.hash);if(!m)return null;return ['db:'+m[1],'ex:'+m[1]].find(v=>[...$('#cat').options].some(o=>o.value===v))||null};
+async function openRoute(){const v=routeCatalog();if(v&&v!==catalogChoice){$('#cat').value=v;await pick(v)}}
+window.addEventListener('hashchange',openRoute);
+(async()=>{await loadList();const v=routeCatalog();if(v)$('#cat').value=v;await pick($('#cat').value)})();
 </script>
 </body>
 </html>

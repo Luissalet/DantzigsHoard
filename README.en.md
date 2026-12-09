@@ -66,6 +66,8 @@ Interactive API documentation is at `/docs` and the schema is at `/openapi.json`
 
 ## Connecting to Faustus and Hoard Hub
 
+**Family addresses.** `faustus-plugin.json` declares `x-family.open`, so the Hub's palette and search open the exact item: a saved problem (`hoard://dantzig/plan/<id>`) and a calculation (`hoard://dantzig/run/<id>`) open in the planner at `/#/record/<id>`, a saved catalog (`hoard://dantzig/catalog/<id>`) at `/configurator#/catalog/<id>` and an export (`hoard://dantzig/export/<id>`) at its download. An opened record shows **Relacionado en la familia**: what the other Hoards hold about that plan (papers, minutes). The server asks with the stored plan name only, always in the personal sphere, whatever the page sends; a draft asks nothing.
+
 `faustus-plugin.json` describes on-demand startup through the Hub, a health check, and port selection through `--port`. The shared copilot can read the planner's current draft and displayed results. `GET /api/copilot/info` returns the local metadata and the last known destination; Faustus is looked up when the panel opens or with `?recheck=1`. The copilot exposes `GET /api/copilot/info`, `GET /api/copilot/panel.js`, `GET /api/copilot/launcher.js`, and `POST /api/copilot/proxy`. Set `DANTZIG_FAUSTUS_URL` or the shared `HOARD_FAUSTUS_URL` to configure the Faustus address. `HOARD_FAUSTUS_TOKEN` supplies the relay credential and `HOARD_HUB_URL` sets the Hub address for placement lookup.
 
 The MCP stdio entry point is `python -m dantzig.mcp_server`. Discovery of its 16 native tools is independent of the HTTP service and scheduling database.

@@ -32,6 +32,8 @@ Campo opcional del problema: `unavailability: {recurso: [{start, end}]}`. Period
 
 117pruebas positivas en esta rama, incluidas25de calendarios y24contrastes exhaustivos. MCPstdio/HTTP y Brave probados, móvil390px. No afirmar capacidad integrada: tarea1980 pendiente de revisión propia y de integrar su base1938/1942. No se añade conversión de horas ni recurrencia semanal automática.
 
+Direcciones de familia (ola C, 09-12-2026): `x-family.open` lleva `hoard://dantzig/plan|run/<id>` a `/#/record/<id>`, `catalog` a `/configurator#/catalog/<id>` y `export` a su descarga; el documento abierto lleva `<hoard-related>` servido por `dantzig/family_related.py` (consulta = nombre guardado del plan, esfera personal impuesta). Tests: `tests/test_family_addresses.py`.
+
 ## Skills for the agents that connect
 
 This app carries procedures from the skill library of the family's workspace for the agents that connect to it: `constraint-scheduling`, `spec-driven-development`, `verification-loop`. They are named in what an agent reads on connecting, read with `skills_list` and `skill_read`, searched and assigned with `skills_library` and `skills_assign`, and offered as prompts. The person chooses them on the skills page (`/api/agent/skills/page`) or in the hub's Skills tab; the `skills` block of `faustus-plugin.json` holds what the app asks for by default.
