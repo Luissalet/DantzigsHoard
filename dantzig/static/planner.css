@@ -227,7 +227,12 @@ section {
 .job-materials label { display: flex; align-items: center; gap: 6px; min-block-size: 32px; overflow-wrap: anywhere; }
 #jobs .job-materials input { inline-size: auto; margin: 0; }
 .lot-material-line a { display: inline-block; margin-block-start: 4px; }
-.lot-impact li { margin-block: 6px; }
+.lot-impact-jobs { list-style: none; padding: 0; }
+.lot-impact-job { padding-block: 8px; border-block-end: 1px solid var(--line); }
+.lot-impact-job > a { font-weight: 650; }
+.lot-impact-times { display: flex; flex-wrap: wrap; column-gap: 14px; row-gap: 4px; margin-block: 4px; }
+.lot-impact-parts { padding-inline-start: 18px; margin-block: 4px 0; }
+.lot-impact-parts li { margin-block: 4px; }
 .lot-quantities input, #lot-available-at { max-inline-size: 10rem; }
 #lot-deliveries form { margin-block: 10px; }
 #lot-deliveries form label { min-inline-size: 0; }

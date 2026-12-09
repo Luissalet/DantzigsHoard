@@ -1205,33 +1205,58 @@ function drawPlan(run, heading) {
 }
 let comparisonBase = null;
 
-function materialImpact(record, review) {
+function materialImpact(record, review, runs) {
   const section = node("section", undefined, "lot-impact");
   section.append(node("h4", tr("Pedidos afectados por falta de material", "Jobs affected by material shortages")));
-  const affected = review.affected;
-  if (!affected.length) {
+  const affected = new Map();
+  for (const piece of review.affected) {
+    if (!affected.has(piece.job)) affected.set(piece.job, []);
+    affected.get(piece.job).push(piece);
+  }
+  if (!affected.size) {
     section.append(node("p", review.shortages?.length
       ? tr("Hay material pendiente sin un pedido asociado.", "Some outstanding materials have no linked job.")
       : tr("Hay material suficiente para todos los pedidos.", "There is enough material for every job.")));
     return section;
   }
-  const list = node("ul");
-  for (const item of affected) {
-    const row = node("li");
-    const job = node("a", item.job);
-    job.href = "#/record/" + encodeURIComponent(record.variant_id) + "?job=" + encodeURIComponent(item.job);
-    const part = referenceLink(item.part_ref, tr("Abrir pieza ", "Open part ") + item.line_id);
-    const arrival = item.available_at ?? review.available_at;
-    row.append(job, tr(" · Faltan ", " · Missing ") + item.missing + " " + item.unit +
-      tr(". Llegada en ", ". Arrives at ") + arrival + " " + review.unit + " · ", part,
-      " (" + tr("revisión ", "revision ") + item.part_ref.revision + ")");
+  function jobLink(runId, job, label) {
+    const link = node("a", label);
+    link.href = "#/record/" + encodeURIComponent(runId) + "?job=" + encodeURIComponent(job);
+    return link;
+  }
+  const allocations = runs.map(run => new Map(run.result.schedule.map(row => [row.job, row])));
+  const list = node("ul", undefined, "lot-impact-jobs");
+  for (const [job, pieces] of affected) {
+    const row = node("li", undefined, "lot-impact-job");
+    row.append(jobLink(record.variant_id, job, job));
+    const timings = node("div", undefined, "lot-impact-times");
+    const scenarios = [[record.base_id, tr("Base", "Baseline")], [record.variant_id, tr("Variante", "Variant")]];
+    for (const [index, [runId, title]] of scenarios.entries()) {
+      const allocation = allocations[index].get(job);
+      const time = allocation ? allocation.start + "–" + allocation.end + " " + review.unit
+        : tr("Sin asignar", "Unscheduled");
+      const link = jobLink(runId, job, title + " " + time);
+      link.setAttribute("aria-label", title + " · " + job + " · " + time);
+      timings.append(link);
+    }
+    const shortages = node("ul", undefined, "lot-impact-parts");
+    for (const part of pieces) {
+      const shortage = node("li");
+      const source = referenceLink(part.part_ref, tr("Abrir pieza ", "Open part ") + part.line_id);
+      const arrival = part.available_at ?? review.available_at;
+      shortage.append(source, tr(" · Faltan ", " · Missing ") + part.missing + " " + part.unit +
+        tr(". Llegada en ", ". Arrives at ") + arrival + " " + review.unit +
+        " (" + tr("revisión ", "revision ") + part.part_ref.revision + ")");
+      shortages.append(shortage);
+    }
+    row.append(timings, shortages);
     list.append(row);
   }
   section.append(list);
   return section;
 }
 
-function drawComparison(record) {
+function drawComparison(record, runs) {
   const section = node("div");
   section.append(node("h3", tr("Cambios entre escenarios", "Changes between scenarios")));
   const lot = record.lot_review;
@@ -1241,7 +1266,7 @@ function drawComparison(record) {
       : (value > 0 ? "+" : "") + value + " " + lot.unit;
     section.append(node("p", tr("Finalización: ", "Completion: ") + delta(lot.finish_delta) +
       tr(" · Retraso ponderado: ", " · Weighted lateness: ") + delta(lot.tardiness_delta)));
-    section.append(materialImpact(record, lot));
+    section.append(materialImpact(record, lot, runs));
   }
   if (!record.changes.length) {
     section.append(node("p", tr("Las asignaciones coinciden.", "The assignments match.")));
@@ -1318,7 +1343,7 @@ function showRuns(value, comparison = null) {
   $("comparison").replaceChildren();
   if (comparison?.lot_review) $("plans").before($("comparison"));
   else $("plans").after($("comparison"));
-  if (comparison) $("comparison").append(drawComparison(comparison));
+  if (comparison) $("comparison").append(drawComparison(comparison, runs));
   const [a, b] = runs;
   if (a && !b) $("comparison").append(comparisonControls(a));
   if (a?.result.schedule.length && b?.result.schedule.length) {
