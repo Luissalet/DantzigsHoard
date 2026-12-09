@@ -54,6 +54,10 @@ def verify(problem: Problem, rows: list[dict]) -> list[str]:
         if any(row["start"] < w.end and row["end"] > w.start
                for w in problem.unavailability.get(row["resource"], [])):
             errors.append(f"{key}: ocupa un periodo sin disponibilidad de {row['resource']}")
+        if j.fixed_resource is not None and row["resource"] != j.fixed_resource:
+            errors.append(f"{key}: no respeta el recurso fijado")
+        if j.fixed_start is not None and row["start"] != j.fixed_start:
+            errors.append(f"{key}: no respeta el inicio fijado")
         if j.deadline is not None and row["end"] > j.deadline:
             errors.append(f"{key}: incumple fecha límite obligatoria")
         if problem.horizon is not None and row["end"] > problem.horizon:
@@ -72,7 +76,7 @@ def verify(problem: Problem, rows: list[dict]) -> list[str]:
 
 def solve(problem: Problem, seconds: float = 10) -> dict:
     horizon = problem.horizon or (
-        max([j.release for j in problem.jobs]
+        max([max(j.release, j.fixed_start or 0) for j in problem.jobs]
             + [w.end for periods in problem.unavailability.values() for w in periods])
         + sum(max(j.durations.values()) for j in problem.jobs)
         + problem.family_change * (len(problem.jobs) - 1)
@@ -90,6 +94,10 @@ def solve(problem: Problem, seconds: float = 10) -> dict:
             choices[j.id, r] = model.new_bool_var(f"use_{j.id}_{r}")
             selected.append(choices[j.id, r])
         model.add_exactly_one(selected)
+        if j.fixed_resource is not None:
+            model.add(choices[j.id, j.fixed_resource] == 1)
+        if j.fixed_start is not None:
+            model.add(starts[j.id] == j.fixed_start)
     for j in problem.jobs:
         for parent in j.after:
             model.add(starts[j.id] >= ends[parent])

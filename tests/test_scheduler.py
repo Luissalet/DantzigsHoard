@@ -163,3 +163,27 @@ def test_http_export_exact_and_durable(tmp_path,monkeypatch):
 
 @pytest.fixture
 def anyio_backend():return 'asyncio'
+
+
+def test_solve_keeps_fixed_work_when_replanning_after_a_closure():
+    raw = {
+        "name": "Fictional workshop",
+        "resources": ["Bench A", "Bench B"],
+        "jobs": [
+            {"id": "committed", "durations": {"Bench A": 1, "Bench B": 4},
+             "fixed_resource": "Bench B", "fixed_start": 100},
+            {"id": "waiting", "durations": {"Bench B": 2}, "after": ["committed"]},
+        ],
+        "unavailability": {"Bench B": [{"start": 104, "end": 108}]},
+    }
+    problem = Problem.model_validate(raw)
+    result = solve(problem)
+    assert result["status"] == "optimal"
+    assert result["verified"]
+    assert result["schedule"] == [
+        {"job": "committed", "resource": "Bench B", "start": 100, "end": 104},
+        {"job": "waiting", "resource": "Bench B", "start": 108, "end": 110},
+    ]
+
+    raw["unavailability"]["Bench B"][0]["start"] = 103
+    assert solve(Problem.model_validate(raw))["status"] == "infeasible"

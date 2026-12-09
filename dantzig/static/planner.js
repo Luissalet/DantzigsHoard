@@ -154,11 +154,13 @@ function render() {
       problem.resources = problem.resources.map((r) =>
         r === resource ? next : r,
       );
-      for (const j of problem.jobs)
+      for (const j of problem.jobs) {
+        if (j.fixed_resource === resource) j.fixed_resource = next;
         if (Object.hasOwn(j.durations, resource)) {
           setDuration(j, next, j.durations[resource]);
           delete j.durations[resource];
         }
+      }
       if (Object.hasOwn(problem.unavailability, resource)) {
         setWindows(next, problem.unavailability[resource]);
         delete problem.unavailability[resource];
@@ -172,7 +174,10 @@ function render() {
     remove.disabled = problem.resources.length === 1;
     remove.onclick = () => {
       problem.resources = problem.resources.filter((r) => r !== resource);
-      for (const j of problem.jobs) delete j.durations[resource];
+      for (const j of problem.jobs) {
+        delete j.durations[resource];
+        if (j.fixed_resource === resource) j.fixed_resource = null;
+      }
       delete problem.unavailability[resource];
       changed();
       render();
@@ -233,6 +238,8 @@ function render() {
     tr("Entrega deseada", "Due time"),
     tr("Límite obligatorio", "Hard deadline"),
     tr("Peso del retraso", "Lateness weight"),
+    tr("Recurso fijado", "Fixed resource"),
+    tr("Inicio fijado", "Fixed start"),
     tr("Después de (IDs separados por comas)", "After (comma-separated IDs)"),
     tr("Acciones", "Actions"),
   ]) {
@@ -259,6 +266,19 @@ function render() {
       "text",
       (v) => (j.family = v),
     );
+    const fixedResource = node("select");
+    const resourceLabel = tr("Recurso fijado", "Fixed resource");
+    fixedResource.setAttribute("aria-label", resourceLabel + " \u00b7 " + (index + 1));
+    function availableResources() {
+      fixedResource.replaceChildren(
+        new Option(tr("Cualquiera compatible", "Any compatible resource"), ""),
+        ...problem.resources.filter(resource => Object.hasOwn(j.durations, resource))
+          .map(resource => new Option(resource, resource)),
+      );
+      fixedResource.value = j.fixed_resource ?? "";
+    }
+    bind(fixedResource, value => { j.fixed_resource = value || null; });
+    availableResources();
     for (const r of problem.resources) {
       const input = cellInput(
         row,
@@ -266,8 +286,13 @@ function render() {
         tr(`Duración pedido ${index + 1} en ${r}`, `Job ${index + 1} duration on ${r}`),
         "number",
         (v) => {
-          if (v === "") delete j.durations[r];
-          else setDuration(j, r, number(v));
+          if (v === "") {
+            delete j.durations[r];
+            if (j.fixed_resource === r) j.fixed_resource = null;
+          } else {
+            setDuration(j, r, number(v));
+          }
+          availableResources();
         },
       );
       input.min = "1";
@@ -291,6 +316,11 @@ function render() {
       }
       if (field === "release") input.required = true;
     }
+    row.appendChild(node("td")).append(fixedResource);
+    cellInput(
+      row, j.fixed_start, tr("Inicio fijado", "Fixed start") + " \u00b7 " + (index + 1),
+      "number", value => { j.fixed_start = number(value); },
+    );
     cellInput(
       row,
       j.after.join(", "),
@@ -418,16 +448,17 @@ function drawPlan(run) {
   wrap.setAttribute("aria-label", tr("Tabla del resultado", "Result table"));
   const table = node("table");
   const header = node("tr");
-  for (const title of [tr("Pedido", "Job"), tr("Recurso", "Resource"), tr("Inicio", "Start"), tr("Fin", "End"), tr("Retraso", "Lateness")])
+  for (const title of [tr("Pedido", "Job"), tr("Recurso", "Resource"), tr("Inicio", "Start"), tr("Fin", "End"), tr("Retraso", "Lateness"), tr("Replanificar", "Reschedule")])
     header.append(node("th", title));
   const thead = node("thead");
   thead.append(header);
   table.append(thead);
   const tbody = node("tbody");
+  const pinLabel = tr("Fijar y editar", "Pin and edit");
   for (const row of [...r.schedule].sort(
     (a, b) => a.start - b.start || a.job.localeCompare(b.job),
   )) {
-    const tr = node("tr");
+    const tableRow = node("tr");
     const job = run.problem.jobs.find((j) => j.id === row.job);
     for (const v of [
       row.job,
@@ -436,8 +467,21 @@ function drawPlan(run) {
       row.end,
       job.due == null ? "—" : Math.max(0, row.end - job.due),
     ])
-      tr.append(node("td", String(v)));
-    tbody.append(tr);
+      tableRow.append(node("td", String(v)));
+    const pin = node("button", pinLabel);
+    pin.type = "button";
+    pin.setAttribute("aria-label", pinLabel + " \u00b7 " + row.job);
+    pin.onclick = () => {
+      const draft = structuredClone(run.problem);
+      const index = draft.jobs.findIndex(job => job.id === row.job);
+      draft.jobs[index].fixed_resource = row.resource;
+      draft.jobs[index].fixed_start = row.start;
+      install(draft);
+      moveTo($("jobs").tBodies[0].rows[index].querySelector("input"));
+      message(tr("Pedido fijado en el borrador.", "Job fixed in the draft."));
+    };
+    tableRow.appendChild(node("td")).append(pin);
+    tbody.append(tableRow);
   }
   table.append(tbody);
   wrap.append(table);

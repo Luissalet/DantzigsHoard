@@ -62,6 +62,7 @@ Interactive API documentation is at `/docs` and the schema is at `/openapi.json`
 - `due` is a preferred finish time. Positive lateness is multiplied by `weight`. `deadline` is a hard limit.
 - `family_change` measures elapsed time between jobs and can run through downtime.
 - With `unavailability: {"Lathe": [{"start": 10, "end": 20}]}`, a job can finish at 10 or start at 20. The solver clips downtime to the planning horizon.
+- Set a job's fixed resource, start time, or both in the editor to keep committed work in place. Select “Pin and edit” on a result row to reuse its assignment in the draft. Imported JSON accepts `fixed_resource` and `fixed_start`.
 - Durations and dates must share a unit and a time origin.
 - The planner models exclusive resources and indivisible jobs. Shared workers, routes, and inventory are outside its scope. The configurator checks logical compatibility. Physical and strength calculations require a separate check.
 

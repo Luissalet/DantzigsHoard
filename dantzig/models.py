@@ -15,6 +15,8 @@ class Job(Record):
     release: Nonnegative = 0
     due: Nonnegative | None = None
     deadline: Nonnegative | None = None
+    fixed_resource: str | None = None
+    fixed_start: Nonnegative | None = None
     weight: Positive = 1
     family: str = ""
     after: list[str] = Field(default_factory=list)
@@ -53,6 +55,8 @@ class Problem(Record):
         for j in self.jobs:
             if set(j.durations) - set(self.resources):
                 raise ValueError(f"{j.id}: duración para un recurso desconocido")
+            if j.fixed_resource is not None and j.fixed_resource not in j.durations:
+                raise ValueError(f"{j.id}: el recurso fijado no es compatible")
             if set(j.after) - set(ids) or j.id in j.after:
                 raise ValueError(f"{j.id}: precedencia desconocida o sobre sí mismo")
         pending = {j.id: set(j.after) for j in self.jobs}

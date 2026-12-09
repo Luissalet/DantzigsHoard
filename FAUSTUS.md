@@ -14,6 +14,8 @@ Registro nativo comprobado: Hub puerto5241, conector Faustus53af00d1 y servidorM
 
 Coordinación: dantzig1938 y1939, programa ecosystem1937. Investigación: E:/Development/IA/Research/Hangar-2026-11-02.
 
+Los pedidos admiten `fixed_resource`, `fixed_start` o ambos. La validación y el cálculo por API y MCP aceptan los mismos campos que la importación JSON del planificador. Las asignaciones fijadas se conservan al recolocar los demás pedidos y el verificador comprueba ambos valores en el resultado.
+
 ## Configurador (tarea1939)
 
 Herramientas: `dantzig_config_examples`, `dantzig_config_example`, `dantzig_config_save_catalog`, `dantzig_config_catalogs`, `dantzig_config_propagate`, `dantzig_config_complete`, `dantzig_config_repair`, `dantzig_config_explain`, `dantzig_config_verify`. Aceptan `catalog_id` (guardado o de ejemplo, p. ej. `drive-kit`) o `catalog` en línea y `selections` `{hueco: opción | null}`.
