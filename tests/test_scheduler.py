@@ -266,3 +266,27 @@ def test_configuration_preparation_draft_keeps_quantities_and_source(tmp_path, m
         plan = client.post("/api/solve", json={"problem": draft}).json()
         assert plan["result"]["status"] == "optimal"
         assert plan["result"]["makespan"] == 8
+
+
+def test_plan_summary_counts_available_time_and_late_deliveries(tmp_path, monkeypatch):
+    from dantzig import service
+
+    monkeypatch.setenv("DANTZIG_DATA", str(tmp_path))
+    problem = {
+        "name": "Fictional capacity",
+        "resources": ["Bench 1", "Bench 2"],
+        "jobs": [
+            {"id": "A", "durations": {"Bench 1": 4}, "fixed_start": 6, "due": 8},
+            {"id": "B", "durations": {"Bench 2": 2}, "fixed_start": 0, "due": 2},
+        ],
+        "unavailability": {"Bench 1": [{"start": 0, "end": 2}, {"start": 1, "end": 4}, {"start": 12, "end": 20}],
+                           "Bench 2": [{"start": 3, "end": 20}]},
+    }
+    run = service.solve_problem(problem)
+    expected = {"due": 2, "on_time": 1,
+                "late": [{"job": "A", "resource": "Bench 1", "due": 8, "end": 10, "delay": 2}],
+                "resources": [{"resource": "Bench 1", "work": 4, "available": 6, "unavailable": 4},
+                              {"resource": "Bench 2", "work": 2, "available": 3, "unavailable": 7}]}
+    assert run["result"].pop("summary") == expected
+    legacy = service.save("run", {"name": run["name"], "problem": run["problem"], "result": run["result"]})
+    assert service.load(legacy["id"])["result"]["summary"] == expected

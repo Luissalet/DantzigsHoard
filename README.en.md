@@ -64,6 +64,7 @@ Interactive API documentation is at `/docs` and the schema is at `/openapi.json`
 - With `unavailability: {"Lathe": [{"start": 10, "end": 20}]}`, a job can finish at 10 or start at 20. The solver clips downtime to the planning horizon.
 - Import CSV or JSON from the planner. The CSV template uses a row per job and resource pair with `job/resource/duration` columns. Optional columns include due times and predecessors separated by `|`.
 - Download a saved schedule or bill of materials as CSV from its result, or save the CSV as a registered file in the Atlas project. Plan preparation opens an editable draft with the components and quantities. Enter the preparation times before solving. Exporting again preserves any edits in Atlas and puts the original results in a new copy.
+- Results show on-time and late deliveries and the load on each resource up to the plan finish. Available capacity excludes closures within that span.
 - Use a calculation as a baseline and compare it with another to save changes in assignments, finish times and lateness by job. Reopen saved comparisons from the history.
 - Set a job's fixed resource, start time, or both in the editor to keep committed work in place. Select “Pin and edit” on a result row to reuse its assignment in the draft. Imported JSON accepts `fixed_resource` and `fixed_start`.
 - Durations and dates must share a unit and a time origin.

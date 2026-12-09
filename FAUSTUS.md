@@ -16,6 +16,8 @@ Coordinación: dantzig1938 y1939, programa ecosystem1937. Investigación: E:/Dev
 
 Los pedidos admiten `fixed_resource`, `fixed_start` o ambos. La validación y el cálculo por API y MCP aceptan los mismos campos que la importación JSON del planificador. Las asignaciones fijadas se conservan al recolocar los demás pedidos y el verificador comprueba ambos valores en el resultado.
 
+Los resultados del cálculo incluyen `summary` con entregas en plazo, pedidos con retraso y tiempos de trabajo, disponibilidad y cierre por recurso. Los resultados guardados anteriores se completan al leerlos.
+
 Las comparaciones de escenarios conservan los dos cálculos y los cambios por pedido. Se crean desde el planificador, con `POST /api/comparisons` o con `dantzig_compare`.
 
 `dantzig_import_orders` y `POST /api/orders/import` convierten un CSV de pedidos en un borrador de plan. La operación no guarda registros.

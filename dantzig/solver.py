@@ -34,6 +34,25 @@ def blocked_periods(problem, resource, horizon):
     return merged
 
 
+def schedule_summary(problem: Problem, schedule: list[dict], finish: int) -> dict:
+    """Summarize due dates and productive use of capacity within the plan's actual span."""
+    work = dict.fromkeys(problem.resources, 0)
+    due = {job.id: job.due for job in problem.jobs if job.due is not None}
+    late = []
+    for row in schedule:
+        work[row["resource"]] += row["end"] - row["start"]
+        target = due.get(row["job"])
+        if target is not None and row["end"] > target:
+            late.append({"job": row["job"], "resource": row["resource"], "due": target,
+                         "end": row["end"], "delay": row["end"] - target})
+    resources = []
+    for resource, scheduled in work.items():
+        closed = sum(end - start for start, end in blocked_periods(problem, resource, finish))
+        resources.append({"resource": resource, "work": scheduled, "available": finish - closed,
+                          "unavailable": closed})
+    return {"due": len(due), "on_time": len(due) - len(late), "late": late, "resources": resources}
+
+
 def verify(problem: Problem, rows: list[dict]) -> list[str]:
     """Check a candidate independently of CP-SAT and its objective expression."""
     errors = []
@@ -179,4 +198,5 @@ def solve(problem: Problem, seconds: float = 10) -> dict:
     result.update(schedule=rows, verified=True, makespan=max(r["end"] for r in rows),
                   weighted_tardiness=sum(j.weight * max(0, rows[i]["end"] - j.due) for i, j in enumerate(problem.jobs) if j.due is not None),
                   objective_bound=None, objective_bounds=bounds)
+    result["summary"] = schedule_summary(problem, rows, result["makespan"])
     return result

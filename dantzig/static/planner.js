@@ -396,6 +396,29 @@ function setBusy(value) {
     $(id).disabled = value;
   $("planner").querySelector("[type=submit]").disabled = value;
 }
+function drawCapacity(result) {
+  const panel = node("div", undefined, "plan-capacity");
+  const { due, on_time, late, resources } = result.summary;
+  panel.append(node("h4", tr("Entregas", "Deliveries")));
+  const deliveries = due
+    ? tr(on_time + " a tiempo, " + late.length + " con retraso", on_time + " on time, " + late.length + " late")
+    : tr("Sin fechas de entrega.", "No due times.");
+  panel.append(node("p", deliveries, "plan-deliveries"));
+  panel.append(node("h4", tr("Carga por recurso", "Resource load")));
+  const capacity = node("ul", undefined, "resource-usage");
+  const percent = new Intl.NumberFormat(lang, { style: "percent", maximumFractionDigits: 0 });
+  for (const entry of resources) {
+    const item = node("li");
+    const amount = entry.available
+      ? entry.work + " / " + entry.available + " " + result.unit + " (" + percent.format(entry.work / entry.available) + ")"
+      : tr("Sin capacidad disponible", "No available capacity");
+    item.append(node("strong", entry.resource), node("span", amount));
+    capacity.append(item);
+  }
+  panel.append(capacity);
+  return panel;
+}
+
 function drawPlan(run) {
   const r = run.result;
   const section = node("article", undefined, "plan");
@@ -421,6 +444,7 @@ function drawPlan(run) {
     node("span", r.verified ? tr("Restricciones comprobadas", "Constraints verified") : tr("Sin comprobación", "Not verified")),
   );
   section.append(summary);
+  if (r.summary) section.append(drawCapacity(r));
   const timeline = node("div", undefined, "timeline");
   timeline.setAttribute("aria-label", tr("Cronograma por recurso", "Resource timeline"));
   const ticks = node("div", undefined, "ticks");

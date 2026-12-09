@@ -10,7 +10,7 @@ import uuid
 from contextlib import contextmanager
 from urllib.parse import quote
 from .models import Problem, SolveRequest, ExportRequest
-from .solver import solve
+from .solver import schedule_summary, solve
 
 
 ADDRESS_TYPES = {"problem": "plan", "run": "run", "catalog": "catalog",
@@ -51,7 +51,14 @@ def load(key):
         row = db.execute("SELECT kind,body FROM records WHERE id=?", (key,)).fetchone()
     if not row:
         raise KeyError(key)
-    return {**json.loads(row[1]), "id": key, "kind": row[0], "uri": record_uri(row[0], key)}
+    kind, raw = row
+    record = json.loads(raw)
+    if kind == "run":
+        result = record["result"]
+        if result.get("schedule") and "summary" not in result:
+            result["summary"] = schedule_summary(Problem.model_validate(record["problem"]),
+                                                 result["schedule"], result["makespan"])
+    return {**record, "id": key, "kind": kind, "uri": record_uri(kind, key)}
 
 
 def record_name(key, kind):
