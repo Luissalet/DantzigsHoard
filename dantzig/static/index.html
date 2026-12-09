@@ -3,17 +3,17 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Dantzig’s Hoard · Planificación</title>
+    <title data-en="Dantzig’s Hoard · Scheduling">Dantzig’s Hoard · Planificación</title>
     <meta name="theme-color" content="#141c1a" />
     <link rel="icon" href="/static/app-icon.png" />
     <link rel="stylesheet" href="/static/hoard-theme.css" />
     <link rel="stylesheet" href="/static/planner.css" />
-    <script type="module" src="/api/family/related.js"></script>
+    <link rel="stylesheet" href="/static/family.css" />
     <script type="module" src="/static/planner.js"></script>
   </head>
   <body>
     <header>
-      <a class="brand" href="/"
+      <a class="brand" href="/" data-app-page
         ><img
           src="/static/app-icon.png"
           alt=""
@@ -21,38 +21,46 @@
           height="36"
         />Dantzig’s Hoard</a
       >
-      <span>Planificación de recursos</span>
+      <span data-en="Resource scheduling">Planificación de recursos</span>
     </header>
-    <nav class="app-nav" aria-label="Módulos de Dantzig">
-      <a href="/" aria-current="page">Planificador</a>
-      <a href="/configurator">Configurador</a>
+    <nav class="app-nav" aria-label="Módulos de Dantzig" data-en-label="Dantzig modules">
+      <a href="/" data-app-page aria-current="page" data-en="Planner">Planificador</a>
+      <a href="/configurator" data-app-page data-en="Configurator">Configurador</a>
       <a href="/docs">API</a>
+      <a id="language" href="?lang=en" lang="en">English</a>
     </nav>
     <main>
       <div class="title">
-        <h1>Plan de trabajo</h1>
+        <h1 id="plan-heading" tabindex="-1" data-en="Work plan">Plan de trabajo</h1>
         <div class="actions">
-          <button id="example" type="button">Cargar ejemplo</button
+          <button id="example" type="button"><span data-en="Load example">Cargar ejemplo</span></button
           ><label class="file"
-            >Importar documento<input
+            ><span data-en="Import document">Importar documento</span><input
               id="import"
               type="file"
               accept=".json,application/json"
           /></label>
         </div>
       </div>
-      <p class="intro">
-        Asigna pedidos a recursos, respeta sus condiciones y compara qué cambia
-        al priorizar los plazos o el tiempo total.
-      </p>
-      <p id="notice" role="status" aria-live="polite"></p>
+      <p class="intro"><span data-en="Assign jobs to resources, respect their constraints and compare priorities for lateness and total time.">Asigna pedidos a recursos, respeta sus condiciones y compara qué cambia al priorizar los plazos o el tiempo total.</span></p>
+      <p id="notice" role="status"></p>
+      <p class="visually-hidden" id="arrival-status" role="status"></p>
+      <section id="record-error" tabindex="-1" hidden>
+        <h2 id="record-error-message"></h2>
+        <a href="#history-heading" id="back-to-history" data-en="Back to saved documents">Volver a los documentos guardados</a>
+      </section>
+      <section id="export-detail" hidden>
+        <h2 id="export-heading" tabindex="-1"></h2>
+        <a id="export-download" download data-en="Download JSON">Descargar JSON</a>
+      </section>
+      <button id="related-shortcut" type="button" aria-controls="related-section" hidden>Relacionado</button>
       <form id="planner">
         <div class="fields">
-          <label>Nombre del plan<input id="name" required /></label
+          <label><span data-en="Plan name">Nombre del plan</span><input id="name" required /></label
           ><label
-            >Unidad de tiempo<input id="unit" required value="minutos" /></label
+            ><span data-en="Time unit">Unidad de tiempo</span><input id="unit" required value="minutos" /></label
           ><label
-            >Separación al cambiar de familia<input
+            ><span data-en="Gap between families">Separación al cambiar de familia</span><input
               id="change"
               type="number"
               min="0"
@@ -60,7 +68,7 @@
               value="0"
               required /></label
           ><label
-            >Horizonte máximo (opcional)<input
+            ><span data-en="Maximum horizon (optional)">Horizonte máximo (opcional)</span><input
               id="horizon"
               type="number"
               min="1"
@@ -69,28 +77,23 @@
         </div>
         <section aria-labelledby="resources-heading">
           <div class="section-title">
-            <h2 id="resources-heading">Recursos</h2>
-            <button id="add-resource" type="button">Añadir recurso</button>
+            <h2 id="resources-heading"><span data-en="Resources">Recursos</span></h2>
+            <button id="add-resource" type="button"><span data-en="Add resource">Añadir recurso</span></button>
           </div>
-          <p class="help">Los periodos sin disponibilidad usan la misma unidad y origen que los pedidos. Un pedido puede terminar justo al comenzar un cierre o empezar cuando acaba; no puede atravesarlo.</p>
+          <p class="help"><span data-en="Unavailable periods use the same time unit and origin as the jobs. Jobs may end when a closure starts or start when it ends. They cannot cross it.">Los periodos sin disponibilidad usan la misma unidad y origen que los pedidos. Un pedido puede terminar justo al comenzar un cierre o empezar cuando acaba; no puede atravesarlo.</span></p>
           <div id="resources" class="resource-list"></div>
         </section>
         <section aria-labelledby="jobs-heading">
           <div class="section-title">
-            <h2 id="jobs-heading">Pedidos</h2>
-            <button id="add-job" type="button">Añadir pedido</button>
+            <h2 id="jobs-heading"><span data-en="Jobs">Pedidos</span></h2>
+            <button id="add-job" type="button"><span data-en="Add job">Añadir pedido</span></button>
           </div>
-          <p class="help">
-            Una duración vacía significa que ese recurso no puede realizar el
-            pedido. Todas las fechas son instantes desde el mismo origen.
-            «Entrega deseada» admite retrasos; «límite obligatorio» debe
-            cumplirse.
-          </p>
+          <p class="help"><span data-en="A blank duration means the resource cannot process that job. All times share the same origin. A due time can be missed. A hard deadline must be met.">Una duración vacía significa que ese recurso no puede realizar el pedido. Todas las fechas son instantes desde el mismo origen. «Entrega deseada» admite retrasos; «límite obligatorio» debe cumplirse.</span></p>
           <div
             class="table-scroll"
             tabindex="0"
             role="region"
-            aria-label="Pedidos y tiempos por recurso"
+            aria-label="Pedidos y tiempos por recurso" data-en-label="Jobs and durations by resource"
           >
             <table id="jobs">
               <thead></thead>
@@ -100,16 +103,12 @@
         </section>
         <div class="solve-controls">
           <label
-            >Prioridad<select id="objective">
-              <option value="tardiness_then_makespan">
-                Reducir retrasos; después, tiempo total
-              </option>
-              <option value="makespan_then_tardiness">
-                Reducir tiempo total; después, retrasos
-              </option>
+            ><span data-en="Priority">Prioridad</span><select id="objective">
+              <option value="tardiness_then_makespan" data-en="Minimise lateness, then total time">Reducir retrasos; después, tiempo total</option>
+              <option value="makespan_then_tardiness" data-en="Minimise total time, then lateness">Reducir tiempo total; después, retrasos</option>
             </select></label
           ><label
-            >Tiempo de búsqueda (segundos)<input
+            ><span data-en="Search time (seconds)">Tiempo de búsqueda (segundos)</span><input
               id="seconds"
               type="number"
               min="0.01"
@@ -118,49 +117,38 @@
               required
           /></label>
           <div class="actions">
-            <button type="submit" class="primary">Calcular plan</button
-            ><button id="compare" type="button">Comparar prioridades</button
-            ><button id="save" type="button">Guardar problema</button
-            ><button id="export-problem" type="button">
-              Exportar problema
-            </button>
+            <button type="submit" class="primary"><span data-en="Calculate plan">Calcular plan</span></button
+            ><button id="compare" type="button"><span data-en="Compare priorities">Comparar prioridades</span></button
+            ><button id="save" type="button"><span data-en="Save problem">Guardar problema</span></button
+            ><button id="export-problem" type="button"><span data-en="Export problem">Exportar problema</span></button>
           </div>
         </div>
       </form>
       <section id="results" aria-labelledby="results-heading" hidden>
         <div class="section-title">
-          <h2 id="results-heading">Resultado</h2>
-          <button id="export-run" type="button">Exportar resultado</button>
+          <h2 id="results-heading" tabindex="-1" data-en="Result">Resultado</h2>
+          <button id="export-run" type="button"><span data-en="Export result">Exportar resultado</span></button>
         </div>
         <div id="comparison"></div>
         <div id="plans"></div>
       </section>
-      <section id="related-section" hidden>
-        <hoard-related id="related" lang="es" limit="6"></hoard-related>
+      <section id="related-section" tabindex="-1" hidden>
+        <hoard-related id="related" limit="6"></hoard-related>
+        <p id="related-waiting" role="status"></p>
       </section>
       <section aria-labelledby="history-heading">
         <div class="section-title">
-          <h2 id="history-heading">Documentos guardados</h2>
-          <button id="refresh" type="button">Actualizar historial</button>
+          <h2 id="history-heading" tabindex="-1" data-en="Saved documents">Documentos guardados</h2>
+          <button id="refresh" type="button"><span data-en="Refresh history">Actualizar historial</span></button>
         </div>
-        <div id="history"></div>
+        <div id="history" aria-live="polite"></div>
       </section>
       <details>
-        <summary>Qué representa este plan</summary>
-        <p>
-          Tiempos enteros, trabajos sin interrupciones y un pedido a la vez por
-          recurso. La separación por familia es un intervalo mínimo; no reserva
-          operarios ni representa un calendario de preparación. La solución se
-          comprueba independientemente del motor.
-        </p>
-        <p>
-          Óptimo: mejor resultado demostrado para este modelo. Factible: plan
-          válido sin demostrar que sea el mejor. Imposible: no hay plan en las
-          condiciones y horizonte del modelo. Inconcluso: la búsqueda no ha
-          determinado una solución.
-        </p>
+        <summary><span data-en="What this plan represents">Qué representa este plan</span></summary>
+        <p><span data-en="Times are whole numbers and each resource runs one job at a time without interruption. A family change requires a minimum gap. The solution is checked independently of the solver.">Tiempos enteros, trabajos sin interrupciones y un pedido a la vez por recurso. La separación por familia es un intervalo mínimo; no reserva operarios ni representa un calendario de preparación. La solución se comprueba independientemente del motor.</span></p>
+        <p><span data-en="Optimal means the best result was proved. Feasible means a valid plan was found. Infeasible means no plan fits the constraints and horizon. Inconclusive means the search could not determine a solution.">Óptimo: mejor resultado demostrado para este modelo. Factible: plan válido sin demostrar que sea el mejor. Imposible: no hay plan en las condiciones y horizonte del modelo. Inconcluso: la búsqueda no ha determinado una solución.</span></p>
       </details>
     </main>
-    <footer>Datos locales · Cálculo sin modelos de lenguaje</footer>
+    <footer><span data-en="Local data · Computed without language models">Datos locales · Cálculo sin modelos de lenguaje</span></footer>
   </body>
 </html>

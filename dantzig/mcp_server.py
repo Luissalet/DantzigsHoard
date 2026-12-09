@@ -1,10 +1,12 @@
 """Static discovery; neither import nor tools/list opens the database."""
 from mcp.server.mcpserver import MCPServer
 from mcp_types import ToolAnnotations
-from . import service
+from . import knowledge, service
+from .hoard_link import family
 from .configurator.mcp_tools import register as register_configurator
 
 mcp = MCPServer("Dantzig's Hoard")
+family.configure("dantzig", str(service.data_dir()))
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
@@ -39,14 +41,22 @@ def dantzig_solve(problem: dict, seconds: float = 10) -> dict:
 
 @mcp.tool()
 def dantzig_records() -> list[dict]:
-    """List persisted problems and runs."""
+    """List persisted plans, runs, catalogs, configurations and exports with their family addresses."""
     return service.catalog()
 
 
 @mcp.tool()
 def dantzig_record(record_id: str) -> dict:
-    """Read/export a saved problem or run, including original assumptions."""
-    return service.load(record_id)
+    """Read a saved record and its family address, including its original inputs."""
+    saved = service.load(record_id)
+    knowledge.observe(saved["uri"])
+    return saved
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
+def dantzig_knowledge_status() -> dict:
+    """Report the local source and the status of optional central-memory address checks."""
+    return knowledge.status()
 
 
 register_configurator(mcp)

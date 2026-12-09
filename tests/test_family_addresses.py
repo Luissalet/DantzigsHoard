@@ -25,9 +25,10 @@ CASES = [
     (f"hoard://dantzig/plan/{UUID}", None, f"/#/record/{UUID}"),
     (f"hoard://dantzig/run/{UUID}", None, f"/#/record/{UUID}"),
     (f"hoard://dantzig/catalog/{UUID}", None, f"/configurator#/catalog/{UUID}"),
-    (f"hoard://dantzig/export/{UUID}", None, f"/api/exports/{UUID}"),
+    (f"hoard://dantzig/configuration/{UUID}", None, f"/configurator#/run/{UUID}"),
+    (f"hoard://dantzig/export/{UUID}", None, f"/#/export/{UUID}"),
 ]
-NOT_LINKED = ["hoard://dantzig/configuration/c1", "hoard://dantzig/plan/a/b"]
+NOT_LINKED = ["hoard://dantzig/plan/a/b", "hoard://dantzig/unknown/c1"]
 
 
 @pytest.fixture
@@ -94,7 +95,7 @@ def memory(monkeypatch):
 def test_open_patterns_are_valid_for_the_hub(tmp_path):
     declared = _manifest()["x-family"]["open"]
     answer = _hub_resolve(tmp_path, [])
-    assert answer["errors"] == [] and answer["patterns"] == len(declared) == 4
+    assert answer["errors"] == [] and answer["patterns"] == len(declared) == len(CASES)
     assert declared[0]["path"] == declared[1]["path"] == family_related.OPEN_PATH
 
 
@@ -109,18 +110,16 @@ def test_each_uri_opens_the_exact_page(tmp_path):
 
 
 def test_the_routes_exist_in_the_interface(client):
-    planner = (STATIC / "planner.js").read_text(encoding="utf-8")
-    assert "/^#\\/record\\/([A-Za-z0-9-]{1,64})$/.exec(location.hash)" in planner
-    assert "if (wantedAtLoad) await openRecord(wantedAtLoad);" in planner and 'addEventListener("hashchange"' in planner
-    assert 'await api("/api/records/" + encodeURIComponent(id))' in planner
-    configurator = (ROOT / "dantzig" / "configurator" / "static" / "configurator.html").read_text(encoding="utf-8")
-    assert "/^#\\/catalog\\/([A-Za-z0-9_-]{1,64})$/.exec(location.hash)" in configurator
-    page = client.get("/")
-    assert page.status_code == 200 and '<hoard-related id="related"' in page.text
-    assert '<script type="module" src="/api/family/related.js"></script>' in page.text
-    assert client.get("/configurator").status_code == 200
-    script = client.get("/api/family/related.js")
-    assert script.status_code == 200 and "customElements.define" in script.text
+    for url, module in (("/", "planner.js"), ("/configurator", "configurator.js")):
+        page = client.get(url)
+        assert page.status_code == 200 and '<hoard-related id="related"' in page.text
+        assert f'<script type="module" src="/static/{module}"></script>' in page.text
+        assert client.get(f"/static/{module}").status_code == 200
+    family_ui = client.get("/static/family-ui.js").text
+    for script_url in ("/api/family/related.js", "/api/family/uri-links.js"):
+        assert script_url in family_ui
+        assert client.get(script_url).status_code == 200
+    assert "customElements.define" in client.get("/api/family/related.js").text
     saved = client.post("/api/problems", json=service.example()).json()
     assert family_related.ID_RE.match(saved["id"])                                  # what the route's pattern accepts
     assert client.get(f"/api/records/{saved['id']}").json()["kind"] == "problem"

@@ -5,15 +5,29 @@ import os
 import sqlite3
 import uuid
 from contextlib import contextmanager
+from urllib.parse import quote
 from .models import Problem, SolveRequest, ExportRequest
 from .solver import solve
 
 
+ADDRESS_TYPES = {"problem": "plan", "run": "run", "catalog": "catalog",
+                 "config_run": "configuration", "export": "export"}
+
+
+def record_uri(kind, key):
+    uri_type = ADDRESS_TYPES.get(kind)
+    return f"hoard://dantzig/{uri_type}/{quote(key, safe='')}" if uri_type else None
+
+
+def data_dir():
+    return Path(os.environ.get("DANTZIG_DATA", Path(__file__).resolve().parents[1] / "data"))
+
+
 @contextmanager
-def connect():
-    root = Path(os.environ.get("DANTZIG_DATA", Path(__file__).resolve().parents[1] / "data"))
+def connect(timeout=30):
+    root = data_dir()
     root.mkdir(parents=True, exist_ok=True)
-    db = sqlite3.connect(root / "dantzig.db", timeout=30)
+    db = sqlite3.connect(root / "dantzig.db", timeout=timeout)
     try:
         with db:
             db.execute("CREATE TABLE IF NOT EXISTS records (id TEXT PRIMARY KEY, kind TEXT NOT NULL, body TEXT NOT NULL, created TEXT DEFAULT CURRENT_TIMESTAMP)")
@@ -26,7 +40,7 @@ def save(kind, body):
     key = str(uuid.uuid4())
     with connect() as db:
         db.execute("INSERT INTO records(id,kind,body) VALUES(?,?,?)", (key, kind, json.dumps(body, ensure_ascii=False)))
-    return {"id": key, **body}
+    return {**body, "id": key, "uri": record_uri(kind, key)}
 
 
 def load(key):
@@ -34,13 +48,32 @@ def load(key):
         row = db.execute("SELECT kind,body FROM records WHERE id=?", (key,)).fetchone()
     if not row:
         raise KeyError(key)
-    return {"id": key, "kind": row[0], **json.loads(row[1])}
+    return {**json.loads(row[1]), "id": key, "kind": row[0], "uri": record_uri(row[0], key)}
 
 
-def catalog():
+def record_name(key, kind):
+    """Read the display name for a related-items question, without decoding the document."""
+    with connect(timeout=0.5) as db:
+        row = db.execute(
+            """SELECT json_extract(body, CASE kind WHEN 'config_run' THEN '$.catalog.name' ELSE '$.name' END)
+               FROM records WHERE id=? AND kind=?""",
+            (key, kind),
+        ).fetchone()
+    if row is None:
+        raise KeyError(key)
+    return row[0]
+
+
+def catalog(kind=None):
+    query = "SELECT id,kind,json_extract(body,'$.name'),created FROM records"
+    params = ()
+    if kind:
+        query += " WHERE kind=?"
+        params = (kind,)
+    query += " ORDER BY rowid DESC"
     with connect() as db:
-        return [{"id": key, "kind": kind, "name": json.loads(body).get("name", "Plan"), "created": created}
-                for key, kind, body, created in db.execute("SELECT id,kind,body,created FROM records ORDER BY rowid DESC")]
+        return [{"id": key, "kind": kind, "name": name or "Plan", "created": created, "uri": record_uri(kind, key)}
+                for key, kind, name, created in db.execute(query, params)]
 
 
 def save_problem(problem: dict):
@@ -51,7 +84,7 @@ def export_document(document: dict | list[dict], kind: str = "problem"):
     request = ExportRequest(document=document, kind=kind)
     filename = "dantzig-problema.json" if request.kind == "problem" else "dantzig-resultados.json"
     record = save("export", {"name": filename, "document": request.document})
-    return {"id": record["id"], "url": f"/api/exports/{record['id']}", "filename": filename}
+    return {"id": record["id"], "url": f"/api/exports/{record['id']}", "filename": filename, "uri": record["uri"]}
 
 
 def solve_problem(problem: dict, seconds: float = 10):

@@ -1,3 +1,8 @@
+import { arrive, lang, linkReadOnly, localize, moveTo, relatedPanel, tr } from "./family-ui.js";
+
+localize();
+const setRelated = relatedPanel();
+
 const $ = (id) => document.getElementById(id);
 const node = (tag, text, cls) => {
   const e = document.createElement(tag);
@@ -6,10 +11,10 @@ const node = (tag, text, cls) => {
   return e;
 };
 const labels = {
-  optimal: "Óptimo demostrado",
-  feasible: "Plan factible",
-  infeasible: "Sin plan posible",
-  unknown: "Búsqueda inconclusa",
+  optimal: tr("Óptimo demostrado", "Proven optimal"),
+  feasible: tr("Plan factible", "Feasible plan"),
+  infeasible: tr("Sin plan posible", "No feasible plan"),
+  unknown: tr("Búsqueda inconclusa", "Inconclusive search"),
 };
 let problem,
   epoch = 0,
@@ -63,16 +68,18 @@ async function api(path, body) {
     headers: body ? { "Content-Type": "application/json" } : {},
     body: body ? JSON.stringify(body) : undefined,
   });
-  const data = await response.json();
+  const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     const detail = data.detail;
-    throw Error(
+    const error = Error(
       Array.isArray(detail)
         ? detail
             .map((x) => `${x.loc.slice(1).join(" / ")}: ${x.msg}`)
             .join("; ")
-        : String(detail || "No se pudo completar la operación"),
+        : String(detail || tr("No se pudo completar la operación", "The operation could not be completed")),
     );
+    error.status = response.status;
+    throw error;
   }
   return data;
 }
@@ -81,7 +88,7 @@ function stash() {
     localStorage.setItem(key, JSON.stringify(problem));
   } catch {
     message(
-      "El navegador no pudo guardar el borrador. Puedes exportarlo como documento.",
+      tr("El navegador no pudo guardar el borrador. Puedes exportarlo como documento.", "The browser could not save the draft. You can export it as a document."),
       true,
     );
   }
@@ -90,7 +97,8 @@ function changed() {
   epoch++;
   runs = [];
   $("results").hidden = true;
-  message("Borrador modificado. Calcula para obtener un plan actualizado.");
+  setRecord(null);
+  message(tr("Borrador modificado. Calcula para obtener un plan actualizado.", "Draft edited. Calculate to update the plan."));
   stash();
 }
 function number(value) {
@@ -130,7 +138,7 @@ function render() {
   $("resources").replaceChildren();
   for (const resource of problem.resources) {
     const group = node("div", undefined, "resource");
-    const label = node("label", "Nombre del recurso");
+    const label = node("label", tr("Nombre del recurso", "Resource name"));
     const input = node("input");
     input.value = resource;
     label.append(input);
@@ -139,7 +147,7 @@ function render() {
       const next = input.value.trim();
       if (!next || (problem.resources.includes(next) && next !== resource)) {
         input.value = resource;
-        message("Cada recurso necesita un nombre distinto y no vacío.", true);
+        message(tr("Cada recurso necesita un nombre distinto y no vacío.", "Each resource needs a unique, non-empty name."), true);
         return;
       }
       if (next === resource) return;
@@ -158,9 +166,9 @@ function render() {
       changed();
       render();
     });
-    const remove = node("button", "Retirar");
+    const remove = node("button", tr("Retirar", "Remove"));
     remove.type = "button";
-    remove.setAttribute("aria-label", `Retirar recurso ${resource}`);
+    remove.setAttribute("aria-label", tr(`Retirar recurso ${resource}`, `Remove resource ${resource}`));
     remove.disabled = problem.resources.length === 1;
     remove.onclick = () => {
       problem.resources = problem.resources.filter((r) => r !== resource);
@@ -173,11 +181,11 @@ function render() {
     const calendar = node("details", undefined, "resource-calendar");
     const periods = windows(problem.unavailability, resource);
     calendar.open = periods.length > 0;
-    calendar.append(node("summary", `Sin disponibilidad (${periods.length})`));
+    calendar.append(node("summary", tr(`Sin disponibilidad (${periods.length})`, `Unavailable (${periods.length})`)));
     const table = node("table");
     const thead = node("thead");
     const headings = node("tr");
-    for (const title of ["Inicio", "Fin", "Acciones"]) headings.append(node("th", title));
+    for (const title of [tr("Inicio", "Start"), tr("Fin", "End"), tr("Acciones", "Actions")]) headings.append(node("th", title));
     thead.append(headings);
     table.append(thead);
     const tbody = node("tbody");
@@ -185,15 +193,15 @@ function render() {
       const row = node("tr");
       for (const field of ["start", "end"]) {
         const input = cellInput(row, period[field],
-          `${field === "start" ? "Inicio" : "Fin"} del periodo ${index + 1} en ${resource}`,
+          `${field === "start" ? tr("Inicio", "Start") : tr("Fin", "End")} del periodo ${index + 1} en ${resource}`,
           "number", (v) => (period[field] = number(v)));
         input.required = true;
         if (field === "end") input.min = "1";
       }
       const td = node("td");
-      const drop = node("button", "Retirar");
+      const drop = node("button", tr("Retirar", "Remove"));
       drop.type = "button";
-      drop.setAttribute("aria-label", `Retirar periodo ${index + 1} en ${resource}`);
+      drop.setAttribute("aria-label", tr(`Retirar periodo ${index + 1} en ${resource}`, `Remove period ${index + 1} on ${resource}`));
       drop.onclick = () => {
         periods.splice(index, 1);
         changed();
@@ -204,9 +212,9 @@ function render() {
       tbody.append(row);
     });
     table.append(tbody);
-    const add = node("button", "Añadir periodo");
+    const add = node("button", tr("Añadir periodo", "Add period"));
     add.type = "button";
-    add.setAttribute("aria-label", `Añadir periodo sin disponibilidad en ${resource}`);
+    add.setAttribute("aria-label", tr(`Añadir periodo sin disponibilidad en ${resource}`, `Add unavailable period on ${resource}`));
     add.onclick = () => {
       setWindows(resource, [...periods, { start: 0, end: 1 }]);
       changed();
@@ -218,15 +226,15 @@ function render() {
   }
   const head = node("tr");
   for (const title of [
-    "Pedido",
-    "Familia",
-    ...problem.resources.map((r) => `Duración · ${r}`),
-    "Disponible desde",
-    "Entrega deseada",
-    "Límite obligatorio",
-    "Peso del retraso",
-    "Después de (IDs separados por comas)",
-    "Acciones",
+    tr("Pedido", "Job"),
+    tr("Familia", "Family"),
+    ...problem.resources.map((r) => tr(`Duración · ${r}`, `Duration · ${r}`)),
+    tr("Disponible desde", "Available from"),
+    tr("Entrega deseada", "Due time"),
+    tr("Límite obligatorio", "Hard deadline"),
+    tr("Peso del retraso", "Lateness weight"),
+    tr("Después de (IDs separados por comas)", "After (comma-separated IDs)"),
+    tr("Acciones", "Actions"),
   ]) {
     const th = node("th", title);
     th.scope = "col";
@@ -240,14 +248,14 @@ function render() {
     cellInput(
       row,
       j.id,
-      `Identificador pedido ${index + 1}`,
+      tr(`Identificador pedido ${index + 1}`, `Job ${index + 1} ID`),
       "text",
       (v) => (j.id = v),
     ).required = true;
     cellInput(
       row,
       j.family,
-      `Familia pedido ${index + 1}`,
+      tr(`Familia pedido ${index + 1}`, `Job ${index + 1} family`),
       "text",
       (v) => (j.family = v),
     );
@@ -255,7 +263,7 @@ function render() {
       const input = cellInput(
         row,
         j.durations[r],
-        `Duración pedido ${index + 1} en ${r}`,
+        tr(`Duración pedido ${index + 1} en ${r}`, `Job ${index + 1} duration on ${r}`),
         "number",
         (v) => {
           if (v === "") delete j.durations[r];
@@ -265,15 +273,15 @@ function render() {
       input.min = "1";
     }
     for (const [field, title] of [
-      ["release", "Disponibilidad"],
-      ["due", "Entrega deseada"],
-      ["deadline", "Límite obligatorio"],
-      ["weight", "Peso"],
+      ["release", tr("Disponibilidad", "Availability")],
+      ["due", tr("Entrega deseada", "Due time")],
+      ["deadline", tr("Límite obligatorio", "Hard deadline")],
+      ["weight", tr("Peso", "Weight")],
     ]) {
       const input = cellInput(
         row,
         j[field],
-        `${title} pedido ${index + 1}`,
+        tr(`${title} pedido ${index + 1}`, `Job ${index + 1} · ${title}`),
         "number",
         (v) => (j[field] = number(v)),
       );
@@ -286,7 +294,7 @@ function render() {
     cellInput(
       row,
       j.after.join(", "),
-      `Precedencias pedido ${index + 1}`,
+      tr(`Precedencias pedido ${index + 1}`, `Job ${index + 1} predecessors`),
       "text",
       (v) =>
         (j.after = v
@@ -295,9 +303,9 @@ function render() {
           .filter(Boolean)),
     ).className = "after";
     const td = node("td");
-    const remove = node("button", "Retirar");
+    const remove = node("button", tr("Retirar", "Remove"));
     remove.type = "button";
-    remove.setAttribute("aria-label", `Retirar pedido ${index + 1}`);
+    remove.setAttribute("aria-label", tr(`Retirar pedido ${index + 1}`, `Remove job ${index + 1}`));
     remove.onclick = () => {
       problem.jobs.splice(index, 1);
       changed();
@@ -308,12 +316,12 @@ function render() {
     body.append(row);
   });
 }
-function install(value) {
+function install(value, { keepAddress = false } = {}) {
   problem = structuredClone(value);
   epoch++;
   runs = [];
   $("results").hidden = true;
-  setRecord(null);
+  setRecord(null, !keepAddress);
   render();
   stash();
 }
@@ -326,12 +334,12 @@ function formValid() {
     input.setCustomValidity(
       exact
         ? ""
-        : "Este entero no se puede representar sin perder cifras en el editor. Importa el documento desde una herramienta MCP o utiliza otra unidad de tiempo.",
+        : tr("Este entero no se puede representar sin perder cifras en el editor. Importa el documento desde una herramienta MCP o utiliza otra unidad de tiempo.", "This integer is too large for the editor to represent exactly. Use an MCP tool or a different time unit."),
     );
   }
   if (!$("planner").reportValidity()) return false;
   if (!problem.jobs.length) {
-    message("Añade al menos un pedido.", true);
+    message(tr("Añade al menos un pedido.", "Add at least one job."), true);
     return false;
   }
   return true;
@@ -349,24 +357,26 @@ function drawPlan(run) {
     node(
       "h3",
       run.problem.objective === "tardiness_then_makespan"
-        ? "Prioridad: entregas"
-        : "Prioridad: tiempo total",
+        ? tr("Prioridad: entregas", "Priority: due times")
+        : tr("Prioridad: tiempo total", "Priority: total time"),
     ),
   );
   section.append(node("p", labels[r.status] || r.status, "status"));
   if (!r.schedule.length) {
-    section.append(node("p", r.message));
+    section.append(node("p", lang === "en"
+      ? (r.status === "infeasible" ? "No plan fits the constraints and horizon." : "The search reached its time limit.")
+      : r.message));
     return section;
   }
   const summary = node("p", undefined, "summary");
   summary.append(
-    node("span", `Retraso ponderado: ${r.weighted_tardiness} ${r.unit}`),
-    node("span", `Finalización: ${r.makespan} ${r.unit}`),
-    node("span", r.verified ? "Restricciones comprobadas" : "Sin comprobación"),
+    node("span", tr(`Retraso ponderado: ${r.weighted_tardiness} ${r.unit}`, `Weighted lateness: ${r.weighted_tardiness} ${r.unit}`)),
+    node("span", tr(`Finalización: ${r.makespan} ${r.unit}`, `Completion: ${r.makespan} ${r.unit}`)),
+    node("span", r.verified ? tr("Restricciones comprobadas", "Constraints verified") : tr("Sin comprobación", "Not verified")),
   );
   section.append(summary);
   const timeline = node("div", undefined, "timeline");
-  timeline.setAttribute("aria-label", "Cronograma por recurso");
+  timeline.setAttribute("aria-label", tr("Cronograma por recurso", "Resource timeline"));
   const ticks = node("div", undefined, "ticks");
   for (let i = 0; i <= 4; i++)
     ticks.append(node("span", String(Math.round((i * r.makespan) / 4))));
@@ -381,7 +391,7 @@ function drawPlan(run) {
       const block = node("span", undefined, "unavailable");
       block.style.left = `${(100 * period.start) / r.makespan}%`;
       block.style.width = `${(100 * (end - period.start)) / r.makespan}%`;
-      block.title = `Sin disponibilidad: ${period.start}–${period.end} ${r.unit}`;
+      block.title = tr(`Sin disponibilidad: ${period.start}–${period.end} ${r.unit}`, `Unavailable: ${period.start}–${period.end} ${r.unit}`);
       track.append(block);
     }
     for (const row of r.schedule
@@ -400,12 +410,15 @@ function drawPlan(run) {
   const calendarText = node("ul", undefined, "calendar-summary");
   for (const resource of run.problem.resources)
     for (const period of windows(run.problem.unavailability, resource))
-      calendarText.append(node("li", `${resource}: sin disponibilidad ${period.start}–${period.end} ${r.unit}`));
+      calendarText.append(node("li", tr(`${resource}: sin disponibilidad ${period.start}–${period.end} ${r.unit}`, `${resource}: unavailable ${period.start}–${period.end} ${r.unit}`)));
   if (calendarText.childElementCount) section.append(calendarText);
   const wrap = node("div", undefined, "table-scroll");
+  wrap.tabIndex = 0;
+  wrap.setAttribute("role", "region");
+  wrap.setAttribute("aria-label", tr("Tabla del resultado", "Result table"));
   const table = node("table");
   const header = node("tr");
-  for (const title of ["Pedido", "Recurso", "Inicio", "Fin", "Retraso"])
+  for (const title of [tr("Pedido", "Job"), tr("Recurso", "Resource"), tr("Inicio", "Start"), tr("Fin", "End"), tr("Retraso", "Lateness")])
     header.append(node("th", title));
   const thead = node("thead");
   thead.append(header);
@@ -429,7 +442,9 @@ function drawPlan(run) {
   table.append(tbody);
   wrap.append(table);
   section.append(wrap);
-  section.append(node("p", r.scope, "help"));
+  section.append(node("p", lang === "en"
+    ? "Integral times, indivisible jobs and one job at a time per resource."
+    : r.scope, "help"));
   return section;
 }
 function showRuns(value) {
@@ -442,7 +457,7 @@ function showRuns(value) {
     $("comparison").append(
       node(
         "p",
-        `Comparación: entregas → retraso ${a.result.weighted_tardiness}, fin ${a.result.makespan}; tiempo total → retraso ${b.result.weighted_tardiness}, fin ${b.result.makespan}. Unidad: ${a.result.unit}.`,
+        tr(`Comparación: entregas → retraso ${a.result.weighted_tardiness}, fin ${a.result.makespan}; tiempo total → retraso ${b.result.weighted_tardiness}, fin ${b.result.makespan}. Unidad: ${a.result.unit}.`, `Comparison: due times → lateness ${a.result.weighted_tardiness}, finish ${a.result.makespan}. Total time → lateness ${b.result.weighted_tardiness}, finish ${b.result.makespan}. Unit: ${a.result.unit}.`),
       ),
     );
   }
@@ -452,7 +467,7 @@ async function calculate(compare = false) {
   const snapshot = structuredClone(problem),
     version = epoch;
   setBusy(true);
-  message(compare ? "Calculando las dos prioridades…" : "Calculando plan…");
+  message(compare ? tr("Calculando las dos prioridades…", "Calculating both priorities…") : tr("Calculando plan…", "Calculating plan…"));
   try {
     const objectives = compare
       ? ["tardiness_then_makespan", "makespan_then_tardiness"]
@@ -467,11 +482,11 @@ async function calculate(compare = false) {
       );
     if (epoch === version) {
       showRuns(results);
-      setRecord(results[0]);
-      message("Cálculo guardado con sus condiciones originales.");
+      setRecord(results.length === 1 ? { ...results[0], kind: "run" } : null);
+      message(tr("Cálculo guardado con sus condiciones originales.", "Run saved with its original inputs."));
     } else
       message(
-        "Cálculo guardado en el historial. El borrador cambió: calcula de nuevo para actualizar el resultado.",
+        tr("Cálculo guardado en el historial. El borrador cambió: calcula de nuevo para actualizar el resultado.", "Run saved in history. The draft changed. Calculate again to update the result."),
       );
     await history();
   } catch (e) {
@@ -486,103 +501,130 @@ async function download(value, name) {
       document: value,
       kind: name.includes("problema") ? "problem" : "results",
     });
+    if (!/^[A-Za-z0-9-]{1,64}$/.test(exported.id)) throw Error(tr("Dirección de exportación no válida", "Invalid export address"));
     const a = node("a");
-    a.href = exported.url;
+    a.href = `/api/exports/${exported.id}`;
     a.download = exported.filename;
-    a.textContent = "Descargar " + exported.filename;
+    a.textContent = tr("Descargar ", "Download ") + exported.filename;
     message(
-      "Documento preparado. Su copia también queda conservada localmente. ",
+      tr("Documento preparado. Su copia también queda conservada localmente. ", "Document ready. A copy was saved locally. "),
     );
     $("notice").append(document.createTextNode(" "), a);
+    await history();
   } catch (error) {
-    message("No se pudo exportar: " + error.message, true);
+    message(tr("No se pudo exportar: ", "Could not export: ") + error.message, true);
   }
 }
 
+let historyRevision = 0;
 async function history() {
-  const items = (await api("/api/records")).filter((item) =>
-    ["problem", "run"].includes(item.kind),
-  );
+  const revision = ++historyRevision;
   const target = $("history");
-  target.replaceChildren();
-  if (!items.length) {
-    target.append(node("p", "Todavía no hay documentos guardados.", "help"));
-    return;
-  }
-  for (const item of items) {
-    const row = node("div", undefined, "history-row");
-    const label = node("div", item.name);
-    label.append(
-      node(
-        "small",
-        `${item.kind === "run" ? "Cálculo" : "Problema"} · ${item.created} UTC`,
-      ),
+  try {
+    const items = (await api("/api/records")).filter((item) =>
+      ["problem", "run", "export"].includes(item.kind),
     );
-    const open = node("button", "Abrir");
-    open.type = "button";
-    open.onclick = () => openRecord(item.id);
-    row.append(label, open);
-    target.append(row);
+    if (revision !== historyRevision) return;
+    if (!items.length) {
+      target.replaceChildren(node("p", tr("Todavía no hay documentos guardados.", "There are no saved documents yet."), "help"));
+      return;
+    }
+    const labels = {
+      problem: tr("Problema", "Problem"), run: tr("Cálculo", "Run"),
+      export: tr("Exportación", "Export"),
+    };
+    target.replaceChildren(...items.map((item) => {
+      const row = node("div", undefined, "history-row");
+      const label = node("div", item.name);
+      label.append(node("small", `${labels[item.kind]} · ${item.created} UTC`));
+      const open = node("button", tr("Abrir", "Open"));
+      open.type = "button";
+      open.setAttribute("aria-label", `${open.textContent} · ${item.name}`);
+      open.onclick = () => openRecord(item.id, item.kind === "export" ? "export" : "record");
+      row.append(label, open);
+      return row;
+    }));
+  } catch {
+    if (revision !== historyRevision) return;
+    target.replaceChildren(node("p", tr(
+      "No se pudo cargar el historial. Pulsa Actualizar historial para reintentar.",
+      "Could not load history. Select Refresh history to try again.",
+    ), "help"));
   }
 }
-// A saved plan or calculation has an address, #/record/<id>: the history, a family link and the page's own
-// start all open it through here.
-const routeRecord = () => {
-  const m = /^#\/record\/([A-Za-z0-9-]{1,64})$/.exec(location.hash);
-  return m ? m[1] : null;
-};
+
+function routeRecord() {
+  return /^#\/(record|export)\/([A-Za-z0-9-]{1,64})$/.exec(location.hash);
+}
+
 const wantedAtLoad = routeRecord();
-let current = null;
-function setRecord(record) {
-  current = record && record.id ? record.id : null;
-  const hash = current ? `#/record/${current}` : "";
-  if (location.hash !== hash)
-    window.history.replaceState(null, "", hash || location.pathname + location.search);
-  const related = $("related");
-  if (!related) return;
-  $("related-section").hidden = !current;
-  if (!current) return related.removeAttribute("uri");
-  related.setAttribute("item-title", record.name || "");
-  related.setAttribute(
-    "uri",
-    `hoard://dantzig/${record.kind === "run" || record.result ? "run" : "plan"}/${current}`,
-  );
+let current = "";
+let openRevision = 0;
+
+function setRecord(record, syncHash = true) {
+  const kind = record?.kind;
+  current = record ? `#/${kind === "export" ? "export" : "record"}/${record.id}` : "";
+  if (syncHash && location.hash !== current) {
+    window.history.replaceState(null, "", current || location.pathname + location.search);
+  }
+  $("record-error").hidden = true;
+  $("export-detail").hidden = kind !== "export";
+  const defaultTitle = tr("Plan de trabajo", "Work plan");
+  $("plan-heading").textContent = kind === "problem" ? record.name : defaultTitle;
+  $("results-heading").textContent = kind === "run" ? record.name : tr("Resultado", "Result");
+  setRelated(kind === "export" ? null : record?.uri, record?.name);
 }
+
 window.addEventListener("hashchange", () => {
-  const id = routeRecord();
-  if (id && id !== current) openRecord(id);
+  const route = routeRecord();
+  if (route && location.hash !== current) openRecord(route[2], route[1]);
+  else if (!route && current) setRecord(null, false);
 });
-async function openRecord(id) {
-      try {
-        if (busy) return;
-        const version = epoch;
-        const record = await api("/api/records/" + encodeURIComponent(id));
-        const input = record.kind === "run" ? record.problem : record;
-        const clean = await api(
-          "/api/validate",
-          input.kind
-            ? Object.fromEntries(
-                Object.entries(input).filter(
-                  ([k]) => !["id", "kind"].includes(k),
-                ),
-              )
-            : input,
-        );
-        if (version !== epoch) {
-          message(
-            "El borrador cambió durante la recuperación. Vuelve a abrir el documento para sustituirlo.",
-          );
-          return;
-        }
-        install(clean);
-        if (record.kind === "run") showRuns([record]);
-        message("Documento recuperado. Puedes editar una nueva versión.");
-        $("name").focus();
-        setRecord(record);
-      } catch (e) {
-        message(e.message, true);
-      }
+
+function documentError(error) {
+  $("record-error").hidden = false;
+  $("record-error-message").textContent = error.status === 404
+    ? tr("Este elemento ya no está", "This item is no longer available")
+    : tr("No se pudo abrir el documento. Vuelve a intentarlo desde el historial.", "Could not open the document. Try again from history.");
+  moveTo($("record-error"));
 }
+
+async function openRecord(id, type = "record") {
+  const revision = ++openRevision;
+  const version = epoch;
+  try {
+    const record = await api("/api/records/" + encodeURIComponent(id));
+    const validKind = type === "export" ? record.kind === "export" : ["problem", "run"].includes(record.kind);
+    if (!validKind) throw Object.assign(Error(), { status: 404 });
+    if (revision !== openRevision || version !== epoch) return;
+    if (record.kind === "export") {
+      $("export-heading").textContent = record.name;
+      $("export-download").href = `/api/exports/${id}`;
+      setRecord(record);
+      arrive($("export-heading"), record.name);
+      return;
+    }
+    const { id: _id, kind, uri, ...input } = record;
+    const clean = await api("/api/validate", kind === "run" ? record.problem : input);
+    if (revision !== openRevision || version !== epoch) return;
+    install(clean, { keepAddress: true });
+    if (kind === "run") showRuns([record]);
+    setRecord(record);
+    message(tr("Documento recuperado. Puedes editar una nueva versión.", "Saved document opened. You can edit a new version."));
+    arrive($(kind === "run" ? "results-heading" : "plan-heading"), record.name);
+  } catch (error) {
+    if (revision !== openRevision || version !== epoch) return;
+    setRecord(null, false);
+    documentError(error);
+  }
+}
+
+$("back-to-history").onclick = event => {
+  event.preventDefault();
+  setRecord(null);
+  moveTo($("history-heading"));
+};
+
 for (const [id, field] of [
   ["name", "name"],
   ["unit", "unit"],
@@ -602,8 +644,8 @@ $("planner").onsubmit = (e) => {
 $("compare").onclick = () => calculate(true);
 $("add-resource").onclick = () => {
   let i = problem.resources.length + 1;
-  while (problem.resources.includes(`Recurso ${i}`)) i++;
-  problem.resources.push(`Recurso ${i}`);
+  while (problem.resources.includes(tr(`Recurso ${i}`, `Resource ${i}`))) i++;
+  problem.resources.push(tr(`Recurso ${i}`, `Resource ${i}`));
   changed();
   render();
 };
@@ -627,9 +669,11 @@ $("save").onclick = async () => {
   if (busy || !formValid()) return;
   setBusy(true);
   try {
-    await api("/api/problems", structuredClone(problem));
+    const version = epoch;
+    const saved = await api("/api/problems", structuredClone(problem));
+    if (version === epoch) setRecord({ ...saved, kind: "problem" });
     await history();
-    message("Problema guardado como un nuevo documento.");
+    message(tr("Problema guardado como un nuevo documento.", "Problem saved as a new document."));
   } catch (e) {
     message(e.message, true);
   } finally {
@@ -640,7 +684,7 @@ $("example").onclick = async () => {
   try {
     install(await api("/api/example"));
     message(
-      "Ejemplo inventado cargado: seis pedidos, dos máquinas y cambio de familia.",
+      tr("Ejemplo inventado cargado: seis pedidos, dos máquinas y cambio de familia.", "Example loaded with six jobs, two machines and a family changeover."),
     );
   } catch (e) {
     message(e.message, true);
@@ -660,21 +704,21 @@ $("import").onchange = async (e) => {
     const clean = await api(
       "/api/validate",
       Object.fromEntries(
-        Object.entries(input).filter(([k]) => !["id", "kind"].includes(k)),
+        Object.entries(input).filter(([k]) => !["id", "kind", "uri"].includes(k)),
       ),
     );
     if (version !== epoch) {
       message(
-        "El borrador cambió durante la importación. Vuelve a importar para sustituirlo.",
+        tr("El borrador cambió durante la importación. Vuelve a importar para sustituirlo.", "The draft changed during import. Import again to replace it."),
       );
       return;
     }
     install(clean);
     message(
-      "Problema importado. Calcula para obtener un resultado actualizado.",
+      tr("Problema importado. Calcula para obtener un resultado actualizado.", "Problem imported. Calculate to get an updated result."),
     );
   } catch (error) {
-    message("No se pudo importar: " + error.message, true);
+    message(tr("No se pudo importar: ", "Could not import: ") + error.message, true);
   } finally {
     e.target.value = "";
   }
@@ -685,7 +729,7 @@ try {
     const raw = localStorage.getItem(key);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (!editable(parsed)) throw Error("Formato de borrador desconocido");
+      if (!editable(parsed)) throw Error(tr("Formato de borrador desconocido", "Unknown draft format"));
       restored = parsed;
     }
   } catch {
@@ -694,21 +738,23 @@ try {
       if (raw) localStorage.setItem(key + ".recovery", raw);
     } catch {}
     message(
-      "No se pudo interpretar el borrador anterior. Se ha conservado una copia de recuperación en este navegador.",
+      tr("No se pudo interpretar el borrador anterior. Se ha conservado una copia de recuperación en este navegador.", "Could not read the previous draft. A recovery copy was kept in this browser."),
       true,
     );
   }
-  install(restored || (await api("/api/example")));
-  await history();
-  if (wantedAtLoad) await openRecord(wantedAtLoad);
+  install(restored || await api("/api/example"), { keepAddress: true });
+  if (wantedAtLoad) await openRecord(wantedAtLoad[2], wantedAtLoad[1]);
 } catch (error) {
   message(
-    "No se pudo cargar la aplicación: " +
+    tr("No se pudo cargar la aplicación: ", "Could not load the app: ") +
       error.message +
-      ". Recarga para reintentar.",
+      tr(". Recarga para reintentar.", ". Reload to try again."),
     true,
   );
 }
+
+void history();
+for (const id of ["plans", "history", "export-detail", "notice", "comparison"]) linkReadOnly($(id));
 
 // The shared Faustus panel reads the actual draft, never a DOM approximation.
 window.hoardCopilot = {

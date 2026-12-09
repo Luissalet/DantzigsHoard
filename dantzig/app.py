@@ -4,14 +4,12 @@ from fastapi.responses import FileResponse, Response
 import json
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
-import os
-
-from . import family_related, service
+from . import family_related, knowledge, service
 from .models import Problem, SolveRequest, ExportRequest
 from .solver import VerificationError
 from .configurator.api import router as configurator_router
 from .hoard_link.copilot import install_copilot
-from .hoard_link import family
+from .hoard_link import fam_open, family
 
 app = FastAPI(title="Dantzig's Hoard")
 
@@ -19,10 +17,11 @@ static = Path(__file__).parent / "static"
 app.mount("/static", StaticFiles(directory=static), name="static")
 
 app.include_router(configurator_router)
-DATA_DIR = os.environ.get("DANTZIG_DATA", str(Path(__file__).resolve().parents[1] / "data"))
+DATA_DIR = str(service.data_dir())
 install_copilot(app, "dantzig", DATA_DIR, app_name="Dantzig's Hoard")
 family.configure("dantzig", DATA_DIR)   # who asks the hub (the related panel relays through this app's token)
-family_related.install(app, service.load)
+fam_open.install_fastapi(app)
+family_related.install(app)
 
 
 @app.get("/")
@@ -32,7 +31,7 @@ def home():
 
 @app.get("/api/health")
 def health():
-    return {"service": "dantzig-hoard", "version": "0.1.0"}
+    return {"service": "dantzig-hoard", "version": "0.1.0", "knowledge": knowledge.status()}
 
 
 @app.get("/api/example")
@@ -41,16 +40,18 @@ def example():
 
 
 @app.get("/api/records")
-def records():
-    return service.catalog()
+def records(kind: str | None = None):
+    return service.catalog(kind)
 
 
 @app.get("/api/records/{key}")
 def record(key: str):
     try:
-        return service.load(key)
+        saved = service.load(key)
     except KeyError:
         raise HTTPException(404, "No se encuentra ese documento")
+    knowledge.observe(saved["uri"])
+    return saved
 
 
 @app.post("/api/problems")

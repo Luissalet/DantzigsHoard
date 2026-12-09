@@ -28,7 +28,7 @@ def save_catalog(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def catalogs() -> list[dict[str, Any]]:
-    return [r for r in store.catalog() if r["kind"] == "catalog"]
+    return store.catalog("catalog")
 
 
 def get_catalog(key: str) -> dict[str, Any]:
@@ -91,4 +91,5 @@ def run(
         rec = store.save("config_run", {"name": f"{cat.name} · {operation}", "catalog_id": cid, "catalog": cat.to_dict(),
                                         "selections": sel, "objective": objective, "result": result})
         result["record_id"] = rec["id"]
+        result["uri"] = rec["uri"]
     return result

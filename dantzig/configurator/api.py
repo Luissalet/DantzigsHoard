@@ -8,6 +8,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
 
+from .. import knowledge
 from . import service
 from .catalog import CatalogError
 
@@ -66,7 +67,9 @@ def save_catalog(catalog: dict[str, Any]):
 
 @router.get("/api/configurator/catalogs/{key}")
 def get_catalog(key: str):
-    return _guard(service.get_catalog, key)
+    saved = _guard(service.get_catalog, key)
+    knowledge.observe(saved["uri"])
+    return saved
 
 
 @router.post("/api/configurator/{operation}")

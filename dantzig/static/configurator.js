@@ -1,0 +1,391 @@
+import { arrive, lang, linkReadOnly, localize, moveTo, relatedPanel, tr } from "./family-ui.js";
+
+localize();
+const setRelated = relatedPanel();
+const $ = selector => document.querySelector(selector);
+const currency = new Map();
+const idPattern = /^[A-Za-z0-9_-]{1,64}$/;
+
+let catalog = null;
+let catalogId = null;
+let catalogChoice = "";
+let selections = Object.create(null);
+let catalogRevision = 0;
+let propagationRevision = 0;
+let resultRevision = 0;
+let historyRevision = 0;
+
+const num = value => {
+  if (typeof value !== "string" || !value.includes("/")) return Number(value);
+  const [numerator, denominator] = value.split("/");
+  return Number(numerator) / Number(denominator);
+};
+const esc = value => String(value ?? "").replace(/[&<>"']/g, character => ({
+  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+})[character]);
+
+function fmt(value, code = "EUR") {
+  if (!currency.has(code)) currency.set(code, new Intl.NumberFormat(lang, { style: "currency", currency: code }));
+  return currency.get(code).format(num(value));
+}
+
+async function api(path, body) {
+  const response = await fetch(path, body ? {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  } : {});
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const message = lang === "en" ? "The operation could not be completed." : data.detail || response.statusText;
+    throw Object.assign(Error(message), { status: response.status });
+  }
+  return data;
+}
+
+function request(extra = {}) {
+  return { selections, ...(catalogId ? { catalog_id: catalogId } : { catalog }), ...extra };
+}
+
+function label(slot, id) {
+  if (id === null) return tr("Vacío", "Empty");
+  const option = catalog.slots.find(entry => entry.id === slot)?.options.find(entry => entry.id === id);
+  return option?.label ?? id;
+}
+
+function clearResult() {
+  resultRevision++;
+  $("#out").replaceChildren();
+}
+
+function setAddress(type, id, uri, title, syncHash = true) {
+  const address = id ? `#/${type}/${id}` : "";
+  if (syncHash && location.hash !== address) {
+    window.history.replaceState(null, "", address || location.pathname + location.search);
+  }
+  setRelated(uri, title);
+}
+
+function showError(error) {
+  $("#catalog-error").hidden = false;
+  $("#catalog-error-message").textContent = error.status === 404
+    ? tr("Este elemento ya no está", "This item is no longer available")
+    : tr("No se pudo abrir el elemento. Vuelve a intentarlo desde la lista.", "Could not open the item. Try again from the list.");
+  moveTo($("#catalog-error"));
+}
+
+async function loadList() {
+  const [examples, saved] = await Promise.all([api("/api/configurator/examples"), api("/api/configurator/catalogs")]);
+  $("#cat").replaceChildren(
+    ...examples.map(item => new Option(`${item.name} (${tr("ejemplo", "example")})`, `ex:${item.id}`)),
+    ...saved.map(item => new Option(`${item.name} · ${item.created}`, `db:${item.id}`)),
+  );
+}
+
+async function loadHistory() {
+  const revision = ++historyRevision;
+  const target = $("#config-history");
+  try {
+    const entries = await api("/api/records?kind=config_run");
+    if (revision !== historyRevision) return;
+    if (!entries.length) {
+      target.textContent = tr("Todavía no hay configuraciones guardadas.", "There are no saved configurations yet.");
+      return;
+    }
+    const list = document.createElement("ul");
+    for (const entry of entries) {
+      if (!idPattern.test(entry.id)) continue;
+      const row = list.appendChild(document.createElement("li"));
+      const link = row.appendChild(document.createElement("a"));
+      link.href = `#/run/${entry.id}`;
+      link.textContent = entry.name;
+    }
+    target.replaceChildren(list);
+  } catch {
+    if (revision !== historyRevision) return;
+    target.textContent = tr("No se pudieron cargar las configuraciones guardadas.", "Could not load saved configurations.");
+  }
+}
+
+function applyCatalog(value, id, choice, initial = {}) {
+  catalog = value;
+  catalogId = id;
+  catalogChoice = choice;
+  selections = Object.assign(Object.create(null), initial);
+  $("#active-catalog").textContent = catalog.name;
+  $("#active-catalog").hidden = false;
+  $("#json").value = JSON.stringify(catalog, null, 2);
+}
+
+function setControls(inert) {
+  for (const control of [$("#slots"), $("#catalog-actions")]) control.inert = inert;
+}
+
+async function pick(choice, fromAddress = false) {
+  const revision = ++catalogRevision;
+  propagationRevision++;
+  clearResult();
+  setRelated(null);
+  setControls(true);
+  $("#catalog-error").hidden = true;
+  $("#state").textContent = tr("Cargando catálogo…", "Loading catalog…");
+  const id = choice.slice(3);
+  const example = choice.startsWith("ex:");
+  try {
+    const saved = await api(`/api/configurator/${example ? "examples" : "catalogs"}/${encodeURIComponent(id)}`);
+    if (revision !== catalogRevision) return;
+    applyCatalog(example ? saved : saved.catalog, id, choice);
+    $("#cat").value = choice;
+    setAddress("catalog", example && !fromAddress ? null : id, saved.uri, catalog.name);
+    if (fromAddress) arrive($("#active-catalog"), catalog.name);
+    void refresh();
+  } catch (error) {
+    if (revision !== catalogRevision) return;
+    $("#cat").value = catalogChoice;
+    $("#state").textContent = "";
+    showError(error);
+  } finally {
+    if (revision === catalogRevision) setControls(!catalog);
+  }
+}
+
+function renderSlots(result) {
+  const focused = document.activeElement?.dataset.slot;
+  const rows = new Map((result?.slots || []).map(slot => [slot.slot, slot]));
+  $("#slots").innerHTML = catalog.slots.map(slot => {
+    const row = rows.get(slot.id);
+    const viable = new Set(row?.viable || []);
+    const cross = id => row && !viable.has(id) ? "✕ " : "";
+    const empty = selections[slot.id] === null;
+    const unset = slot.required ? tr("Sin elegir", "Unselected") : tr("Sin elegir (opcional)", "Unselected (optional)");
+    const options = [`<option value="__unset__">— ${unset} —</option>`];
+    if (!slot.required) {
+      options.push(`<option value="__none__" ${empty ? "selected" : ""}>${cross(null)}— ${tr("Vacío", "Empty")} —</option>`);
+    }
+    for (const option of slot.options) {
+      const price = fmt(num(option.price) * (option.qty || 1), catalog.currency);
+      const stock = option.stock === 0 ? tr(" · sin existencias", " · out of stock") : "";
+      const selected = selections[slot.id] === option.id ? "selected" : "";
+      options.push(`<option value="${esc(option.id)}" ${selected}>${cross(option.id)}${esc(option.label)} · ${price}${stock}</option>`);
+    }
+    const flag = selections[slot.id] !== undefined
+      ? (row?.selection_ok === false ? '<span class="bad">✕</span>' : '<span class="good">✓</span>')
+      : (row?.forced != null && row.viable.length === 1 ? '<span class="warn">!</span>' : "");
+    const id = esc(slot.id);
+    return `<div class="slot"><label for="s-${id}">${esc(slot.label)}</label>
+      <select id="s-${id}" data-slot="${id}">${options.join("")}</select><span class="flag" aria-hidden="true">${flag}</span></div>`;
+  }).join("");
+  for (const select of $("#slots").querySelectorAll("select")) {
+    if (select.dataset.slot === focused) select.focus({ preventScroll: true });
+    select.onchange = () => {
+      const key = select.dataset.slot;
+      if (select.value === "__unset__") delete selections[key];
+      else selections[key] = select.value === "__none__" ? null : select.value;
+      setAddress(null);
+      clearResult();
+      void refresh();
+    };
+  }
+}
+
+async function refresh() {
+  const revision = ++propagationRevision;
+  renderSlots();
+  $("#state").textContent = tr("Comprobando elecciones…", "Checking selections…");
+  try {
+    const result = await api("/api/configurator/propagate", request());
+    if (revision !== propagationRevision) return;
+    renderSlots(result);
+    const forced = result.slots.filter(slot => !slot.is_set && slot.viable.length === 1)
+      .map(slot => `${catalog.slots.find(entry => entry.id === slot.slot).label}: ${label(slot.slot, slot.viable[0])}`);
+    const state = document.createElement("span");
+    state.className = result.status === "inconclusive" ? "warn" : result.consistent ? "good" : "bad";
+    state.textContent = result.status === "inconclusive"
+      ? tr("Algunas opciones no se pudieron comprobar a tiempo.", "Some options could not be checked in time.")
+      : result.consistent ? tr("Las elecciones encajan.", "The selections are compatible.")
+        : tr("Las elecciones no encajan entre sí.", "The selections conflict.");
+    $("#state").replaceChildren(state);
+    if (forced.length) {
+      $("#state").append(` ${tr("Obligado", "Required")}: ${forced.join(" · ")}`);
+    }
+  } catch (error) {
+    if (revision !== propagationRevision) return;
+    $("#state").textContent = error.message;
+  }
+}
+
+const statuses = new Map([
+  ["optimal", [tr("Óptimo", "Optimal"), "good"]],
+  ["feasible", [tr("Válido, sin prueba de óptimo", "Feasible"), "warn"]],
+  ["infeasible", [tr("Imposible", "Infeasible"), "bad"]],
+  ["inconclusive", [tr("Sin respuesta a tiempo", "Inconclusive"), "warn"]],
+]);
+const statusPill = status => {
+  const [text, color] = statuses.get(status) || [tr("Estado desconocido", "Unknown status"), "muted"];
+  return `<span class="pill ${color}">${text}</span>`;
+};
+
+function conflicts(list = []) {
+  return list.map(conflict => {
+    const choices = conflict.selections.map(choice => {
+      const slot = catalog.slots.find(entry => entry.id === choice.slot);
+      return `<b>${esc(slot?.label)}</b>: ${esc(label(choice.slot, choice.option))}`;
+    }).join(" + ");
+    const rules = conflict.rules.map(rule => esc(rule.label)).join(" · ");
+    return `<div class="conf">${choices}<div class="muted">${rules}</div></div>`;
+  }).join("");
+}
+
+function bomTable(bom) {
+  if (!bom) return "";
+  const total = tr("Total", "Total");
+  const headings = [tr("Elemento", "Item"), tr("Opción", "Option"), tr("Ud.", "Qty"), tr("Precio", "Price"), total];
+  return `<div class="bom-scroll" tabindex="0" role="region" aria-label="${tr("Lista de materiales", "Bill of materials")}">
+    <table><thead><tr>${headings.map(title => `<th scope="col">${title}</th>`).join("")}</tr></thead><tbody>
+    ${bom.lines.map(line => `<tr><td>${esc(line.slot_label)}</td><td>${esc(line.label)}</td>
+      <td class="n">${esc(line.qty)}</td><td class="n">${fmt(line.unit_price, bom.currency)}</td>
+      <td class="n">${fmt(line.total, bom.currency)}</td></tr>`).join("")}
+    </tbody><tfoot><tr><th colspan="4">${total}</th><td class="n">${fmt(bom.total, bom.currency)}</td></tr></tfoot></table></div>`;
+}
+
+function resultMarkup(result) {
+  const status = statusPill(result.status);
+  switch (result.operation) {
+    case "complete":
+      return `<h2>${tr("Configuración completa", "Completed configuration")} ${status}</h2>`
+        + bomTable(result.bom)
+        + (result.conflict ? `<p class="bad">${tr("No hay forma de completar con estas elecciones.", "These selections cannot be completed.")}</p>`
+          + conflicts([result.conflict]) : "");
+    case "repair": {
+      const heading = `<h2>${tr("Reparación", "Repair")} ${status}</h2>`;
+      if (!result.changes) return heading + `<p class="bad">${esc(tr(result.reason || "Sin solución", "No solution was found."))}</p>`;
+      const changes = result.changes.map(change => {
+        const slot = catalog.slots.find(entry => entry.id === change.slot);
+        return `<li><b>${esc(slot?.label)}</b>: ${esc(label(change.slot, change.from))} → ${esc(label(change.slot, change.to))}</li>`;
+      }).join("");
+      return heading
+        + (changes ? `<ul>${changes}</ul>` : `<p class="good">${tr("No hace falta cambiar nada.", "No changes are needed.")}</p>`)
+        + (result.original_conflicts?.length ? `<h2>${tr("Conflictos de partida", "Original conflicts")}</h2>`
+          + conflicts(result.original_conflicts) : "")
+        + `<h2>${tr("Lista de materiales", "Bill of materials")}</h2>` + bomTable(result.bom);
+    }
+    case "explain":
+      if (result.status === "feasible") return `<p class="good">${tr("Las elecciones encajan.", "The selections are compatible.")}</p>`;
+      if (result.status === "inconclusive") return `<p class="warn">${tr("No se pudo decidir a tiempo.", "The search reached its time limit.")}</p>`;
+      return `<h2>${tr("Conflictos mínimos", "Minimal conflicts")}</h2>
+        <p>${tr("Quitar cualquiera de las elecciones de un bloque deshace su conflicto.", "Removing any selection from a group resolves its conflict.")}
+        ${result.exhaustive ? "" : tr("Puede haber más conflictos.", "There may be more conflicts.")}</p>` + conflicts(result.conflicts);
+    case "verify": {
+      const agreement = value => value ? tr("Coincide", "Agrees") : tr("Discrepa", "Disagrees");
+      const summary = result.agrees ? tr("El motor y la enumeración coinciden.", "The solver and enumeration agree.")
+        : tr("El motor y la enumeración discrepan.", "The solver and enumeration disagree.");
+      return `<h2>${tr("Comprobación independiente", "Independent check")}</h2>
+        <p class="${result.agrees ? "good" : "bad"}">${summary}</p>
+        <p>${Number(result.space).toLocaleString(lang)} ${tr("combinaciones revisadas.", "combinations checked.")}
+        ${tr("Completar", "Complete")}: ${agreement(result.complete.agrees)} · ${tr("Reparar", "Repair")}: ${agreement(result.repair.agrees)}.</p>`;
+    }
+  }
+  return "";
+}
+
+async function act(operation) {
+  const revision = ++resultRevision;
+  setAddress(null);
+  $("#out").textContent = tr("Calculando…", "Calculating…");
+  try {
+    const result = await api(`/api/configurator/${operation}`, request({ save: operation === "complete" || operation === "repair" }));
+    if (revision !== resultRevision) return;
+    $("#out").innerHTML = resultMarkup(result);
+    if (result.record_id && idPattern.test(result.record_id)) {
+      setAddress("run", result.record_id, result.uri, catalog.name);
+      void loadHistory();
+    }
+    if (result.configuration) {
+      selections = Object.assign(Object.create(null), result.configuration);
+      void refresh();
+    }
+  } catch (error) {
+    if (revision === resultRevision) $("#out").textContent = error.message;
+  }
+}
+
+async function openSavedRun(id) {
+  const revision = ++catalogRevision;
+  propagationRevision++;
+  clearResult();
+  setRelated(null);
+  setControls(true);
+  $("#catalog-error").hidden = true;
+  try {
+    const saved = await api(`/api/records/${encodeURIComponent(id)}`);
+    if (revision !== catalogRevision) return;
+    if (saved.kind !== "config_run") throw Object.assign(Error(), { status: 404 });
+    const choice = [...$("#cat").options].find(option => option.value.slice(3) === saved.catalog_id)?.value || "";
+    applyCatalog(saved.catalog, null, choice, saved.result.configuration || saved.selections);
+    $("#cat").value = choice;
+    renderSlots();
+    $("#state").textContent = "";
+    $("#out").innerHTML = resultMarkup(saved.result);
+    setAddress("run", id, saved.uri, saved.catalog.name);
+    arrive($("#out"), saved.catalog.name);
+  } catch (error) {
+    if (revision === catalogRevision) showError(error);
+  } finally {
+    if (revision === catalogRevision) setControls(!catalog);
+  }
+}
+
+async function openRoute() {
+  const route = /^#\/(catalog|run)\/([A-Za-z0-9_-]{1,64})$/.exec(location.hash);
+  if (!route) return false;
+  if (route[1] === "run") await openSavedRun(route[2]);
+  else {
+    const choice = [...$("#cat").options].find(option => option.value.slice(3) === route[2])?.value;
+    await pick(choice || `db:${route[2]}`, true);
+  }
+  return true;
+}
+
+$("#cat").onchange = event => pick(event.target.value);
+for (const operation of ["complete", "repair", "explain", "verify"]) $("#b-" + operation).onclick = () => act(operation);
+$("#b-clear").onclick = () => {
+  selections = Object.create(null);
+  setAddress(null);
+  clearResult();
+  void refresh();
+};
+$("#json").oninput = () => setAddress(null);
+$("#b-save").onclick = async () => {
+  const revision = catalogRevision;
+  const button = $("#b-save");
+  button.disabled = true;
+  try {
+    const body = JSON.parse($("#json").value);
+    const saved = await api("/api/configurator/catalogs", body);
+    $("#save-msg").textContent = tr("Guardado.", "Saved.");
+    if (revision !== catalogRevision) return;
+    await loadList();
+    if (revision === catalogRevision) await pick(`db:${saved.id}`);
+  } catch (error) {
+    $("#save-msg").textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+};
+$("#back-to-list").onclick = event => {
+  event.preventDefault();
+  $("#catalog-error").hidden = true;
+  setAddress(null);
+  moveTo($("#saved-configurations"));
+};
+
+linkReadOnly($("#out"));
+linkReadOnly($("#active-catalog"));
+window.addEventListener("hashchange", openRoute);
+void loadHistory();
+try {
+  await loadList();
+  if (!await openRoute() && $("#cat").value) await pick($("#cat").value);
+} catch (error) {
+  showError(error);
+}
