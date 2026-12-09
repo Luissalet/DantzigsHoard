@@ -61,6 +61,47 @@ def load(key):
     return {**record, "id": key, "kind": kind, "uri": record_uri(kind, key)}
 
 
+@contextmanager
+def reference_store(key):
+    with connect() as db:
+        if not db.execute("SELECT 1 FROM records WHERE id=?", (key,)).fetchone():
+            raise KeyError(key)
+        db.execute(
+            """CREATE TABLE IF NOT EXISTS record_references (
+                record_id TEXT NOT NULL, address TEXT NOT NULL, title TEXT NOT NULL,
+                PRIMARY KEY (record_id, address)
+            )"""
+        )
+        yield db
+
+
+def list_references(key):
+    with reference_store(key) as db:
+        return [
+            {"address": address, "title": title}
+            for address, title in db.execute(
+                "SELECT address, title FROM record_references WHERE record_id=? ORDER BY rowid", (key,)
+            )
+        ]
+
+
+def save_reference(key, address, title=""):
+    title = title or address
+    with reference_store(key) as db:
+        db.execute(
+            """INSERT INTO record_references(record_id, address, title) VALUES(?,?,?)
+               ON CONFLICT(record_id, address) DO UPDATE SET title=excluded.title""",
+            (key, address, title),
+        )
+    return {"address": address, "title": title}
+
+
+def remove_reference(key, address):
+    with reference_store(key) as db:
+        cursor = db.execute("DELETE FROM record_references WHERE record_id=? AND address=?", (key, address))
+        return {"removed": cursor.rowcount > 0}
+
+
 def record_name(key, kind):
     """Read the display name for a related-items question, without decoding the document."""
     with connect(timeout=0.5) as db:

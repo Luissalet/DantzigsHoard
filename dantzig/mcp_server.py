@@ -83,6 +83,24 @@ def dantzig_record(record_id: str) -> dict:
     return saved
 
 
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
+def dantzig_references(record_id: str) -> list[dict]:
+    """List references attached to a saved record, including their exact family addresses."""
+    return service.list_references(record_id)
+
+
+@mcp.tool()
+def dantzig_save_reference(record_id: str, address: str, title: str = "") -> dict:
+    """Attach a family address to a saved record. Keep the fragment to link to a specific location."""
+    return service.save_reference(record_id, address, title)
+
+
+@mcp.tool()
+def dantzig_remove_reference(record_id: str, address: str) -> dict:
+    """Remove an address from a record's saved references."""
+    return service.remove_reference(record_id, address)
+
+
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=True))
 def dantzig_atlas_projects(query: str = "") -> dict:
     """Find Atlas project names and addresses for importing or linking workshop work."""

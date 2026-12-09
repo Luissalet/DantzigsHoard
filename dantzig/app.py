@@ -5,7 +5,7 @@ import json
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 from . import atlas, family_related, knowledge, orders, service
-from .models import CompareRequest, ExportRequest, ImportOrders, Problem, SolveRequest
+from .models import CompareRequest, ExportRequest, ImportOrders, Problem, RecordReference, SolveRequest
 from .solver import VerificationError
 from .configurator.api import router as configurator_router
 from .hoard_link.copilot import install_copilot
@@ -52,6 +52,30 @@ def record(key: str):
         raise HTTPException(404, "No se encuentra ese documento")
     knowledge.observe(saved["uri"])
     return saved
+
+
+@app.get("/api/records/{key}/references")
+def record_references(key: str):
+    try:
+        return service.list_references(key)
+    except KeyError:
+        raise HTTPException(404, "No se encuentra ese documento")
+
+
+@app.post("/api/records/{key}/references")
+def save_reference(key: str, reference: RecordReference):
+    try:
+        return service.save_reference(key, reference.address, reference.title)
+    except KeyError:
+        raise HTTPException(404, "No se encuentra ese documento")
+
+
+@app.delete("/api/records/{key}/references")
+def remove_reference(key: str, address: str):
+    try:
+        return service.remove_reference(key, address)
+    except KeyError:
+        raise HTTPException(404, "No se encuentra ese documento")
 
 
 @app.get("/api/orders/template.csv")

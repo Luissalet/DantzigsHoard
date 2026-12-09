@@ -38,6 +38,19 @@ def client(tmp_path, monkeypatch):
     with TestClient(app) as c:
         yield c
 
+def test_saved_references_keep_a_locator_and_can_be_removed(client):
+    record = client.post("/api/problems", json=service.example()).json()
+    path = f"/api/records/{record['id']}/references"
+    address = "hoard://links/book/42#page%3A7"
+
+    assert client.get(path).json() == []
+    for title in ("Draft manual", "Workshop manual"):
+        assert client.post(path, json={"address": address, "title": title}).status_code == 200
+    assert client.get(path).json() == [{"address": address, "title": "Workshop manual"}]
+    assert client.delete(path, params={"address": address}).json() == {"removed": True}
+    assert client.get(path).json() == []
+
+
 RESOLVER = r"""
 import json, sys
 sys.path.insert(0, sys.argv[1])

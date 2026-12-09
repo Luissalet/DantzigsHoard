@@ -98,6 +98,11 @@ class CompareRequest(Record):
     name: str | None = None
 
 
+class RecordReference(Record):
+    address: str = Field(min_length=1)
+    title: str = ""
+
+
 class ExportRequest(Record):
     document: dict | list[dict]
     kind: Literal["problem", "results"] = "problem"

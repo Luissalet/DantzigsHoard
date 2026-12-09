@@ -55,6 +55,114 @@ export function linkReadOnly(root) {
   return enhance(root, { lang, describe: false });
 }
 
+let activeReferences;
+
+function actionButton(label, action) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = label;
+  button.onclick = action;
+  return button;
+}
+
+function referencePanel(key) {
+  const url = "/api/records/" + key + "/references";
+  const panel = document.createElement("details");
+  panel.id = "record-references";
+  const heading = document.createElement("summary");
+  heading.textContent = tr("Referencias guardadas", "Saved references");
+  const list = document.createElement("ul");
+  const status = document.createElement("p");
+  status.setAttribute("role", "status");
+  const form = document.createElement("form");
+  form.className = "family-search-form";
+  const address = document.createElement("input");
+  address.required = true;
+  address.placeholder = "hoard://";
+  const addressLabel = document.createElement("label");
+  addressLabel.append(tr("Dirección de familia", "Family address"), address);
+  const title = document.createElement("input");
+  const titleLabel = document.createElement("label");
+  titleLabel.append(tr("Título (opcional)", "Title (optional)"), title);
+  const save = document.createElement("button");
+  save.textContent = tr("Guardar referencia", "Save reference");
+  form.append(addressLabel, titleLabel, save);
+
+  let revision = 0;
+  let loaded = false;
+  async function refresh() {
+    const current = ++revision;
+    status.textContent = tr("Cargando referencias…", "Loading references…");
+    try {
+      const http = await fetch(url);
+      if (!http.ok) throw Error();
+      const items = await http.json();
+      if (current !== revision) return;
+      loaded = true;
+      list.replaceChildren();
+      for (const item of items) {
+        const row = document.createElement("li");
+        const label = document.createElement(item.address.startsWith("hoard://") ? "a" : "span");
+        if (label.tagName === "A") label.setAttribute("href", item.address);
+        label.textContent = item.title;
+        const remove = actionButton(tr("Retirar", "Remove"), async () => {
+          remove.disabled = true;
+          try {
+            const query = new URLSearchParams({ address: item.address });
+            const answer = await fetch(url + "?" + query, { method: "DELETE" });
+            if (!answer.ok) throw Error();
+            await refresh();
+          } catch {
+            status.textContent = tr("No se pudo retirar la referencia.", "Could not remove the reference.");
+          } finally {
+            remove.disabled = false;
+          }
+        });
+        remove.setAttribute("aria-label", tr("Retirar ", "Remove ") + item.title);
+        row.append(label, remove);
+        list.append(row);
+      }
+      status.textContent = items.length ? "" : tr("Todavía no hay referencias.", "No saved references yet.");
+    } catch {
+      if (current === revision) {
+        loaded = false;
+        status.textContent = tr("No se pudieron cargar las referencias.", "Could not load references.");
+      }
+    }
+  }
+
+  async function add(address, title) {
+    status.textContent = tr("Guardando referencia…", "Saving reference…");
+    try {
+      const http = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ address, title }),
+      });
+      if (!http.ok) throw Error();
+      await refresh();
+      return true;
+    } catch {
+      status.textContent = tr("No se pudo guardar la referencia.", "Could not save the reference.");
+      return false;
+    }
+  }
+  form.onsubmit = async event => {
+    event.preventDefault();
+    save.disabled = true;
+    try {
+      if (await add(address.value.trim(), title.value.trim())) form.reset();
+    } finally {
+      save.disabled = false;
+    }
+  };
+  panel.ontoggle = () => {
+    if (panel.open && !loaded) void refresh();
+  };
+  panel.append(heading, status, list, form);
+  return { panel, add };
+}
+
 export function familySearch() {
   const panel = document.getElementById("family-search");
   const field = document.getElementById("family-query");
@@ -102,6 +210,21 @@ export function familySearch() {
           draft.textContent = tr("Importar pedidos", "Import orders");
           row.append(document.createTextNode(" "), draft);
         }
+        const attach = actionButton(tr("Vincular al registro", "Link to record"), async () => {
+          if (!activeReferences) return;
+          const destination = activeReferences;
+          attach.disabled = true;
+          const applied = await destination.add(link.getAttribute("href"), item.title);
+          if (destination === activeReferences) {
+            state.textContent = applied
+              ? tr("Referencia guardada en el registro abierto.", "Reference saved to the open record.")
+              : tr("No se pudo guardar la referencia.", "Could not save the reference.");
+          }
+          attach.disabled = false;
+        });
+        attach.dataset.referenceAction = "";
+        attach.hidden = !activeReferences;
+        row.append(attach);
         results.append(row);
       }
       nextOffset = response.next_offset;
@@ -133,24 +256,20 @@ export function familySearch() {
 export function recordActions() {
   const block = document.getElementById("record-actions");
   let activeUri;
-  function button(label, action) {
-    const control = document.createElement("button");
-    control.type = "button";
-    control.textContent = label;
-    control.onclick = action;
-    return control;
-  }
   return (uri, { memory = true } = {}) => {
     if (activeUri === uri) return;
     activeUri = uri;
     block.hidden = !uri;
     block.replaceChildren();
-    if (!uri) return;
+    const key = uri ? encodeURIComponent(uri.split("/").at(-1)) : null;
+    activeReferences = key && memory ? referencePanel(key) : null;
+    for (const action of document.querySelectorAll("[data-reference-action]")) action.hidden = !activeReferences;
+    if (!key) return;
 
-    const path = "/api/records/" + encodeURIComponent(uri.split("/").at(-1)) + "/memory";
+    const path = "/api/records/" + key + "/memory";
     const status = document.createElement("span");
     status.setAttribute("role", "status");
-    const copy = button(tr("Copiar dirección", "Copy address"), async () => {
+    const copy = actionButton(tr("Copiar dirección", "Copy address"), async () => {
       try {
         await navigator.clipboard.writeText(uri);
         status.textContent = tr("Dirección copiada.", "Address copied.");
@@ -160,7 +279,7 @@ export function recordActions() {
     });
     block.append(copy);
     function memoryAction(label, method) {
-      const control = button(label, async () => {
+      const control = actionButton(label, async () => {
         control.disabled = true;
         status.textContent = tr("Consultando la memoria central…", "Contacting central memory…");
         try {
@@ -193,11 +312,10 @@ export function recordActions() {
       memoryAction(tr("Publicar", "Publish"), "POST");
     }
     if (memory) {
-      const project = button(tr("Vincular a un proyecto", "Link to a project"), async () => {
+      const project = actionButton(tr("Vincular a un proyecto", "Link to a project"), async () => {
         project.disabled = true;
         status.textContent = tr("Guardando en Atlas…", "Saving in Atlas…");
         try {
-          const key = encodeURIComponent(uri.split("/").at(-1));
           const response = await fetch("/api/records/" + key + "/project", { method: "POST" });
           const answer = response.ok && await response.json();
           if (!answer?.uri) throw Error();
@@ -214,6 +332,7 @@ export function recordActions() {
       block.append(project);
     }
     block.append(status);
+    if (activeReferences) block.append(activeReferences.panel);
   };
 }
 

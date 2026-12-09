@@ -33,3 +33,9 @@
 #family-search-results li { margin-block: 8px; overflow-wrap: anywhere; }
 #family-search-results li p { margin-block: 4px; }
 #family-search-state:empty, #family-search-results:empty { display: none; }
+
+[data-reference-action] { margin-inline-start: 8px; }
+#record-references { flex-basis: 100%; min-inline-size: 0; max-inline-size: min(100%, 46rem); }
+#record-references :is(p, ul):empty { display: none; }
+#record-references li { margin-block: 8px; overflow-wrap: anywhere; }
+#record-references li button { margin-inline-start: 8px; }

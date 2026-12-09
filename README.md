@@ -69,6 +69,8 @@ API del planificador: `GET /api/health`, `GET /api/example`, `POST /api/validate
 
 **Direcciones de familia.** «Buscar en la familia» (Ctrl+K) consulta la memoria central desde el planificador y el configurador. Los resultados abren su dirección exacta y los CSV de Atlas se pueden importar desde la lista. Las direcciones de problemas, cálculos, comparaciones, catálogos, configuraciones y exportaciones llevan al elemento exacto. Abre un documento guardado para copiar su dirección o consultar «Relacionado en la familia». La consulta parte del nombre guardado en la esfera personal. Desde la ficha puedes consultar y publicar su referencia en la memoria central. Puedes iniciar un borrador desde un proyecto de Atlas, elegir un CSV registrado en un proyecto de Atlas o importar el archivo por su dirección y vincular el registro guardado a ese proyecto o crear uno si el registro no tiene origen.
 
+En «Referencias guardadas» puedes añadir una dirección de familia a un registro o usar «Vincular al registro» en un resultado de búsqueda. La referencia conserva el localizador y se puede abrir o retirar al volver al registro.
+
 `faustus-plugin.json` registra la app como plugin: el Hub la arranca bajo demanda con una comprobación de salud y adaptación de puerto mediante `--port`, y el panel común entrega a Faustus el borrador real del planificador y los resultados mostrados. El acceso de agentes es por MCP stdio (`python -m dantzig.mcp_server`); descubrir herramientas no arranca HTTP ni abre datos. `GET /api/copilot/info` devuelve los metadatos locales y el último destino conocido. La búsqueda de Faustus se solicita al abrir el panel o con `?recheck=1`.
 
 | Grupo | Herramientas |
