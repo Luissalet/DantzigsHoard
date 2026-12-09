@@ -400,9 +400,10 @@ tbody tr:last-child td {
 .plan-capacity h4 { margin: 0 0 4px; }
 .plan-deliveries { margin: 0 0 12px; }
 .resource-usage { list-style: none; padding: 0; margin: 0; }
-.resource-usage li { display: flex; flex-wrap: wrap; gap: 4px 12px; padding-block: 5px; }
+.resource-usage li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding-block: 5px; }
 .resource-usage span { font-variant-numeric: tabular-nums; }
-.resource-usage strong { overflow-wrap: anywhere; min-width: 0; }
+.resource-usage button { overflow-wrap: anywhere; min-inline-size: 0; }
+.plan-capacity button { padding: 4px 8px; }
 
 .recurring-controls { display: grid; justify-items: start; gap: 8px; margin-block: 8px; max-inline-size: 30rem; }
 .recurring-period { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; inline-size: 100%; min-inline-size: 0; border: 1px solid var(--line); }

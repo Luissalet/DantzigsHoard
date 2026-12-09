@@ -486,14 +486,26 @@ function setBusy(value) {
     $(id).disabled = value;
   $("planner").querySelector("[type=submit]").disabled = value;
 }
-function drawCapacity(result) {
+function drawCapacity(result, showSequence) {
   const panel = node("div", undefined, "plan-capacity");
   const { due, on_time, late, resources } = result.summary;
   panel.append(node("h4", tr("Entregas", "Deliveries")));
-  const deliveries = due
-    ? tr(on_time + " a tiempo, " + late.length + " con retraso", on_time + " on time, " + late.length + " late")
-    : tr("Sin fechas de entrega.", "No due times.");
-  panel.append(node("p", deliveries, "plan-deliveries"));
+  const deliveries = node("p", due
+    ? tr(on_time + " a tiempo", on_time + " on time")
+    : tr("Sin fechas de entrega.", "No due times."), "plan-deliveries");
+  if (due) {
+    const label = tr(late.length + " con retraso", late.length + " late");
+    deliveries.append(", ");
+    if (late.length) {
+      const shortcut = node("button", label);
+      shortcut.type = "button";
+      shortcut.onclick = () => showSequence({ lateOnly: true });
+      deliveries.append(shortcut);
+    } else {
+      deliveries.append(label);
+    }
+  }
+  panel.append(deliveries);
   panel.append(node("h4", tr("Carga por recurso", "Resource load")));
   const capacity = node("ul", undefined, "resource-usage");
   const percent = new Intl.NumberFormat(lang, { style: "percent", maximumFractionDigits: 0 });
@@ -502,7 +514,11 @@ function drawCapacity(result) {
     const amount = entry.available
       ? entry.work + " / " + entry.available + " " + result.unit + " (" + percent.format(entry.work / entry.available) + ")"
       : tr("Sin capacidad disponible", "No available capacity");
-    item.append(node("strong", entry.resource), node("span", amount));
+    const shortcut = node("button", entry.resource);
+    shortcut.type = "button";
+    shortcut.setAttribute("aria-label", tr("Ver pedidos de ", "Show jobs on ") + entry.resource);
+    shortcut.onclick = () => showSequence({ name: entry.resource });
+    item.append(shortcut, node("span", amount));
     capacity.append(item);
   }
   panel.append(capacity);
@@ -535,7 +551,13 @@ function sequenceFilters(resources, rows, table) {
   }
   resource.onchange = late.onchange = filter;
   panel.append(resourceLabel, lateLabel, state);
-  return panel;
+  function show({ name = "", lateOnly = false }) {
+    resource.value = name;
+    late.checked = lateOnly;
+    filter();
+    moveTo(lateOnly ? late : resource);
+  }
+  return { panel, show };
 }
 
 function replanControls(run) {
@@ -603,7 +625,6 @@ function drawPlan(run) {
     node("span", r.verified ? tr("Restricciones comprobadas", "Constraints verified") : tr("Sin comprobación", "Not verified")),
   );
   section.append(summary);
-  if (r.summary) section.append(drawCapacity(r));
   section.append(replanControls(run));
   const timeline = node("div", undefined, "timeline");
   timeline.setAttribute("aria-label", tr("Cronograma por recurso", "Resource timeline"));
@@ -690,7 +711,9 @@ function drawPlan(run) {
   }
   table.append(tbody);
   wrap.append(table);
-  section.append(sequenceFilters(run.problem.resources, sequence, wrap), wrap);
+  const filters = sequenceFilters(run.problem.resources, sequence, wrap);
+  section.append(filters.panel, wrap);
+  if (r.summary) summary.after(drawCapacity(r, filters.show));
   const csvLink = node("a", tr("Descargar secuencia completa (CSV)", "Download full schedule (CSV)"));
   csvLink.href = "/api/records/" + encodeURIComponent(run.id) + "/table.csv";
   csvLink.download = "";
