@@ -1391,26 +1391,56 @@ function drawPlan(run, heading) {
 }
 let comparisonBase = null;
 
+function adjustLotQuantity(lineId) {
+  const input = [...$("lot-quantities").querySelectorAll("[data-line]")].find(field => field.dataset.line === lineId);
+  if (!input) return;
+  $("lot-scenarios").open = true;
+  if (input.closest(".lot-material-line").hidden) {
+    $("lot-shortages-only").checked = false;
+    updateLotReadiness();
+  }
+  moveTo(input);
+}
+
 function materialImpact(record, review, runs) {
   const section = node("section", undefined, "lot-impact");
   section.append(node("h4", tr("Pedidos afectados por falta de material", "Jobs affected by material shortages")));
   const affected = new Map();
+  const linkedLines = new Set();
   for (const piece of review.affected) {
     if (!affected.has(piece.job)) affected.set(piece.job, []);
     affected.get(piece.job).push(piece);
+    linkedLines.add(piece.line_id);
   }
+  const unlinked = (review.shortages || []).filter(part => !linkedLines.has(part.line_id));
   const deferred = new Map((review.deferred || []).map(item => [item.job, item.waiting_for]));
   for (const name of deferred.keys()) if (!affected.has(name)) affected.set(name, []);
   if (!affected.size) {
     section.append(node("p", review.shortages?.length
       ? tr("Hay material pendiente sin un pedido asociado.", "Some outstanding materials have no linked job.")
       : tr("Hay material suficiente para todos los pedidos.", "There is enough material for every job.")));
-    return section;
   }
   function jobLink(runId, job, label) {
     const link = node("a", label);
     link.href = "#/record/" + encodeURIComponent(runId) + "?job=" + encodeURIComponent(job);
     return link;
+  }
+  function shortageList(pieces) {
+    const shortages = node("ul", undefined, "lot-impact-parts");
+    for (const part of pieces) {
+      const shortage = node("li");
+      const source = referenceLink(part.part_ref, tr("Abrir pieza ", "Open part ") + part.line_id);
+      const arrival = part.available_at ?? review.available_at;
+      shortage.append(source, tr(" · Faltan ", " · Missing ") + part.missing + " " + part.unit);
+      if (!review.only_available) shortage.append(tr(". Llegada en ", ". Arrives at ") + arrival + " " + review.unit);
+      const adjust = node("button", tr("Ajustar cantidad", "Adjust quantity"));
+      adjust.type = "button";
+      adjust.setAttribute("aria-label", tr("Ajustar disponibilidad de ", "Adjust availability for ") + part.line_id);
+      adjust.onclick = () => adjustLotQuantity(part.line_id);
+      shortage.append(" (" + tr("revisión ", "revision ") + part.part_ref.revision + ")", adjust);
+      shortages.append(shortage);
+    }
+    return shortages;
   }
   const allocations = runs.map(run => new Map(run.result.schedule.map(row => [row.job, row])));
   const list = node("ul", undefined, "lot-impact-jobs");
@@ -1421,7 +1451,7 @@ function materialImpact(record, review, runs) {
     const scenarios = [[record.base_id, tr("Base", "Baseline")], [record.variant_id, tr("Variante", "Variant")]];
     for (const [index, [runId, title]] of scenarios.entries()) {
       if (index === 1 && deferred.has(job)) {
-        timings.append(node("span", title + " " + tr("aplazado", "deferred")));
+        timings.append(node("span", title + " · " + tr("Aplazado", "Deferred")));
         continue;
       }
       const allocation = allocations[index].get(job);
@@ -1430,16 +1460,6 @@ function materialImpact(record, review, runs) {
       const link = jobLink(runId, job, title + " " + time);
       link.setAttribute("aria-label", title + " · " + job + " · " + time);
       timings.append(link);
-    }
-    const shortages = node("ul", undefined, "lot-impact-parts");
-    for (const part of pieces) {
-      const shortage = node("li");
-      const source = referenceLink(part.part_ref, tr("Abrir pieza ", "Open part ") + part.line_id);
-      const arrival = part.available_at ?? review.available_at;
-      shortage.append(source, tr(" · Faltan ", " · Missing ") + part.missing + " " + part.unit);
-      if (!review.only_available) shortage.append(tr(". Llegada en ", ". Arrives at ") + arrival + " " + review.unit);
-      shortage.append(" (" + tr("revisión ", "revision ") + part.part_ref.revision + ")");
-      shortages.append(shortage);
     }
     row.append(timings);
     const predecessors = deferred.get(job) || [];
@@ -1451,10 +1471,14 @@ function materialImpact(record, review, runs) {
       });
       row.append(waiting);
     }
-    if (shortages.childElementCount) row.append(shortages);
+    if (pieces.length) row.append(shortageList(pieces));
     list.append(row);
   }
-  section.append(list);
+  if (affected.size) section.append(list);
+  if (unlinked.length) {
+    if (affected.size) section.append(node("p", tr("Material pendiente sin pedido asociado", "Outstanding materials without a linked job")));
+    section.append(shortageList(unlinked));
+  }
   return section;
 }
 
@@ -1468,8 +1492,11 @@ function drawComparison(record, runs) {
       : tr("Material completo y reserva parcial", "Full supply and partial reservation")));
     if (lot.deferred?.length) {
       const count = runs[1].problem.jobs.length;
-      section.append(node("p", tr(count + " pedidos en la variante · " + lot.deferred.length + " aplazados",
-        count + " orders in the variant · " + lot.deferred.length + " deferred")));
+      const included = count === 1 ? tr("1 pedido en la variante", "1 order in the variant")
+        : tr(count + " pedidos en la variante", count + " orders in the variant");
+      const deferred = lot.deferred.length === 1 ? tr("1 aplazado", "1 deferred")
+        : tr(lot.deferred.length + " aplazados", lot.deferred.length + " deferred");
+      section.append(node("p", included + " · " + deferred));
     } else {
       const delta = value => value == null ? tr("sin diferencia medible", "no measurable difference")
         : (value > 0 ? "+" : "") + value + " " + lot.unit;

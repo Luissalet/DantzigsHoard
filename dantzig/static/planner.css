@@ -240,6 +240,7 @@ section {
 .lot-impact-times { display: flex; flex-wrap: wrap; column-gap: 14px; row-gap: 4px; margin-block: 4px; }
 .lot-impact-parts { padding-inline-start: 18px; margin-block: 4px 0; }
 .lot-impact-parts li { margin-block: 4px; }
+.lot-impact-parts button { margin-inline-start: 6px; min-block-size: 32px; }
 .lot-quantities input, #lot-available-at { max-inline-size: 10rem; }
 #lot-deliveries form { margin-block: 10px; }
 #lot-deliveries form label { min-inline-size: 0; }
