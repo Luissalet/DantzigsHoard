@@ -6,7 +6,7 @@ from typing import Literal
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 from . import atlas, family_related, knowledge, orders, service
-from .models import CompareRequest, ExportRequest, ImportOrders, Problem, RecordReference, SolveRequest
+from .models import CompareRequest, DuplicateJobs, ExportRequest, ImportOrders, Problem, RecordReference, SolveRequest
 from .solver import VerificationError
 from .configurator.api import router as configurator_router
 from .hoard_link.copilot import install_copilot
@@ -91,6 +91,11 @@ def import_orders(request: ImportOrders):
         return orders.import_csv(request.text, request.name)
     except ValueError as error:
         raise HTTPException(422, str(error))
+
+
+@app.post("/api/orders/duplicate")
+def duplicate_jobs(request: DuplicateJobs):
+    return orders.duplicate_jobs(request.draft, request.job_ids, request.offset)
 
 
 @app.post("/api/problems")

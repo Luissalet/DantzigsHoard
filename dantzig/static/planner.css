@@ -216,6 +216,13 @@ section {
   font-size: 13px;
   max-width: 100ch;
 }
+.duplicate-jobs { margin-block: 10px 12px; }
+.duplicate-options { margin-block: 8px; }
+.duplicate-jobs label:has(input[type="checkbox"]) { display: flex; align-items: center; gap: 8px; min-height: 34px; }
+.duplicate-jobs input[type="checkbox"] { inline-size: auto; }
+.duplicate-selection { max-block-size: 13rem; overflow: auto; padding-inline-start: 14px; overflow-wrap: anywhere; }
+#duplicate-offset { max-inline-size: 10rem; }
+#duplicate-state:empty { display: none; }
 .job-view-choice { display: flex; align-items: center; gap: 8px; min-block-size: 40px; }
 .job-view-choice input { inline-size: auto; }
 .job-navigation { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }

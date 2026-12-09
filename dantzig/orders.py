@@ -2,6 +2,7 @@
 
 import csv
 import io
+from itertools import count
 import re
 import unicodedata
 
@@ -62,3 +63,35 @@ def import_csv(text: str, name: str = "Pedidos") -> dict:
             job["after"] = [part.strip() for part in re.split("[,|]", row["after"]) if part.strip()]
 
     return Problem(name=name or "Pedidos", unit=unit or "min", resources=list(resources), jobs=list(jobs.values())).model_dump()
+
+
+def distinct_jobs(jobs: list[dict], occupied: set[str]) -> list[dict]:
+    """Assign unused IDs and remap dependencies within the incoming group."""
+    reserved = occupied | {job["id"] for job in jobs}
+    renamed = {}
+    for job in jobs:
+        identifier = job["id"]
+        if identifier in occupied:
+            for index in count(2):
+                new_id = f"{identifier} ({index})"
+                if new_id not in reserved:
+                    reserved.add(new_id)
+                    renamed[identifier] = new_id
+                    break
+    return [
+        {**job, "id": renamed.get(job["id"], job["id"]),
+         "after": [renamed.get(parent, parent) for parent in job.get("after", [])]}
+        for job in jobs
+    ]
+
+
+def duplicate_jobs(draft: dict, job_ids: list[str], offset: int = 0) -> dict:
+    jobs = draft.get("jobs", [])
+    selected = set(job_ids)
+    copies = distinct_jobs([job for job in jobs if job["id"] in selected], {job["id"] for job in jobs})
+    for copy in copies:
+        for field in ("release", "due", "deadline", "fixed_start"):
+            value = copy.get(field, 0 if field == "release" else None)
+            if type(value) is int:
+                copy[field] = value + offset
+    return {"draft": {**draft, "jobs": [*jobs, *copies]}, "added": [job["id"] for job in copies]}

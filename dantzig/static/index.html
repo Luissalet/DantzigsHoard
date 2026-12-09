@@ -124,6 +124,18 @@
             <button id="add-job" type="button"><span data-en="Add job">Añadir pedido</span></button>
           </div>
           <p class="help"><span data-en="A blank duration means the resource cannot process that job. All times share the same origin. A due time can be missed. A hard deadline must be met.">Una duración vacía significa que ese recurso no puede realizar el pedido. Todas las fechas son instantes desde el mismo origen. «Entrega deseada» admite retrasos; «límite obligatorio» debe cumplirse.</span></p>
+          <details id="duplicate-jobs" class="duplicate-jobs">
+            <summary data-en="Duplicate jobs">Duplicar pedidos</summary>
+            <div class="duplicate-options">
+              <label><input id="duplicate-all" type="checkbox"><span data-en="Select all jobs">Seleccionar todos</span></label>
+              <div id="duplicate-selection" class="duplicate-selection"></div>
+            </div>
+            <div class="actions">
+              <label><span data-en="Time offset">Desplazamiento de tiempos</span><input id="duplicate-offset" inputmode="numeric" placeholder="0"></label>
+              <button id="duplicate-apply" type="button" disabled data-en="Add copies">Añadir copias</button>
+            </div>
+            <p id="duplicate-state" class="help" role="status"></p>
+          </details>
           <label class="job-view-choice">
             <input id="single-job-view" type="checkbox">
             <span data-en="Edit one job at a time">Editar un pedido por vez</span>

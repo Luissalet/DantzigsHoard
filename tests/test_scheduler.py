@@ -336,3 +336,28 @@ def test_deadline_variant_keeps_other_constraints_and_the_original(tmp_path, mon
         }
         assert client.get(original_url).json()["problem"]["jobs"][0]["deadline"] == 3
         assert client.get("/api/records/" + variant["id"]).json()["deadline_review"] == variant["deadline_review"]
+
+
+def test_duplicate_jobs_shifts_times_and_remaps_only_the_selected_dependencies(tmp_path, monkeypatch):
+    monkeypatch.setenv("DANTZIG_DATA", str(tmp_path))
+    draft = {
+        "name": "Fictional repeat", "unit": "min", "resources": ["Bench"],
+        "jobs": [
+            {"id": "Setup", "durations": {"Bench": 1}},
+            {"id": "Cut", "durations": {"Bench": 2}, "release": 1, "fixed_start": 2, "after": ["Setup"]},
+            {"id": "Pack", "durations": {"Bench": 1}, "due": 6, "deadline": 8, "after": ["Cut", "Setup"]},
+        ],
+        "unavailability": {"Bench": [{"start": 8, "end": 10}]},
+    }
+    with TestClient(app) as client:
+        response = client.post("/api/orders/duplicate", json={"draft": draft, "job_ids": ["Cut", "Pack"], "offset": 10})
+        response.raise_for_status()
+        result = response.json()
+        assert result["added"] == ["Cut (2)", "Pack (2)"]
+        updated = result["draft"]
+        assert updated["jobs"][:3] == draft["jobs"]
+        cut, pack = updated["jobs"][3:]
+        assert (cut["release"], cut["fixed_start"], cut["after"]) == (11, 12, ["Setup"])
+        assert (pack["release"], pack["due"], pack["deadline"], pack["after"]) == (10, 16, 18, ["Cut (2)", "Setup"])
+        assert updated["unavailability"] == draft["unavailability"]
+        assert client.post("/api/solve", json={"problem": updated}).json()["result"]["status"] == "optimal"

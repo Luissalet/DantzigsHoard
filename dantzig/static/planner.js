@@ -155,6 +155,75 @@ jobMode.onchange = jobSelector.onchange = () => showJobCard();
 $("job-previous").onclick = () => showJobCard(jobSelector.selectedIndex - 1);
 $("job-next").onclick = () => showJobCard(jobSelector.selectedIndex + 1);
 
+const duplicatePanel = $("duplicate-jobs");
+const duplicateSelection = $("duplicate-selection");
+const duplicateAll = $("duplicate-all");
+const duplicateApply = $("duplicate-apply");
+const duplicateState = $("duplicate-state");
+let duplicating = false;
+
+function syncDuplicateControls() {
+  const inputs = duplicateSelection.querySelectorAll("input");
+  const count = duplicateSelection.querySelectorAll("input:checked").length;
+  duplicateAll.disabled = !inputs.length || duplicating;
+  duplicateAll.checked = count > 0 && count === inputs.length;
+  duplicateAll.indeterminate = count > 0 && count < inputs.length;
+  duplicateApply.disabled = !count || duplicating;
+}
+
+function renderDuplicateList() {
+  if (!duplicatePanel.open) return;
+  duplicateSelection.replaceChildren(...problem.jobs.map((job, index) => {
+    const label = node("label");
+    const input = node("input");
+    input.type = "checkbox";
+    input.value = String(index);
+    label.append(input, node("span", jobChoice(job, index)));
+    return label;
+  }));
+  duplicateState.textContent = problem.jobs.length ? "" : tr("Añade algún pedido para duplicarlo.", "Add a job to duplicate it.");
+  syncDuplicateControls();
+}
+
+duplicatePanel.ontoggle = renderDuplicateList;
+duplicateSelection.onchange = syncDuplicateControls;
+duplicateAll.onchange = () => {
+  for (const input of duplicateSelection.querySelectorAll("input")) input.checked = duplicateAll.checked;
+  syncDuplicateControls();
+};
+duplicateApply.onclick = async () => {
+  const offset = Number($("duplicate-offset").value);
+  if (!Number.isSafeInteger(offset) || offset < 0) {
+    duplicateState.textContent = tr("Introduce un desplazamiento entero a partir de cero.", "Enter a whole number of zero or more.");
+    $("duplicate-offset").focus();
+    return;
+  }
+  const picked = [...duplicateSelection.querySelectorAll("input:checked")];
+  const job_ids = picked.map(input => problem.jobs[Number(input.value)].id);
+  const version = epoch;
+  const firstCopy = problem.jobs.length;
+  duplicating = true;
+  syncDuplicateControls();
+  duplicateState.textContent = tr("Preparando copias…", "Preparing copies…");
+  try {
+    const result = await api("/api/orders/duplicate", { draft: problem, job_ids, offset });
+    if (version !== epoch) {
+      duplicateState.textContent = tr("El borrador cambió. Vuelve a añadir las copias.", "The draft changed. Add the copies again.");
+      return;
+    }
+    duplicatePanel.open = false;
+    install(result.draft);
+    showJobCard(firstCopy);
+    moveTo($("jobs").tBodies[0].rows[firstCopy].querySelector("input"));
+    message(tr("Copias añadidas: ", "Copies added: ") + result.added.length + ".");
+  } catch {
+    duplicateState.textContent = tr("No se pudieron preparar las copias.", "Could not prepare copies.");
+  } finally {
+    duplicating = false;
+    syncDuplicateControls();
+  }
+};
+
 let revealingInvalidJob = false;
 $("planner").addEventListener("invalid", event => {
   const row = event.target.closest("#jobs tbody tr");
@@ -362,6 +431,7 @@ function render() {
       (v) => {
         j.id = v;
         jobSelector.options[index].text = jobChoice(j, index);
+        if (duplicatePanel.open) duplicateSelection.children[index].lastChild.textContent = jobChoice(j, index);
       },
     ).required = true;
     cellInput(
@@ -454,6 +524,7 @@ function render() {
   const selected = jobSelector.selectedIndex;
   jobSelector.replaceChildren(...problem.jobs.map((job, index) => new Option(jobChoice(job, index))));
   showJobCard(selected);
+  renderDuplicateList();
 }
 function install(value, { keepAddress = false } = {}) {
   problem = structuredClone(value);

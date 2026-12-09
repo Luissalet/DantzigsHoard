@@ -93,6 +93,12 @@ class ImportOrders(Record):
     name: str = "Pedidos"
 
 
+class DuplicateJobs(Record):
+    draft: dict
+    job_ids: list[str]
+    offset: Nonnegative = 0
+
+
 class CompareRequest(Record):
     base_id: str
     variant_id: str

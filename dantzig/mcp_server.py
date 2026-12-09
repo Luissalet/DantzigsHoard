@@ -5,6 +5,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp_types import ToolAnnotations
 from . import atlas, knowledge, orders, service
 from .hoard_link import family
+from .models import Nonnegative
 from .configurator.mcp_tools import register as register_configurator
 
 mcp = MCPServer("Dantzig's Hoard")
@@ -45,6 +46,12 @@ def dantzig_solve(problem: dict, seconds: float = 10) -> dict:
 def dantzig_import_orders(text: str, name: str = "Pedidos") -> dict:
     """Preview a planning problem from CSV rows with job/resource/duration and optional constraints."""
     return orders.import_csv(text, name)
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
+def dantzig_duplicate_jobs(draft: dict, job_ids: list[str], offset: Nonnegative = 0) -> dict:
+    """Copy a group of jobs in a draft with new IDs, remap their dependencies, and shift the copies' time fields."""
+    return orders.duplicate_jobs(draft, job_ids, offset)
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))

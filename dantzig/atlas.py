@@ -98,24 +98,7 @@ def append_orders(file_id: str, draft: dict) -> dict:
         raise ValueError("Para añadir pedidos al borrador, elige un CSV de pedidos.")
     incoming = response["draft"]
     current_jobs = draft.get("jobs", [])
-    occupied = {job["id"] for job in current_jobs}
-    reserved = occupied | {job["id"] for job in incoming["jobs"]}
-    renamed = {}
-    for job in incoming["jobs"]:
-        identifier = job["id"]
-        if identifier in occupied:
-            for index in count(2):
-                new_id = f"{identifier} ({index})"
-                if new_id not in reserved:
-                    reserved.add(new_id)
-                    renamed[identifier] = new_id
-                    break
-
-    new_jobs = [
-        {**job, "id": renamed.get(job["id"], job["id"]),
-         "after": [renamed.get(parent, parent) for parent in job["after"]]}
-        for job in incoming["jobs"]
-    ]
+    new_jobs = orders.distinct_jobs(incoming["jobs"], {job["id"] for job in current_jobs})
     address = incoming["source_uri"]
     primary = draft.get("source_uri") or address
     sources = list(dict.fromkeys([*draft.get("additional_sources", []), address]))
