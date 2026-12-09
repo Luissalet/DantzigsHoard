@@ -1,4 +1,5 @@
 """Native family deliveries for workshop plans."""
+from collections import defaultdict
 from decimal import Decimal
 from hashlib import sha256
 import json
@@ -77,15 +78,43 @@ def create_outbox(db):
     )""")
 
 
-def outgoing_for_plan(key: str) -> list[dict]:
-    with service.connect() as db:
-        create_outbox(db)
-        rows = db.execute(
-            "SELECT operation,request_id,arguments,response FROM lot_outbox WHERE plan_id=? ORDER BY rowid DESC", (key,)
-        ).fetchall()
+def read_outgoing(db, key):
+    rows = db.execute(
+        "SELECT operation,request_id,arguments,response FROM lot_outbox WHERE plan_id=? ORDER BY rowid DESC", (key,)
+    ).fetchall()
     return [{"operation": operation, "request_id": request_id, "payload": json.loads(args)["payload"],
              "response": json.loads(result) if result is not None else {"status": "pending", "request_id": request_id}}
             for operation, request_id, args, result in rows]
+
+
+def reservation_quantities(entries, *, include_pending=False):
+    totals = defaultdict(Decimal)
+    seen = set()
+    for entry in entries:
+        if entry["operation"] != "reserve_inventory":
+            continue
+        response = entry["response"]
+        lines = response.get("details", {}).get("lines", [])
+        if response.get("status") == "done":
+            ref = (response.get("result") or {}).get("uri") or entry["request_id"]
+            if ref in seen:
+                continue
+            seen.add(ref)
+            for line in lines:
+                totals[line["line_id"]] += Decimal(str(line["reserved"]))
+        elif include_pending and (response.get("status") == "pending" or response.get("retryable")):
+            for part in entry["payload"]["parts"]:
+                totals[part["line_id"]] += Decimal(str(part["quantity"]))
+    return totals
+
+
+def outgoing_for_plan(key: str, summary: bool = False) -> list[dict] | dict:
+    with service.connect() as db:
+        create_outbox(db)
+        entries = read_outgoing(db, key)
+    if summary:
+        return {"deliveries": entries, "reserved": {line: float(value) for line, value in reservation_quantities(entries).items()}}
+    return entries
 
 
 def outgoing_lot(key: str):
@@ -103,20 +132,25 @@ def remote_result(app, tool, arguments):
     return failed(arguments["request_id"], "destination_unavailable", retryable=True)
 
 
-def send_lot(key, operation, lot, origin, payload):
+def queue_lot_request(db, key, operation, lot, origin, payload):
     identity = canonical({"operation": operation, "origin": origin, "payload": payload})
     request_id = "dantzig:" + sha256(identity.encode("utf-8")).hexdigest()
     arguments = {"v": 1, "request_id": request_id, "flow_id": lot.get("flow_id") or key,
                  "origin": origin, "scope": lot["scope"],
                  "project": {k: v for k, v in lot["project"].items() if v is not None}, "payload": payload}
+    inserted = db.execute(
+        "INSERT OR IGNORE INTO lot_outbox(plan_id,operation,request_id,arguments) VALUES(?,?,?,?)",
+        (key, operation, request_id, canonical(arguments)),
+    ).rowcount
+    previous = db.execute("SELECT response FROM lot_outbox WHERE request_id=?", (request_id,)).fetchone()[0]
+    return arguments, previous, not inserted
+
+
+def send_lot(key, operation, lot, origin, payload):
     with service.connect() as db:
         create_outbox(db)
-        inserted = db.execute(
-            "INSERT OR IGNORE INTO lot_outbox(plan_id,operation,request_id,arguments) VALUES(?,?,?,?)",
-            (key, operation, request_id, canonical(arguments)),
-        ).rowcount
-        previous = db.execute("SELECT response FROM lot_outbox WHERE request_id=?", (request_id,)).fetchone()[0]
-    return dispatch_lot(operation, arguments, previous, recover=not inserted)
+        arguments, previous, recover = queue_lot_request(db, key, operation, lot, origin, payload)
+    return dispatch_lot(operation, arguments, previous, recover=recover)
 
 
 def resume_lot(key: str, request_id: str) -> dict:
@@ -169,12 +203,41 @@ def inventory_locations(query: str) -> dict:
     return {"status": "found" if choices else "not_found", "locations": choices}
 
 
-def reserve(key: str, location: FamilyRef) -> dict:
+def reservation_parts(lot, reserved=None):
+    parts = []
+    for part in lot["parts"]:
+        needed = Decimal(str(lots.demand(part["quantity"], lot["quantity"]))) - (reserved or {}).get(part["line_id"], 0)
+        if reserved is None or needed > 0:
+            source = {key: value for key, value in part["part_ref"].items() if value is not None}
+            parts.append({**part, "part_ref": source, "quantity": float(needed)})
+    return parts
+
+
+def reserve(key: str, location: FamilyRef, only_missing: bool = False) -> dict:
     lot, origin = outgoing_lot(key)
-    parts = [{**part, "part_ref": {k: v for k, v in part["part_ref"].items() if v is not None},
-              "quantity": lots.demand(part["quantity"], lot["quantity"])} for part in lot["parts"]]
-    return send_lot(key, "reserve_inventory", lot, origin,
-                    {"plan": origin, "parts": parts, "location": location.model_dump(exclude_none=True)})
+    place = location.model_dump(exclude_none=True, exclude={"only_missing"})
+    operation = "reserve_inventory"
+    if not only_missing:
+        return send_lot(key, operation, lot, origin,
+                        {"plan": origin, "parts": reservation_parts(lot), "location": place})
+
+    with service.connect() as db:
+        create_outbox(db)
+        db.execute("BEGIN IMMEDIATE")
+        entries = read_outgoing(db, key)
+        existing = next((entry for entry in entries if entry["operation"] == operation and
+                         entry["payload"]["location"] == place), None)
+        if not existing:
+            parts = reservation_parts(lot, reservation_quantities(entries, include_pending=True))
+            if not parts:
+                if reservation_parts(lot, reservation_quantities(entries)):
+                    return {"status": "pending", "request_id": "", "code": "reservation_in_progress"}
+                return failed("", "no_missing_parts")
+            arguments, previous, recover = queue_lot_request(
+                db, key, operation, lot, origin, {"plan": origin, "parts": parts, "location": place})
+    if existing:
+        return resume_lot(key, existing["request_id"])
+    return dispatch_lot(operation, arguments, previous, recover=recover)
 
 
 def purchase_identity(entry):
@@ -193,9 +256,9 @@ def track_purchases(key: str, currency: str, order_ref: str, only_uncovered: boo
         coverage = purchase_progress(lot, origin, entries)["coverage"]
         remaining = {line["line_id"]: line["uncovered"] for line in coverage}
     else:
-        latest = next((entry["response"] for entry in entries if entry["operation"] == "reserve_inventory"
-                       and entry["response"].get("status") == "done"), {})
-        remaining = {line["line_id"]: line["missing"] for line in latest.get("details", {}).get("lines", [])}
+        reserved = reservation_quantities(entries)
+        remaining = {part["line_id"]: float(Decimal(str(lots.demand(part["quantity"], lot["quantity"]))) -
+                                           reserved.get(part["line_id"], 0)) for part in lot["parts"]}
     lines = []
     for part in lot["parts"]:
         quantity = remaining.get(part["line_id"], lots.demand(part["quantity"], lot["quantity"]))
@@ -215,8 +278,7 @@ def purchase_receipts(key: str) -> dict:
 
 def purchase_progress(lot, origin, entries):
     confirmed = [entry for entry in entries if entry["response"].get("status") == "done"]
-    reservation = next((entry["response"] for entry in confirmed if entry["operation"] == "reserve_inventory"), {})
-    reserved = {line["line_id"]: line["reserved"] for line in reservation.get("details", {}).get("lines", [])}
+    reserved = reservation_quantities(confirmed)
     shipments, shipment_amounts = {}, {}
     confirmed_orders = set()
     prefix = "hoard://hermes/shipment/"
@@ -264,7 +326,7 @@ def purchase_progress(lot, origin, entries):
                     "order_ref": order.get("order_ref"), "path": receipt.get("url"),
                 })
     lines = [{"line_id": line_id, "unit": parts[line_id]["unit"], "received": float(quantity),
-              "pending": float(pending[line_id]), "reserved": reserved.get(line_id, 0),
+              "pending": float(pending[line_id]), "reserved": float(reserved.get(line_id, 0)),
               "available": float(Decimal(str(reserved.get(line_id, 0))) + quantity),
               "receipts": sorted(receipts_by_line.get(line_id, []), key=lambda receipt: receipt["received_at"], reverse=True)}
              for line_id, quantity in received.items()]

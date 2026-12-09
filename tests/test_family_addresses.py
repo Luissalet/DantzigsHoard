@@ -572,6 +572,47 @@ def test_lot_handoffs_recover_reservation_and_track_only_outstanding_parts(clien
                      ("hermes", "track_purchase_lines")]
 
 
+def test_complete_lot_reservation_across_locations_counts_confirmed_collections(client, monkeypatch):
+    item = {"uri": "hoard://shannon/design/fixture", "revision": "2"}
+    plan = client.post("/api/family/plan_from_parts", json={
+        "v": 1, "request_id": "multi-room-intake", "flow_id": "fixture", "origin": item, "scope": {},
+        "project": {"uri": "hoard://atlas/project/fixture", "revision": "1"},
+        "payload": {"quantity": 3, "requested_by": "2027-01-15",
+                    "parts": [{"line_id": "Frame", "part_ref": item, "quantity": 2, "unit": "unit"}]},
+    }).json()["result"]
+    path = "/api/records/" + plan["uri"].rsplit("/", 1)[-1] + "/lot/"
+    sent = []
+
+    def call(app, tool, args, *, timeout):
+        payload = args["payload"]
+        sent.append(payload)
+        if tool == "reserve_inventory":
+            room = payload["location"]["uri"].rsplit("/", 1)[-1]
+            reserved = 4 if room == "first" else 1
+            quantity = payload["parts"][0]["quantity"]
+            assert "only_missing" not in payload["location"]
+            ref = {"uri": "hoard://homehoard/collection/" + room, "revision": "1"}
+            details = {"lines": [{"line_id": "Frame", "reserved": reserved, "missing": quantity - reserved, "unit": "unit"}]}
+            return {"ok": True, "result": {"status": "done", "result": ref, "details": details}}
+        assert tool == "track_purchase_lines"
+        return {"ok": True, "result": {"status": "done"}}
+
+    monkeypatch.setattr("dantzig.handoffs.family.call", call)
+    first = {"uri": "hoard://homehoard/room/first", "revision": "1"}
+    second = {"uri": "hoard://homehoard/room/second", "revision": "1", "only_missing": True}
+    assert client.post(path + "reserve", json=first).json()["status"] == "done"
+    response = client.post(path + "reserve", json=second).json()
+    assert response["status"] == "done" and client.post(path + "reserve", json=second).json() == response
+    summary = client.get(path + "handoffs", params={"summary": True}).json()
+    assert summary["reserved"] == {"Frame": 5}
+    assert len(summary["deliveries"]) == 2
+    coverage, = client.get(path + "purchase-receipts").json()["coverage"]
+    assert coverage["available"] == 5 and coverage["uncovered"] == 1
+    assert client.post(path + "purchases", json={"currency": "EUR", "order_ref": "fixture"}).json()["status"] == "done"
+    assert [payload["parts"][0]["quantity"] for payload in sent[:2]] == [6, 2]
+    assert sent[2]["lines"][0]["quantity"] == 1
+
+
 def test_lot_uses_received_purchase_quantities_once_per_shipment(client, monkeypatch):
     item = {"uri": "hoard://shannon/design/fixture", "locator": "part:case", "revision": "2"}
     plan = client.post("/api/family/plan_from_parts", json={

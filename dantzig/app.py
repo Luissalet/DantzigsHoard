@@ -6,7 +6,7 @@ from typing import Literal
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 from . import atlas, family_related, handoffs, knowledge, lots, orders, service
-from .models import CompareRequest, DuplicateJobs, ExportRequest, FamilyRef, ImportOrders, LotComparison, LotDraft, LotRepeat, PartsDelivery, Problem, PurchaseTracking, RecordReference, SolveRequest
+from .models import CompareRequest, DuplicateJobs, ExportRequest, FamilyRef, ImportOrders, InventoryReservation, LotComparison, LotDraft, LotRepeat, PartsDelivery, Problem, PurchaseTracking, RecordReference, SolveRequest
 from .solver import VerificationError
 from .configurator.api import router as configurator_router
 from .hoard_link.copilot import install_copilot
@@ -131,8 +131,8 @@ def repeat_lot(key: str, request: LotRepeat):
 
 
 @app.get("/api/records/{key}/lot/handoffs")
-def lot_handoffs(key: str):
-    return handoffs.outgoing_for_plan(key)
+def lot_handoffs(key: str, summary: bool = False):
+    return handoffs.outgoing_for_plan(key, summary=summary)
 
 
 @app.post("/api/records/{key}/lot/handoffs/{request_id}/resume")
@@ -149,9 +149,9 @@ def lot_inventory_locations(query: str = ""):
 
 
 @app.post("/api/records/{key}/lot/reserve")
-def reserve_lot(key: str, location: FamilyRef):
+def reserve_lot(key: str, location: InventoryReservation):
     try:
-        return handoffs.reserve(key, location)
+        return handoffs.reserve(key, location, only_missing=location.only_missing)
     except KeyError:
         raise HTTPException(404, "Este plan no tiene un lote con proyecto")
 

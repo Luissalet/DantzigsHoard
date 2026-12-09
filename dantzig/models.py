@@ -50,6 +50,10 @@ class PartsDelivery(BaseModel):
     payload: PartsPayload
 
 
+class InventoryReservation(FamilyRef):
+    only_missing: bool = False
+
+
 class PurchaseTracking(BaseModel):
     currency: str
     order_ref: str

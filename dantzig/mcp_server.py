@@ -99,9 +99,9 @@ def dantzig_inventory_locations(query: str) -> dict:
 
 
 @mcp.tool()
-def dantzig_reserve_lot(record_id: str, location: FamilyRef) -> dict:
-    """Send the lot's material demand to inventory and save the response with the plan."""
-    return handoffs.reserve(record_id, location)
+def dantzig_reserve_lot(record_id: str, location: FamilyRef, only_missing: bool = False) -> dict:
+    """Reserve lot materials or just the remaining quantities, and save the inventory collection."""
+    return handoffs.reserve(record_id, location, only_missing)
 
 
 @mcp.tool()
@@ -111,9 +111,9 @@ def dantzig_track_lot_purchases(record_id: str, currency: str, order_ref: str, o
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
-def dantzig_lot_handoffs(record_id: str) -> list[dict]:
-    """Read the outgoing delivery responses saved with a workshop plan."""
-    return handoffs.outgoing_for_plan(record_id)
+def dantzig_lot_handoffs(record_id: str, summary: bool = False) -> list[dict] | dict:
+    """Read workshop deliveries and optionally total the confirmed reservations by material line."""
+    return handoffs.outgoing_for_plan(record_id, summary=summary)
 
 
 @mcp.tool()

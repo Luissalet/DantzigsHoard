@@ -453,7 +453,7 @@ $("lot-quantities").oninput = event => {
 $("lot-quantities").addEventListener("focusout", () => queueMicrotask(updateLotReadiness));
 
 async function refreshLotDeliveries(lot, applyReservation = true, revealPending = false) {
-  const available = await api(lotEndpoint(lot) + "handoffs");
+  const { deliveries: available, reserved } = await api(lotEndpoint(lot) + "handoffs?summary=true");
   if (lot !== visibleLot) return;
   deliveryLinks.replaceChildren();
   const receipts = available.filter(item => item.response.status === "done");
@@ -467,6 +467,12 @@ async function refreshLotDeliveries(lot, applyReservation = true, revealPending 
       const link = referenceLink(response.result, reserve ? tr("Abrir reserva de inventario", "Open inventory reservation")
         : tr("Abrir seguimiento de compras", "Open purchase tracking"));
       item.append(link, " · " + tr("Confirmado · Revisión ", "Confirmed · Revision ") + response.result.revision);
+      if (reserve) {
+        const number = new Intl.NumberFormat(lang);
+        const amounts = (response.details?.lines || []).filter(line => line.reserved > 0)
+          .map(line => line.line_id + " " + number.format(line.reserved) + " " + line.unit);
+        if (amounts.length) item.append(" · " + amounts.join(", "));
+      }
     } else {
       hasPending = true;
       const pending = response.status === "pending";
@@ -480,11 +486,9 @@ async function refreshLotDeliveries(lot, applyReservation = true, revealPending 
     deliveryLinks.append(item);
   }
   if (revealPending && hasPending) lotDeliveries.open = true;
-  const reservation = receipts.find(item => item.operation === "reserve_inventory");
-  if (reservation && applyReservation) {
-    const reserved = new Map((reservation.response.details?.lines || []).map(line => [line.line_id, line.reserved]));
-    for (const input of $("lot-quantities").querySelectorAll("input")) {
-      if (reserved.has(input.dataset.line)) input.value = reserved.get(input.dataset.line);
+  if (Object.keys(reserved).length && applyReservation) {
+    for (const input of $("lot-quantities").querySelectorAll("[data-line]")) {
+      if (Object.hasOwn(reserved, input.dataset.line)) input.value = reserved[input.dataset.line];
     }
     updateLotReadiness();
     refreshLotJobReadiness();
@@ -580,6 +584,8 @@ async function refreshPurchaseReceipts() {
 }
 
 function deliveryMessage(answer) {
+  if (answer.code === "reservation_in_progress") return tr("Hay reservas en curso. Consulta las entregas pendientes.",
+    "Reservations are in progress. Check the pending deliveries.");
   if (answer.status === "done") return tr("Entrega confirmada.", "Delivery confirmed.");
   if (answer.status === "pending") return tr("Entrega pendiente. Vuelve a pulsar la acción para consultar el resultado.",
     "Delivery pending. Select the action again to check the result.");
@@ -590,7 +596,8 @@ function deliveryMessage(answer) {
 }
 
 async function sendLotAction(lot, path, fields, button, reserve) {
-  button.disabled = true;
+  const controls = reserve ? [button, ...$("lot-reserve").querySelectorAll("button")] : [button];
+  controls.forEach(control => { control.disabled = true; });
   deliveryState.textContent = tr("Enviando el lote…", "Sending the lot…");
   try {
     const answer = await api(lotEndpoint(lot) + path, fields);
@@ -603,7 +610,7 @@ async function sendLotAction(lot, path, fields, button, reserve) {
   } catch {
     if (lot === visibleLot) deliveryState.textContent = deliveryMessage({ status: "failed" });
   } finally {
-    button.disabled = false;
+    controls.forEach(control => { control.disabled = false; });
   }
 }
 
@@ -613,6 +620,7 @@ for (const [operation, form] of [["reserve", $("lot-reserve")], ["purchases", $(
     const fields = Object.fromEntries(new FormData(form));
     const button = event.submitter || form.querySelector("button");
     if (button.id === "lot-buy-uncovered") fields.only_uncovered = true;
+    if (button.id === "lot-reserve-missing") fields.only_missing = true;
     if (operation === "reserve" && fields.uri.includes("#")) {
       const divider = fields.uri.indexOf("#");
       const fragment = fields.uri.slice(divider + 1);
