@@ -419,6 +419,35 @@ function drawCapacity(result) {
   return panel;
 }
 
+function sequenceFilters(resources, rows, table) {
+  const panel = node("div", undefined, "sequence-filters");
+  const resourceLabel = node("label", tr("Recurso de la secuencia", "Schedule resource"));
+  const resource = node("select");
+  resource.append(new Option(tr("Todos los recursos", "All resources"), ""),
+    ...resources.map(name => new Option(name, name)));
+  resourceLabel.append(resource);
+  const lateLabel = node("label", undefined, "sequence-late");
+  const late = node("input");
+  late.type = "checkbox";
+  lateLabel.append(late, node("span", tr("Solo con retraso", "Late jobs only")));
+  const state = node("p", undefined, "help");
+  state.setAttribute("role", "status");
+  function filter() {
+    let count = 0;
+    for (const row of rows) {
+      row.element.hidden = Boolean(resource.value && row.resource !== resource.value) || (late.checked && !row.late);
+      if (!row.element.hidden) count++;
+    }
+    table.hidden = count === 0;
+    state.textContent = count
+      ? tr(count + " de " + rows.length + " pedidos.", count + " of " + rows.length + " jobs.")
+      : tr("No hay pedidos con estos filtros.", "No jobs match these filters.");
+  }
+  resource.onchange = late.onchange = filter;
+  panel.append(resourceLabel, lateLabel, state);
+  return panel;
+}
+
 function drawPlan(run) {
   const r = run.result;
   const section = node("article", undefined, "plan");
@@ -495,17 +524,20 @@ function drawPlan(run) {
   table.append(thead);
   const tbody = node("tbody");
   const pinLabel = tr("Fijar y editar", "Pin and edit");
+  const dueByJob = new Map(run.problem.jobs.map(job => [job.id, job.due]));
+  const sequence = [];
   for (const row of [...r.schedule].sort(
     (a, b) => a.start - b.start || a.job.localeCompare(b.job),
   )) {
     const tableRow = node("tr");
-    const job = run.problem.jobs.find((j) => j.id === row.job);
+    const due = dueByJob.get(row.job);
+    const delay = due == null ? null : Math.max(0, row.end - due);
     for (const v of [
       row.job,
       row.resource,
       row.start,
       row.end,
-      job.due == null ? "—" : Math.max(0, row.end - job.due),
+      delay ?? "—",
     ])
       tableRow.append(node("td", String(v)));
     const pin = node("button", pinLabel);
@@ -522,11 +554,12 @@ function drawPlan(run) {
     };
     tableRow.appendChild(node("td")).append(pin);
     tbody.append(tableRow);
+    sequence.push({ element: tableRow, resource: row.resource, late: delay > 0 });
   }
   table.append(tbody);
   wrap.append(table);
-  section.append(wrap);
-  const csvLink = node("a", tr("Descargar secuencia CSV", "Download schedule CSV"));
+  section.append(sequenceFilters(run.problem.resources, sequence, wrap), wrap);
+  const csvLink = node("a", tr("Descargar secuencia completa (CSV)", "Download full schedule (CSV)"));
   csvLink.href = "/api/records/" + encodeURIComponent(run.id) + "/table.csv";
   csvLink.download = "";
   section.append(csvLink, projectCsvAction(run.id));

@@ -357,6 +357,13 @@ tbody tr:last-child td {
   background: repeating-linear-gradient(135deg, var(--hoard-border) 0 4px, transparent 4px 8px);
   border: 1px solid var(--hoard-text-muted);
 }
+.sequence-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 14px; margin-block: 12px; }
+.sequence-filters select { max-inline-size: 100%; }
+.sequence-late { display: flex; align-items: center; gap: 6px; min-block-size: 36px; }
+.sequence-late input { inline-size: auto; }
+.sequence-filters [role="status"] { flex-basis: 100%; margin: 0; }
+.sequence-filters [role="status"]:empty { display: none; }
+
 .plan-capacity { margin-block: 14px; }
 .plan-capacity h4 { margin: 0 0 4px; }
 .plan-deliveries { margin: 0 0 12px; }
