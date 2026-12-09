@@ -409,6 +409,26 @@ def test_lot_comparison_keeps_individual_arrivals_and_reproducible_inputs(tmp_pa
         assert reopened["lot_review"] == review
 
 
+def test_lot_readiness_reports_direct_and_inherited_material_shortages(tmp_path, monkeypatch):
+    monkeypatch.setenv("DANTZIG_DATA", str(tmp_path))
+    part = {"line_id": "frame", "part_ref": {"uri": "hoard://shannon/design/fixture", "revision": "1"},
+            "quantity": 2, "unit": "unit"}
+    problem = {"name": "Fixture", "resources": ["Bench"], "lot": {"quantity": 1, "parts": [part]},
+               "jobs": [{"id": name, "durations": {}, **fields} for name, fields in [
+                   ("pack", {"after": ["assemble"]}), ("cut", {"material_line": "frame"}),
+                   ("inspect", {}), ("assemble", {"after": ["cut"]}),
+               ]]}
+    with TestClient(app) as client:
+        response = client.post("/api/lots/readiness", json={"problem": problem, "available": {"frame": 1}})
+        response.raise_for_status()
+        result = response.json()
+        assert result["job_count"] == 4
+        assert [(row["job"], [part["line_id"] for part in row["parts"]], row["waiting_for"])
+                for row in result["blocked"]] == [("pack", [], ["assemble"]), ("cut", ["frame"], []),
+                                                 ("assemble", [], ["cut"])]
+        assert client.post("/api/lots/readiness", json={"problem": problem, "available": {"frame": 2}}).json()["blocked"] == []
+
+
 def test_lot_job_waits_for_all_its_required_parts_and_capacity(tmp_path, monkeypatch):
     monkeypatch.setenv("DANTZIG_DATA", str(tmp_path))
     parts = [{"line_id": name, "part_ref": {"uri": f"hoard://shannon/design/{name}", "revision": "1"},

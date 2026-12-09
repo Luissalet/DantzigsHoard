@@ -307,6 +307,14 @@ def table_download(key: str):
                     headers={"Content-Disposition": f'attachment; filename="{table["filename"]}"'})
 
 
+@app.post("/api/lots/readiness")
+def lot_readiness(request: LotDraft):
+    try:
+        return lots.readiness(request)
+    except ValueError as error:
+        raise HTTPException(422, str(error))
+
+
 @app.post("/api/lots/compare")
 def compare_lot(request: LotComparison):
     try:

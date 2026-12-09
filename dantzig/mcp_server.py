@@ -140,6 +140,12 @@ def dantzig_save_lot_draft(record_id: str, draft: LotDraft) -> dict:
     return lots.working_draft(record_id, draft)
 
 
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
+def dantzig_lot_readiness(draft: LotDraft) -> dict:
+    """Find jobs held by material shortages, directly or through their predecessors, without running the solver."""
+    return lots.readiness(draft)
+
+
 @mcp.tool()
 def dantzig_compare_lot(problem: dict, available: dict[str, float], available_at: Nonnegative = 0,
                         seconds: float = 10, arrival_by_line: dict[str, Nonnegative] | None = None) -> dict:

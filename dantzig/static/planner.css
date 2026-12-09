@@ -247,6 +247,10 @@ section {
 #lot-delivery-links li { margin-block: 6px; }
 #lot-delivery-links :is(button, a) { margin-inline-start: 4px; }
 #lot-delivery-status:empty, #lot-delivery-links:empty { display: none; }
+#lot-job-readiness-list { overflow-wrap: anywhere; padding-inline-start: 20px; }
+#lot-job-readiness-list:empty { display: none; }
+#lot-job-readiness-list li { margin-block: 4px; }
+#lot-job-readiness-list button { min-block-size: 32px; text-align: start; max-inline-size: 100%; }
 #lot-receipt-lines { overflow-wrap: anywhere; }
 #lot-receipt-lines ul { margin-block: 4px 8px; padding-inline-start: 18px; }
 #lot-state:empty, #lot-receipt-status:empty, #lot-receipt-lines:empty { display: none; }

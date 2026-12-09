@@ -1,4 +1,5 @@
 """Material requirements and capacity scenarios for workshop lots."""
+from collections import defaultdict, deque
 from decimal import Decimal
 import json
 
@@ -30,29 +31,58 @@ def working_draft(key: str, request: LotDraft | None = None) -> dict | None:
         return draft
 
 
-def compare(request: LotComparison) -> dict:
-    lot = request.problem.lot
+def material_shortages(lot, available_by_line):
     if lot is None:
         raise ValueError("El plan no tiene una lista de materiales")
-
-    original = request.problem.model_dump()
-    missing = {}
-    available_by_line = {}
+    missing, quantities = {}, {}
     for part in lot.parts:
         required = demand(part.quantity, lot.quantity)
-        available = request.available.get(part.line_id, required)
-        available_by_line[part.line_id] = available
+        available = available_by_line.get(part.line_id, required)
+        quantities[part.line_id] = available
         shortfall = Decimal(str(required)) - Decimal(str(available))
         if shortfall > 0:
             missing[part.line_id] = {"line_id": part.line_id, "required": required, "available": available,
                                      "missing": float(shortfall), "unit": part.unit,
-                                     "available_at": request.arrival_by_line.get(part.line_id, request.available_at),
                                      "part_ref": part.part_ref.model_dump(exclude_none=True)}
+    return missing, quantities
+
+
+def job_shortages(job, missing):
+    lines = dict.fromkeys([job["material_line"], *job["material_lines"]])
+    return [missing[line] for line in lines if line in missing]
+
+
+def readiness(request: LotDraft) -> dict:
+    problem = Problem.model_validate(request.problem, context={"editable_lot": True})
+    missing, _ = material_shortages(problem.lot, request.available)
+    jobs = problem.model_dump()["jobs"]
+    direct = {job["id"]: job_shortages(job, missing) for job in jobs}
+    dependents = defaultdict(list)
+    for job in jobs:
+        for predecessor in job["after"]:
+            dependents[predecessor].append(job["id"])
+    blocked = {job for job, parts in direct.items() if parts}
+    queue = deque(blocked)
+    while queue:
+        for successor in dependents[queue.popleft()]:
+            if successor not in blocked:
+                blocked.add(successor)
+                queue.append(successor)
+    return {"job_count": len(jobs), "blocked": [
+        {"job": job["id"], "parts": direct[job["id"]], "waiting_for": [name for name in job["after"] if name in blocked]}
+        for job in jobs if job["id"] in blocked
+    ]}
+
+
+def compare(request: LotComparison) -> dict:
+    original = request.problem.model_dump()
+    missing, available_by_line = material_shortages(request.problem.lot, request.available)
+    for line, shortage in missing.items():
+        shortage["available_at"] = request.arrival_by_line.get(line, request.available_at)
 
     variant_jobs, affected = [], []
     for job in original["jobs"]:
-        lines = dict.fromkeys([job["material_line"], *job["material_lines"]])
-        shortages = [missing[line] for line in lines if line in missing]
+        shortages = job_shortages(job, missing)
         if shortages:
             affected.extend({"job": job["id"], **line} for line in shortages)
             release = max(job["release"], *(line["available_at"] for line in shortages))

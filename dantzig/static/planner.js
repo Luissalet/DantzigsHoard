@@ -105,6 +105,7 @@ function changed() {
   setRecord(null);
   message(tr("Borrador modificado. Calcula para obtener un plan actualizado.", "Draft edited. Calculate to update the plan."));
   stash();
+  refreshLotJobReadiness();
 }
 function number(value) {
   if (value === "") return null;
@@ -354,6 +355,60 @@ function lotInputs() {
     available_at: $("lot-available-at").valueAsNumber || 0 };
 }
 
+const lotJobPanel = $("lot-job-readiness");
+let lotJobRequest = 0;
+let lotJobTimer;
+
+function refreshLotJobReadiness() {
+  const request = ++lotJobRequest;
+  clearTimeout(lotJobTimer);
+  if (!lotJobPanel.open || !visibleLot) return;
+  const status = $("lot-job-readiness-status");
+  const list = $("lot-job-readiness-list");
+  lotJobTimer = setTimeout(async () => {
+    status.textContent = tr("Comprobando pedidos…", "Checking orders…");
+    try {
+      const { blocked, job_count } = await api("/api/lots/readiness", { problem, available: lotInputs().available });
+      if (request !== lotJobRequest) return;
+      const number = new Intl.NumberFormat(lang);
+      const jobButton = name => {
+        const button = node("button", name);
+        button.type = "button";
+        button.onclick = () => arriveAtEditableJob(name);
+        return button;
+      };
+      list.replaceChildren(...blocked.map(item => {
+        const row = node("li");
+        row.append(jobButton(item.job));
+        if (item.parts.length) {
+          row.append(" · " + tr("Faltan ", "Missing ") + item.parts
+            .map(part => part.line_id + " (" + number.format(part.missing) + " " + part.unit + ")").join(", "));
+        }
+        if (item.waiting_for.length) {
+          row.append(" · " + tr("Espera a ", "Waiting for "));
+          item.waiting_for.forEach((name, index) => {
+            if (index) row.append(", ");
+            row.append(jobButton(name));
+          });
+        }
+        return row;
+      }));
+      status.textContent = blocked.length
+        ? tr(blocked.length + " de " + job_count + " pedidos pendientes de material",
+          blocked.length + " of " + job_count + " orders waiting for materials")
+        : tr("Ningún pedido está pendiente de material.", "No orders are waiting for materials.");
+    } catch (error) {
+      if (request !== lotJobRequest) return;
+      list.replaceChildren();
+      status.textContent = error.status === 422
+        ? tr("Revisa los datos de los pedidos para comprobar las faltas.", "Check the order details to review shortages.")
+        : tr("No se pudieron comprobar los pedidos. Vuelve a abrir la sección.", "Could not check the orders. Reopen this section.");
+    }
+  }, 180);
+}
+
+lotJobPanel.ontoggle = refreshLotJobReadiness;
+
 function updateLotReadiness() {
   const rows = [...$("lot-quantities").children];
   const onlyShortages = $("lot-shortages-only").checked;
@@ -375,7 +430,11 @@ function updateLotReadiness() {
 }
 
 $("lot-shortages-only").onchange = updateLotReadiness;
-$("lot-quantities").oninput = updateLotReadiness;
+$("lot-quantities").oninput = event => {
+  if (event.target.dataset.line === undefined) return;
+  updateLotReadiness();
+  refreshLotJobReadiness();
+};
 $("lot-quantities").addEventListener("focusout", () => queueMicrotask(updateLotReadiness));
 
 async function refreshLotDeliveries(lot, applyReservation = true, revealPending = false) {
@@ -413,6 +472,7 @@ async function refreshLotDeliveries(lot, applyReservation = true, revealPending 
       if (reserved.has(input.dataset.line)) input.value = reserved.get(input.dataset.line);
     }
     updateLotReadiness();
+    refreshLotJobReadiness();
   }
   for (const [operation, form] of [["reserve_inventory", $("lot-reserve")], ["track_purchase_lines", $("lot-purchases")]]) {
     const latest = available.find(item => item.operation === operation);
@@ -440,6 +500,7 @@ receiptRefresh.onclick = async () => {
       if (available.has(input.dataset.line)) input.value = available.get(input.dataset.line);
     }
     updateLotReadiness();
+    refreshLotJobReadiness();
     const number = new Intl.NumberFormat(lang);
     const date = new Intl.DateTimeFormat(lang, { dateStyle: "medium", timeStyle: "short" });
     const receiptShipments = new Set(lines.flatMap(line => (line.receipts || []).map(receipt => receipt.ref.uri)));
@@ -531,8 +592,16 @@ function renderLot(review) {
   $("save-lot-draft").hidden = !lotRecordId(lot);
   if (visibleLot === lot) return;
   if (lotRecordId(visibleLot) !== lotRecordId(lot) || !lotRecordId(lot)) $("lot-shortages-only").checked = false;
+  if (lotRecordId(visibleLot) !== lotRecordId(lot) || !lot) {
+    lotJobPanel.open = false;
+    $("lot-job-readiness-status").textContent = "";
+    $("lot-job-readiness-list").replaceChildren();
+  }
   visibleLot = lot;
-  if (!lot) return;
+  if (!lot) {
+    refreshLotJobReadiness();
+    return;
+  }
   $("lot-summary").textContent = tr("Unidades del lote: ", "Batch quantity: ") + lot.quantity +
     (lot.requested_by ? tr(" · Fecha solicitada: ", " · Requested date: ") + lot.requested_by : "");
   const origin = $("lot-origin");
@@ -571,6 +640,7 @@ function renderLot(review) {
     return line;
   }));
   updateLotReadiness();
+  refreshLotJobReadiness();
   $("lot-state").textContent = "";
   $("lot-receipt-status").textContent = "";
   $("lot-receipt-lines").replaceChildren();
@@ -1597,6 +1667,10 @@ function arriveAtJob(job) {
     arrive(row, job);
     return true;
   }
+  return arriveAtEditableJob(job);
+}
+
+function arriveAtEditableJob(job) {
   const index = problem.jobs.findIndex(item => item.id === job);
   if (index < 0) return false;
   showJobCard(index);
