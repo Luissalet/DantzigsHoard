@@ -385,3 +385,25 @@ def test_lot_comparison_delays_only_material_shortages_and_respects_capacity(tmp
         assert (affected["job"], affected["missing"]) == ("Frame", 2)
         variant = client.get("/api/records/" + result["variant_id"]).json()
         assert variant["result"]["schedule"][0]["start"] == 7
+
+
+def test_lot_comparison_keeps_individual_arrivals_and_reproducible_inputs(tmp_path, monkeypatch):
+    monkeypatch.setenv("DANTZIG_DATA", str(tmp_path))
+    parts = [{"line_id": name, "part_ref": {"uri": f"hoard://shannon/design/{name}", "revision": "1"},
+              "quantity": 2, "unit": "unit"} for name in ("frame", "cover")]
+    problem = {"name": "Fixture", "resources": ["Bench"], "lot": {"quantity": 1, "parts": parts},
+               "jobs": [{"id": name, "material_line": name, "durations": {"Bench": 2}, "due": 4}
+                        for name in ("frame", "cover")]}
+    assumptions = {"available": {"frame": 1, "cover": 0.5}, "available_at": 3, "arrival_by_line": {"cover": 8}}
+    with TestClient(app) as client:
+        response = client.post("/api/lots/compare", json={"problem": problem, **assumptions})
+        response.raise_for_status()
+        comparison = response.json()
+        review = comparison["lot_review"]
+        assert {field: review[field] for field in assumptions} == assumptions
+        assert {line["line_id"]: line["available_at"] for line in review["shortages"]} == {"frame": 3, "cover": 8}
+        variant = client.get("/api/records/" + comparison["variant_id"]).json()
+        assert {row["job"]: row["start"] for row in variant["result"]["schedule"]} == {"frame": 3, "cover": 8}
+        baseline = client.get("/api/records/" + comparison["base_id"]).json()
+        reopened = client.post("/api/lots/compare", json={"problem": baseline["problem"], **assumptions}).json()
+        assert reopened["lot_review"] == review

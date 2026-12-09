@@ -364,7 +364,7 @@ for (const [operation, form] of [["reserve", $("lot-reserve")], ["purchases", $(
 }
 
 
-function renderLot() {
+function renderLot(review) {
   const lot = problem?.lot;
   $("lot-panel").hidden = !lot;
   if (visibleLot === lot) return;
@@ -377,6 +377,9 @@ function renderLot() {
   origin.hidden = !lot.origin;
   if (lot.origin) origin.append(referenceLink(lot.origin, tr("Abrir origen del lote", "Open lot source")),
     " · " + tr("Revisión ", "Revision ") + lot.origin.revision);
+  const available = review?.available || Object.fromEntries((review?.shortages || [])
+    .map(line => [line.line_id, line.available]));
+  $("lot-available-at").value = review?.available_at ?? 0;
   $("lot-quantities").replaceChildren(...lot.parts.map(part => {
     const required = part.quantity * lot.quantity;
     const label = node("label", tr("Disponible para ", "Available for ") + part.line_id + " (" + required + " " + part.unit + ")");
@@ -385,12 +388,21 @@ function renderLot() {
     input.min = "0";
     input.step = "any";
     input.required = true;
-    input.value = required;
+    input.value = available[part.line_id] ?? required;
     input.dataset.line = part.line_id;
     label.append(input);
     const line = node("div", undefined, "lot-material-line");
     const source = referenceLink(part.part_ref, tr("Abrir pieza ", "Open part ") + part.line_id);
-    line.append(label, source);
+    const timing = node("label", tr("Llegada del resto", "Remaining material arrives"));
+    const arrival = node("input");
+    arrival.type = "number";
+    arrival.min = "0";
+    arrival.step = "1";
+    arrival.placeholder = tr("Por defecto", "Default");
+    arrival.value = review?.arrival_by_line?.[part.line_id] ?? "";
+    arrival.dataset.arrival = part.line_id;
+    timing.append(arrival);
+    line.append(label, timing, source);
     return line;
   }));
   $("lot-state").textContent = "";
@@ -400,7 +412,7 @@ function renderLot() {
   $("lot-reserve").reset();
   $("lot-purchases").reset();
   if (!lotDeliveries.hidden) {
-    void refreshLotDeliveries(lot).catch(() => {
+    void refreshLotDeliveries(lot, !review).catch(() => {
       if (lot === visibleLot) deliveryState.textContent = tr("No se pudieron leer las entregas del lote.",
         "Could not read the lot's deliveries.");
     });
@@ -416,9 +428,11 @@ lotCompare.onsubmit = async event => {
   button.disabled = true;
   state.textContent = tr("Calculando los dos escenarios…", "Calculating both scenarios…");
   try {
-    const available = Object.fromEntries([...$("lot-quantities").querySelectorAll("input")]
+    const available = Object.fromEntries([...$("lot-quantities").querySelectorAll("[data-line]")]
       .map(input => [input.dataset.line, input.valueAsNumber]));
-    const comparison = await api("/api/lots/compare", { problem, available,
+    const arrival_by_line = Object.fromEntries([...$("lot-quantities").querySelectorAll("[data-arrival]")]
+      .filter(input => input.value !== "").map(input => [input.dataset.arrival, input.valueAsNumber]));
+    const comparison = await api("/api/lots/compare", { problem, available, arrival_by_line,
       available_at: $("lot-available-at").valueAsNumber, seconds: Number($("seconds").value) });
     if (version === epoch) await openRecord(comparison.id);
     await history();
@@ -429,8 +443,8 @@ lotCompare.onsubmit = async event => {
   }
 };
 
-function render() {
-  renderLot();
+function render(lotReview = null) {
+  renderLot(lotReview);
   problem.unavailability ??= {};
   problem.recurring_unavailability ??= {};
   $("name").value = problem.name;
@@ -681,13 +695,13 @@ function render() {
   showJobCard(selected);
   renderDuplicateList();
 }
-function install(value, { keepAddress = false } = {}) {
+function install(value, { keepAddress = false, lotReview = null } = {}) {
   problem = structuredClone(value);
   epoch++;
   runs = [];
   $("results").hidden = true;
   setRecord(null, !keepAddress);
-  render();
+  render(lotReview);
   stash();
 }
 function formValid() {
@@ -1072,7 +1086,9 @@ function materialImpact(record, review) {
     const job = node("a", item.job);
     job.href = "#/record/" + encodeURIComponent(record.variant_id) + "?job=" + encodeURIComponent(item.job);
     const part = referenceLink(item.part_ref, tr("Abrir pieza ", "Open part ") + item.line_id);
-    row.append(job, tr(" · Faltan ", " · Missing ") + item.missing + " " + item.unit + " · ", part,
+    const arrival = item.available_at ?? review.available_at;
+    row.append(job, tr(" · Faltan ", " · Missing ") + item.missing + " " + item.unit +
+      tr(". Llegada en ", ". Arrives at ") + arrival + " " + review.unit + " · ", part,
       " (" + tr("revisión ", "revision ") + item.part_ref.revision + ")");
     list.append(row);
   }
@@ -1382,7 +1398,8 @@ async function openRecord(id, type = "record", job = null) {
     if (record.kind === "comparison") {
       const pair = await Promise.all([record.base_id, record.variant_id].map(id => api("/api/records/" + encodeURIComponent(id))));
       if (revision !== openRevision || version !== epoch) return;
-      install(pair[1].problem, { keepAddress: true });
+      const editable = record.lot_review ? pair[0] : pair[1];
+      install(editable.problem, { keepAddress: true, lotReview: record.lot_review });
       showRuns(pair, record);
       setRecord(record);
       message("");

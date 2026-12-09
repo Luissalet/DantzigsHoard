@@ -112,9 +112,10 @@ def dantzig_lot_handoffs(record_id: str) -> list[dict]:
 
 @mcp.tool()
 def dantzig_compare_lot(problem: dict, available: dict[str, float], available_at: Nonnegative = 0,
-                        seconds: float = 10) -> dict:
-    """Save a comparison of full material supply and a partial supply that becomes complete at a given instant."""
-    return lots.compare(LotComparison(problem=problem, available=available, available_at=available_at, seconds=seconds))
+                        seconds: float = 10, arrival_by_line: dict[str, Nonnegative] | None = None) -> dict:
+    """Save a full-supply and partial-supply comparison, with optional arrival times for individual lines."""
+    return lots.compare(LotComparison(problem=problem, available=available, available_at=available_at, seconds=seconds,
+                                      arrival_by_line=arrival_by_line or {}))
 
 
 @mcp.tool()

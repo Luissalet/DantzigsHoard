@@ -142,6 +142,7 @@ class SolveRequest(Record):
 class LotComparison(SolveRequest):
     available: dict[str, Annotated[float, Field(allow_inf_nan=False)]]
     available_at: Nonnegative = 0
+    arrival_by_line: dict[str, Nonnegative] = Field(default_factory=dict)
 
 
 class ImportOrders(Record):
