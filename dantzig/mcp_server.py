@@ -105,9 +105,9 @@ def dantzig_reserve_lot(record_id: str, location: FamilyRef) -> dict:
 
 
 @mcp.tool()
-def dantzig_track_lot_purchases(record_id: str, currency: str, order_ref: str) -> dict:
-    """Track the purchase lines for outstanding lot materials and save the resulting family reference."""
-    return handoffs.track_purchases(record_id, currency, order_ref)
+def dantzig_track_lot_purchases(record_id: str, currency: str, order_ref: str, only_uncovered: bool = False) -> dict:
+    """Track outstanding materials or just the portion still uncovered by reservations and linked purchases."""
+    return handoffs.track_purchases(record_id, currency, order_ref, only_uncovered)
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))

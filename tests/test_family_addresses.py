@@ -531,6 +531,43 @@ def test_lot_uses_received_purchase_quantities_once_per_shipment(client, monkeyp
     assert queries == ["parcel-b", "parcel-a"]
 
 
+def test_buy_uncovered_uses_linked_order_balance_and_reuses_the_request(client, monkeypatch):
+    item = {"uri": "hoard://shannon/design/fixture", "revision": "2"}
+    plan = client.post("/api/family/plan_from_parts", json={
+        "v": 1, "request_id": "uncovered-intake", "flow_id": "fixture", "origin": item, "scope": {},
+        "project": {"uri": "hoard://atlas/project/fixture", "revision": "1"},
+        "payload": {"quantity": 3, "requested_by": "2027-01-15",
+                    "parts": [{"line_id": "frame", "part_ref": item, "quantity": 2, "unit": "unit"}]},
+    }).json()["result"]
+    path = "/api/records/" + plan["uri"].rsplit("/", 1)[-1] + "/lot/"
+    sent = []
+
+    def call(app, tool, args, *, timeout):
+        if tool == "reserve_inventory":
+            return {"ok": True, "result": {"status": "done", "details": {
+                "lines": [{"line_id": "frame", "reserved": 3, "missing": 3, "unit": "unit"}]}}}
+        if tool == "shipment_purchase_lines":
+            order = {"origin": plan, "lines": [{"line_id": "frame", "item": item, "unit": "unit",
+                                               "received": 1, "pending": 1}]}
+            return {"ok": True, "result": {"order": order}}
+        payload = args["payload"]
+        sent.append(payload)
+        return {"ok": True, "result": {"status": "done", "request_id": args["request_id"],
+                                       "result": {"uri": "hoard://hermes/shipment/" + payload["order_ref"], "revision": "1"}}}
+
+    monkeypatch.setattr("dantzig.handoffs.family.call", call)
+    client.post(path + "reserve", json={"uri": "hoard://homehoard/room/fixture", "revision": "1"}).raise_for_status()
+    client.post(path + "purchases", json={"currency": "EUR", "order_ref": "first"}).raise_for_status()
+    coverage, = client.get(path + "purchase-receipts").json()["coverage"]
+    assert coverage == {"line_id": "frame", "unit": "unit", "required": 6, "available": 4,
+                        "pending": 1, "checking": 0, "uncovered": 1}
+    request = {"currency": "EUR", "order_ref": "second", "only_uncovered": True}
+    delivery = client.post(path + "purchases", json=request).json()
+    assert delivery["status"] == "done"
+    assert client.post(path + "purchases", json=request).json() == delivery
+    assert [entry["lines"][0]["quantity"] for entry in sent] == [3, 1]
+
+
 def test_lot_resumes_a_failed_send_with_its_original_material_quantities(client, monkeypatch):
     item = {"uri": "hoard://shannon/design/fixture", "revision": "2"}
     plan = client.post("/api/family/plan_from_parts", json={

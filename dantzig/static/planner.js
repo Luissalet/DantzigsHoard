@@ -283,6 +283,9 @@ const lotDeliveries = $("lot-deliveries");
 const deliveryState = $("lot-delivery-status");
 const deliveryLinks = $("lot-delivery-links");
 const receiptRefresh = $("lot-receipt-refresh");
+const coverageRefresh = $("lot-coverage-refresh");
+const coverageStatus = $("lot-coverage-status");
+const coverageList = $("lot-purchase-coverage");
 const inventorySearch = $("lot-location-search");
 const inventoryOptions = $("lot-location-options");
 const inventoryStatus = $("lot-location-status");
@@ -485,14 +488,18 @@ async function refreshLotDeliveries(lot, applyReservation = true, revealPending 
   }
 }
 
-receiptRefresh.onclick = async () => {
+receiptRefresh.onclick = coverageRefresh.onclick = refreshPurchaseReceipts;
+
+async function refreshPurchaseReceipts() {
+  if (receiptRefresh.disabled) return;
   const lot = visibleLot;
   const status = $("lot-receipt-status");
   const list = $("lot-receipt-lines");
-  receiptRefresh.disabled = true;
+  receiptRefresh.disabled = coverageRefresh.disabled = true;
   status.textContent = tr("Consultando recepciones…", "Reading purchase receipts…");
+  coverageStatus.textContent = tr("Consultando compras…", "Checking purchase coverage…");
   try {
-    const { shipments, unread, unread_lines, lines } = await api(lotEndpoint(lot) + "purchase-receipts");
+    const { shipments, unread, unread_lines, lines, coverage } = await api(lotEndpoint(lot) + "purchase-receipts");
     if (lot !== visibleLot) return;
     const incomplete = new Set(unread_lines);
     const available = new Map(lines.filter(line => !incomplete.has(line.line_id)).map(line => [line.line_id, line.available]));
@@ -502,6 +509,19 @@ receiptRefresh.onclick = async () => {
     updateLotReadiness();
     refreshLotJobReadiness();
     const number = new Intl.NumberFormat(lang);
+    coverageList.replaceChildren(...coverage.map(line => {
+      const quantity = amount => number.format(amount) + " " + line.unit;
+      const row = node("li");
+      row.append(node("strong", line.line_id), " · " +
+        tr("Disponible: ", "Available: ") + quantity(line.available) +
+        tr(" · Por recibir: ", "Awaiting receipt: ") + quantity(line.pending) +
+        tr(" · Por comprar: ", "Still to order: ") + quantity(line.uncovered));
+      if (line.checking) row.append(tr(" · Por confirmar: ", " · Awaiting confirmation: ") + quantity(line.checking));
+      return row;
+    }));
+    coverageStatus.textContent = unread.length
+      ? tr("Hay envíos que no se han podido consultar.", "Some shipments could not be read.")
+      : tr("Cobertura actualizada.", "Purchase coverage updated.");
     const date = new Intl.DateTimeFormat(lang, { dateStyle: "medium", timeStyle: "short" });
     const receiptShipments = new Set(lines.flatMap(line => (line.receipts || []).map(receipt => receipt.ref.uri)));
     const targets = new Map(await Promise.all([...receiptShipments].map(async uri => {
@@ -538,16 +558,21 @@ receiptRefresh.onclick = async () => {
       : shipments.length ? tr("Disponibilidad actualizada.", "Availability updated.")
         : tr("Todavía no hay compras en seguimiento.", "There are no tracked purchases yet.");
   } catch {
-    if (lot === visibleLot) status.textContent = tr("No se pudieron consultar las recepciones.", "Could not read purchase receipts.");
+    if (lot === visibleLot) {
+      status.textContent = tr("No se pudieron consultar las recepciones.", "Could not read purchase receipts.");
+      coverageStatus.textContent = tr("No se pudo consultar la cobertura.", "Could not check purchase coverage.");
+    }
   } finally {
-    receiptRefresh.disabled = false;
+    receiptRefresh.disabled = coverageRefresh.disabled = false;
   }
-};
+}
 
 function deliveryMessage(answer) {
   if (answer.status === "done") return tr("Entrega confirmada.", "Delivery confirmed.");
   if (answer.status === "pending") return tr("Entrega pendiente. Vuelve a pulsar la acción para consultar el resultado.",
     "Delivery pending. Select the action again to check the result.");
+  if (answer.code === "no_uncovered_parts") return tr("No quedan cantidades nuevas por enviar. Consulta la cobertura para ver los envíos por confirmar.",
+    "There are no new quantities to send. Check purchase coverage for unconfirmed shipments.");
   if (answer.code === "no_missing_parts") return tr("La reserva cubre todas las piezas.", "The reservation covers every part.");
   return tr("No se pudo completar la entrega. Puedes reintentar.", "Could not complete the delivery. You can retry.");
 }
@@ -559,7 +584,10 @@ async function sendLotAction(lot, path, fields, button, reserve) {
     const answer = await api(lotEndpoint(lot) + path, fields);
     if (lot !== visibleLot) return;
     await refreshLotDeliveries(lot, reserve && answer.status === "done");
-    if (lot === visibleLot) deliveryState.textContent = deliveryMessage(answer);
+    if (lot === visibleLot) {
+      deliveryState.textContent = deliveryMessage(answer);
+      if (fields.only_uncovered) void refreshPurchaseReceipts();
+    }
   } catch {
     if (lot === visibleLot) deliveryState.textContent = deliveryMessage({ status: "failed" });
   } finally {
@@ -571,6 +599,8 @@ for (const [operation, form] of [["reserve", $("lot-reserve")], ["purchases", $(
   form.onsubmit = event => {
     event.preventDefault();
     const fields = Object.fromEntries(new FormData(form));
+    const button = event.submitter || form.querySelector("button");
+    if (button.id === "lot-buy-uncovered") fields.only_uncovered = true;
     if (operation === "reserve" && fields.uri.includes("#")) {
       const divider = fields.uri.indexOf("#");
       const fragment = fields.uri.slice(divider + 1);
@@ -581,7 +611,7 @@ for (const [operation, form] of [["reserve", $("lot-reserve")], ["purchases", $(
       }
       fields.uri = fields.uri.slice(0, divider);
     }
-    void sendLotAction(visibleLot, operation, fields, form.querySelector("button"), operation === "reserve");
+    void sendLotAction(visibleLot, operation, fields, button, operation === "reserve");
   };
 }
 
@@ -644,6 +674,8 @@ function renderLot(review) {
   $("lot-state").textContent = "";
   $("lot-receipt-status").textContent = "";
   $("lot-receipt-lines").replaceChildren();
+  coverageStatus.textContent = "";
+  coverageList.replaceChildren();
   receiptRefresh.hidden = true;
   lotDeliveries.hidden = !lot.plan || !lot.project;
   deliveryLinks.replaceChildren();

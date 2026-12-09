@@ -251,7 +251,9 @@ section {
 #lot-job-readiness-list:empty { display: none; }
 #lot-job-readiness-list li { margin-block: 4px; }
 #lot-job-readiness-list button { min-block-size: 32px; text-align: start; max-inline-size: 100%; }
-#lot-receipt-lines { overflow-wrap: anywhere; }
+#lot-purchase-coverage, #lot-receipt-lines { overflow-wrap: anywhere; }
+#lot-purchase-coverage:empty, #lot-coverage-status:empty { display: none; }
+#lot-purchase-coverage li { margin-block: 4px; }
 #lot-receipt-lines ul { margin-block: 4px 8px; padding-inline-start: 18px; }
 #lot-state:empty, #lot-receipt-status:empty, #lot-receipt-lines:empty { display: none; }
 .duplicate-jobs { margin-block: 10px 12px; }

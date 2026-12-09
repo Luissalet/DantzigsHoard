@@ -53,6 +53,7 @@ class PartsDelivery(BaseModel):
 class PurchaseTracking(BaseModel):
     currency: str
     order_ref: str
+    only_uncovered: bool = False
 
 
 class Job(Record):

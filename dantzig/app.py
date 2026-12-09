@@ -151,7 +151,7 @@ def reserve_lot(key: str, location: FamilyRef):
 @app.post("/api/records/{key}/lot/purchases")
 def track_lot_purchases(key: str, request: PurchaseTracking):
     try:
-        return handoffs.track_purchases(key, request.currency, request.order_ref)
+        return handoffs.track_purchases(key, request.currency, request.order_ref, request.only_uncovered)
     except KeyError:
         raise HTTPException(404, "Este plan no tiene un lote con proyecto")
 

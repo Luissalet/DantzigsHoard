@@ -131,10 +131,14 @@
             <label><span data-en="Location revision">Revisión de ubicación</span><input name="revision" required></label>
             <button type="submit" data-en="Reserve materials">Reservar material</button>
           </form>
+          <button type="button" id="lot-coverage-refresh" data-en="Check purchase coverage">Consultar cobertura de compras</button>
+          <p id="lot-coverage-status" role="status" class="help"></p>
+          <ul id="lot-purchase-coverage"></ul>
           <form id="lot-purchases" class="actions">
             <label><span data-en="Purchase order reference">Referencia de compra</span><input name="order_ref" required></label>
             <label><span data-en="Currency">Moneda</span><input name="currency" value="EUR" required></label>
             <button type="submit" data-en="Track purchases">Seguir compras</button>
+            <button type="submit" id="lot-buy-uncovered" data-en="Track only uncovered quantities">Seguir solo compras sin cubrir</button>
           </form>
         </details>
       </section>

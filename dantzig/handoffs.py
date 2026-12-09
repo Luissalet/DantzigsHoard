@@ -177,11 +177,25 @@ def reserve(key: str, location: FamilyRef) -> dict:
                     {"plan": origin, "parts": parts, "location": location.model_dump(exclude_none=True)})
 
 
-def track_purchases(key: str, currency: str, order_ref: str) -> dict:
+def purchase_identity(entry):
+    payload = entry["payload"]
+    return payload["currency"].upper(), payload["order_ref"]
+
+
+def track_purchases(key: str, currency: str, order_ref: str, only_uncovered: bool = False) -> dict:
     lot, origin = outgoing_lot(key)
-    latest = next((entry["response"] for entry in outgoing_for_plan(key)
-                   if entry["operation"] == "reserve_inventory" and entry["response"].get("status") == "done"), {})
-    remaining = {line["line_id"]: line["missing"] for line in latest.get("details", {}).get("lines", [])}
+    entries = outgoing_for_plan(key)
+    if only_uncovered:
+        previous = next((entry for entry in entries if entry["operation"] == "track_purchase_lines"
+                         and purchase_identity(entry) == (currency.upper(), order_ref)), None)
+        if previous:
+            return resume_lot(key, previous["request_id"])
+        coverage = purchase_progress(lot, origin, entries)["coverage"]
+        remaining = {line["line_id"]: line["uncovered"] for line in coverage}
+    else:
+        latest = next((entry["response"] for entry in entries if entry["operation"] == "reserve_inventory"
+                       and entry["response"].get("status") == "done"), {})
+        remaining = {line["line_id"]: line["missing"] for line in latest.get("details", {}).get("lines", [])}
     lines = []
     for part in lot["parts"]:
         quantity = remaining.get(part["line_id"], lots.demand(part["quantity"], lot["quantity"]))
@@ -189,25 +203,33 @@ def track_purchases(key: str, currency: str, order_ref: str) -> dict:
             lines.append({"line_id": part["line_id"], "item": {k: v for k, v in part["part_ref"].items() if v is not None},
                           "quantity": quantity, "unit": part["unit"]})
     if not lines:
-        return failed("", "no_missing_parts")
+        return failed("", "no_uncovered_parts" if only_uncovered else "no_missing_parts")
     return send_lot(key, "track_purchase_lines", lot, origin,
                     {"lines": lines, "currency": currency, "order_ref": order_ref})
 
 
 def purchase_receipts(key: str) -> dict:
     lot, origin = outgoing_lot(key)
-    confirmed = [entry for entry in outgoing_for_plan(key) if entry["response"].get("status") == "done"]
+    return purchase_progress(lot, origin, outgoing_for_plan(key))
+
+
+def purchase_progress(lot, origin, entries):
+    confirmed = [entry for entry in entries if entry["response"].get("status") == "done"]
     reservation = next((entry["response"] for entry in confirmed if entry["operation"] == "reserve_inventory"), {})
     reserved = {line["line_id"]: line["reserved"] for line in reservation.get("details", {}).get("lines", [])}
-    shipments, shipment_lines = {}, {}
+    shipments, shipment_amounts = {}, {}
+    confirmed_orders = set()
     prefix = "hoard://hermes/shipment/"
     for entry in confirmed:
         if entry["operation"] == "track_purchase_lines":
+            confirmed_orders.add(purchase_identity(entry))
             ref = entry["response"].get("result") or {}
             uri = ref.get("uri", "")
             if uri.startswith(prefix):
                 shipments.setdefault(uri, ref)
-                shipment_lines.setdefault(uri, set()).update(line["line_id"] for line in entry["payload"]["lines"])
+                amounts = shipment_amounts.setdefault(uri, {})
+                for line in entry["payload"]["lines"]:
+                    amounts.setdefault(line["line_id"], Decimal(str(line["quantity"])))
     parts = {part["line_id"]: part for part in lot["parts"]}
     received, pending, receipts_by_line, unread = {}, {}, {}, []
     for uri, ref in shipments.items():
@@ -246,5 +268,28 @@ def purchase_receipts(key: str) -> dict:
               "available": float(Decimal(str(reserved.get(line_id, 0))) + quantity),
               "receipts": sorted(receipts_by_line.get(line_id, []), key=lambda receipt: receipt["received_at"], reverse=True)}
              for line_id, quantity in received.items()]
-    unread_lines = sorted({line for ref in unread for line in shipment_lines[ref["uri"]]})
-    return {"lines": lines, "shipments": list(shipments.values()), "unread": unread, "unread_lines": unread_lines}
+    unread_lines = sorted({line for ref in unread for line in shipment_amounts[ref["uri"]]})
+    unconfirmed_orders = {}
+    for entry in entries:
+        answer = entry["response"]
+        if entry["operation"] == "track_purchase_lines" and (answer.get("status") == "pending" or answer.get("retryable")):
+            identity = purchase_identity(entry)
+            if identity not in confirmed_orders:
+                unconfirmed_orders.setdefault(identity, {line["line_id"]: Decimal(str(line["quantity"]))
+                                                         for line in entry["payload"]["lines"]})
+    unknown = [shipment_amounts[ref["uri"]] for ref in unread] + list(unconfirmed_orders.values())
+    unconfirmed = {}
+    for amounts in unknown:
+        for line_id, quantity in amounts.items():
+            unconfirmed[line_id] = unconfirmed.get(line_id, Decimal(0)) + quantity
+    coverage = []
+    for line_id, part in parts.items():
+        required = lots.demand(part["quantity"], lot["quantity"])
+        available = Decimal(str(reserved.get(line_id, 0))) + received.get(line_id, 0)
+        incoming = pending.get(line_id, 0)
+        checking = unconfirmed.get(line_id, 0)
+        uncovered = max(0, Decimal(str(required)) - available - incoming - checking)
+        coverage.append({"line_id": line_id, "unit": part["unit"], "required": required, "available": float(available),
+                         "pending": float(incoming), "checking": float(checking), "uncovered": float(uncovered)})
+    return {"lines": lines, "shipments": list(shipments.values()), "unread": unread, "unread_lines": unread_lines,
+            "coverage": coverage}
