@@ -1,5 +1,6 @@
+from datetime import date
 from typing import Annotated, Literal
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, model_validator
 
 Nonnegative = Annotated[int, Field(strict=True, ge=0)]
 Positive = Annotated[int, Field(strict=True, gt=0)]
@@ -32,9 +33,25 @@ class Lot(Record):
     flow_id: str | None = None
 
 
+class PartsPayload(BaseModel):
+    parts: list[Part] = Field(min_length=1)
+    quantity: Nonnegative
+    requested_by: date
+
+
+class PartsDelivery(BaseModel):
+    v: Literal[1]
+    request_id: str
+    flow_id: str
+    origin: FamilyRef
+    scope: dict
+    project: FamilyRef
+    payload: PartsPayload
+
+
 class Job(Record):
     id: str = Field(min_length=1)
-    durations: dict[str, Positive] = Field(min_length=1)
+    durations: dict[str, Positive]
     material_line: str | None = None
     release: Nonnegative = 0
     due: Nonnegative | None = None
@@ -77,7 +94,7 @@ class Problem(Record):
     objective: Literal["tardiness_then_makespan", "makespan_then_tardiness"] = "tardiness_then_makespan"
 
     @model_validator(mode="after")
-    def references(self):
+    def references(self, info: ValidationInfo):
         ids = [j.id for j in self.jobs]
         if len(set(ids)) != len(ids) or len(set(self.resources)) != len(self.resources):
             raise ValueError("Los identificadores de trabajos y recursos deben ser únicos")
@@ -85,7 +102,10 @@ class Problem(Record):
             raise ValueError("Cada recurso necesita un nombre")
         if (self.unavailability.keys() | self.recurring_unavailability.keys()) - set(self.resources):
             raise ValueError("Periodo sin disponibilidad para un recurso desconocido")
+        editable_lot = self.lot is not None and (info.context or {}).get("editable_lot", False)
         for j in self.jobs:
+            if not j.durations and not editable_lot:
+                raise ValueError(f"{j.id}: falta una duración para algún recurso")
             if set(j.durations) - set(self.resources):
                 raise ValueError(f"{j.id}: duración para un recurso desconocido")
             if j.fixed_resource is not None and j.fixed_resource not in j.durations:

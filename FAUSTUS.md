@@ -60,6 +60,8 @@ El configurador filtra las posiciones por nombre o por elecciones pendientes y c
 
 `dantzig_atlas_publish_problem` y `POST /api/records/{id}/project/problem` registran en Atlas el problema de un cálculo o un problema guardado. `file_format=json` busca esos archivos y `dantzig_atlas_file_draft` los abre con sus condiciones y sus referencias de origen.
 
+`plan_from_parts` recibe las piezas de la familia y devuelve la referencia del plan editable que se ha guardado. `family_delivery_get` recupera esa entrega por clave. Ambas operaciones también existen en `/api/family`.
+
 `dantzig_compare_lot` y `POST /api/lots/compare` comparan capacidad con material completo y parcial. Guardan los dos cálculos y su comparación, con diferencias de tiempos y líneas que faltan.
 
 `dantzig_duplicate_jobs` y `POST /api/orders/duplicate` añaden al borrador copias de una selección de pedidos, con un desplazamiento opcional de tiempos y las precedencias internas entre las copias.

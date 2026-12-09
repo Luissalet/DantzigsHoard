@@ -78,6 +78,9 @@
   },
   "notes": "Explicit startup only. MCP stdio exposes the native planner, resource calendars and finite configurator; discovery starts no HTTP app. Copilot uses the canonical family relay, without a separate conversation loop. Review and integration states are recorded in the dantzig Agora space.",
   "x-family": {
+    "handoffs": [
+      {"v": 1, "tool": "plan_from_parts", "accepts": ["shannon/design", "vulcan/model", "nikias/project"], "result_kind": "dantzig/plan"}
+    ],
     "open": [
       {"uri": "hoard://dantzig/plan/{id}", "path": "/#/record/{id}"},
       {"uri": "hoard://dantzig/run/{id}", "locator": "job:{job}", "path": "/#/record/{id}?job={job}"},

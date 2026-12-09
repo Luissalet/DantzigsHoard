@@ -387,3 +387,24 @@ def test_publish_and_reopen_a_complete_problem_through_atlas(client, monkeypatch
     assert found["items"][0]["uri"] == sent["uri"]
     reopened = client.get("/api/atlas/files/fixture-plan/draft").json()["draft"]
     assert reopened == {**run["problem"], "source_uri": sent["uri"], "additional_sources": [draft["source_uri"]]}
+
+
+def test_received_parts_persist_one_native_editable_plan(client):
+    source = {"uri": "hoard://shannon/design/demo", "locator": "part:frame", "revision": "2"}
+    request = {
+        "v": 1, "request_id": "fictional-intake-1", "flow_id": "fictional-lot",
+        "origin": source, "scope": {"sphere": "work", "project": "demo"},
+        "project": {"uri": "hoard://atlas/project/demo", "revision": "5"},
+        "payload": {"parts": [{"line_id": "frame", "part_ref": source, "quantity": 2, "unit": "unit"}],
+                    "quantity": 3, "requested_by": "2027-01-15"},
+    }
+    received = client.post("/api/family/plan_from_parts", json=request).json()
+    assert received["status"] == "done"
+    assert client.post("/api/family/plan_from_parts", json=request).json() == received
+    assert client.get("/api/family/deliveries/fictional-intake-1").json() == received
+    key = received["result"]["uri"].rsplit("/", 1)[-1]
+    saved = client.get("/api/records/" + key).json()
+    assert saved["kind"] == "problem" and saved["jobs"][0]["durations"] == {}
+    assert saved["lot"]["parts"][0]["part_ref"] == source
+    assert saved["lot"]["quantity"] == 3 and saved["lot"]["requested_by"] == "2027-01-15"
+    assert len(client.get("/api/records?kind=problem").json()) == 1

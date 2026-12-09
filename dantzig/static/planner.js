@@ -1256,12 +1256,16 @@ async function openRecord(id, type = "record", job = null) {
       return;
     }
     const { id: _id, kind, uri, ...input } = record;
-    const clean = await api("/api/validate", kind === "run" ? record.problem : input);
+    const received = kind === "problem" && input.lot && input.jobs.some(job => !Object.keys(job.durations).length);
+    const clean = received ? input : await api("/api/validate", kind === "run" ? record.problem : input);
     if (revision !== openRevision || version !== epoch) return;
     install(clean, { keepAddress: true });
     if (kind === "run") showRuns([record]);
     setRecord(record, true, job);
-    message(tr("Documento recuperado. Puedes editar una nueva versión.", "Saved document opened. You can edit a new version."));
+    message(received
+      ? tr("Lote recibido. Indica los tiempos por recurso de cada pedido para calcular.",
+        "Lot received. Enter each job's resource times to calculate.")
+      : tr("Documento recuperado. Puedes editar una nueva versión.", "Saved document opened. You can edit a new version."));
     if (kind === "run" && job) {
       if (arriveAtJob(job)) return;
       message(tr("Este cálculo no tiene ese pedido.", "This run does not include that job."), true);

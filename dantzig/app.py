@@ -5,8 +5,8 @@ import json
 from typing import Literal
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
-from . import atlas, family_related, knowledge, lots, orders, service
-from .models import CompareRequest, DuplicateJobs, ExportRequest, ImportOrders, LotComparison, Problem, RecordReference, SolveRequest
+from . import atlas, family_related, handoffs, knowledge, lots, orders, service
+from .models import CompareRequest, DuplicateJobs, ExportRequest, ImportOrders, LotComparison, PartsDelivery, Problem, RecordReference, SolveRequest
 from .solver import VerificationError
 from .configurator.api import router as configurator_router
 from .hoard_link.copilot import install_copilot
@@ -99,6 +99,16 @@ def import_orders(request: ImportOrders):
         return orders.import_csv(request.text, request.name)
     except ValueError as error:
         raise HTTPException(422, str(error))
+
+
+@app.post("/api/family/plan_from_parts")
+def plan_from_parts(request: PartsDelivery):
+    return handoffs.receive_parts(request)
+
+
+@app.get("/api/family/deliveries/{request_id}")
+def family_delivery_get(request_id: str):
+    return handoffs.delivery_get(request_id)
 
 
 @app.post("/api/orders/duplicate")

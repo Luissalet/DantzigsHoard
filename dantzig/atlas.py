@@ -76,7 +76,7 @@ def file_draft(file_id: str) -> dict:
     address = ATLAS_FILE + quote(file["id"], safe="")
     if path.suffix.casefold() == ".json":
         try:
-            draft = Problem.model_validate_json(text).model_dump()
+            draft = Problem.model_validate_json(text, context={"editable_lot": True}).model_dump()
         except ValueError:
             return {"ok": False, "reason": "invalid_problem_json"}
         sources = list(dict.fromkeys([draft["source_uri"], *draft["additional_sources"]]))

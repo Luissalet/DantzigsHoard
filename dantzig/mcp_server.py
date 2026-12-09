@@ -3,9 +3,9 @@ from typing import Literal
 
 from mcp.server.mcpserver import MCPServer
 from mcp_types import ToolAnnotations
-from . import atlas, knowledge, lots, orders, service
+from . import atlas, handoffs, knowledge, lots, orders, service
 from .hoard_link import family
-from .models import LotComparison, Nonnegative
+from .models import FamilyRef, LotComparison, Nonnegative, PartsDelivery, PartsPayload
 from .configurator.mcp_tools import register as register_configurator
 
 mcp = MCPServer("Dantzig's Hoard")
@@ -76,6 +76,20 @@ def dantzig_configuration_draft(record_id: str, resource: str = "Preparation") -
 def dantzig_record_csv(record_id: str) -> dict:
     """Get the CSV and relative download URL for a saved schedule or bill of materials."""
     return service.record_csv(record_id)
+
+
+@mcp.tool()
+def plan_from_parts(v: Literal[1], request_id: str, flow_id: str, origin: FamilyRef, scope: dict,
+                    project: FamilyRef, payload: PartsPayload) -> dict:
+    """Receive family parts as a native editable workshop plan and return its committed reference."""
+    return handoffs.receive_parts(PartsDelivery(v=v, request_id=request_id, flow_id=flow_id, origin=origin,
+                                                scope=scope, project=project, payload=payload))
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
+def family_delivery_get(request_id: str) -> dict:
+    """Recover the last confirmed incoming delivery with its native reference."""
+    return handoffs.delivery_get(request_id)
 
 
 @mcp.tool()
