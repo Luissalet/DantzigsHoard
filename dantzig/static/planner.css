@@ -221,6 +221,9 @@ section {
 .lot-panel details { margin-block: 8px; }
 .lot-panel .actions { align-items: end; }
 .lot-quantities { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 8px; margin-block: 10px; }
+.lot-material-line, .lot-impact { min-inline-size: 0; overflow-wrap: anywhere; }
+.lot-material-line a { display: inline-block; margin-block-start: 4px; }
+.lot-impact li { margin-block: 6px; }
 .lot-quantities input, #lot-available-at { max-inline-size: 10rem; }
 #lot-deliveries form { margin-block: 10px; }
 #lot-deliveries form label { min-inline-size: 0; }

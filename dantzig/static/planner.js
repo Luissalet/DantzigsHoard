@@ -286,6 +286,12 @@ function refHref(ref) {
   return ref.locator ? ref.uri + "#" + encodeURIComponent(ref.locator) : ref.uri;
 }
 
+function referenceLink(ref, title) {
+  const link = node("a", title);
+  link.href = refHref(ref);
+  return link;
+}
+
 function lotEndpoint(lot) {
   return "/api/records/" + encodeURIComponent(lot.plan.uri.split("/").at(-1)) + "/lot/";
 }
@@ -366,6 +372,11 @@ function renderLot() {
   if (!lot) return;
   $("lot-summary").textContent = tr("Unidades del lote: ", "Batch quantity: ") + lot.quantity +
     (lot.requested_by ? tr(" · Fecha solicitada: ", " · Requested date: ") + lot.requested_by : "");
+  const origin = $("lot-origin");
+  origin.replaceChildren();
+  origin.hidden = !lot.origin;
+  if (lot.origin) origin.append(referenceLink(lot.origin, tr("Abrir origen del lote", "Open lot source")),
+    " · " + tr("Revisión ", "Revision ") + lot.origin.revision);
   $("lot-quantities").replaceChildren(...lot.parts.map(part => {
     const required = part.quantity * lot.quantity;
     const label = node("label", tr("Disponible para ", "Available for ") + part.line_id + " (" + required + " " + part.unit + ")");
@@ -377,7 +388,10 @@ function renderLot() {
     input.value = required;
     input.dataset.line = part.line_id;
     label.append(input);
-    return label;
+    const line = node("div", undefined, "lot-material-line");
+    const source = referenceLink(part.part_ref, tr("Abrir pieza ", "Open part ") + part.line_id);
+    line.append(label, source);
+    return line;
   }));
   $("lot-state").textContent = "";
   lotDeliveries.hidden = !lot.plan || !lot.project;
@@ -889,15 +903,15 @@ function deadlineReview(run) {
   return panel;
 }
 
-function drawPlan(run) {
+function drawPlan(run, heading) {
   const r = run.result;
   const section = node("article", undefined, "plan");
   section.append(
     node(
       "h3",
-      run.problem.objective === "tardiness_then_makespan"
+      heading || (run.problem.objective === "tardiness_then_makespan"
         ? tr("Prioridad: entregas", "Priority: due times")
-        : tr("Prioridad: tiempo total", "Priority: total time"),
+        : tr("Prioridad: tiempo total", "Priority: total time")),
     ),
   );
   section.append(node("p", labels[r.status] || r.status, "status"));
@@ -1042,6 +1056,30 @@ function drawPlan(run) {
 }
 let comparisonBase = null;
 
+function materialImpact(record, review) {
+  const section = node("section", undefined, "lot-impact");
+  section.append(node("h4", tr("Pedidos afectados por falta de material", "Jobs affected by material shortages")));
+  const affected = review.affected;
+  if (!affected.length) {
+    section.append(node("p", review.shortages?.length
+      ? tr("Hay material pendiente sin un pedido asociado.", "Some outstanding materials have no linked job.")
+      : tr("Hay material suficiente para todos los pedidos.", "There is enough material for every job.")));
+    return section;
+  }
+  const list = node("ul");
+  for (const item of affected) {
+    const row = node("li");
+    const job = node("a", item.job);
+    job.href = "#/record/" + encodeURIComponent(record.variant_id) + "?job=" + encodeURIComponent(item.job);
+    const part = referenceLink(item.part_ref, tr("Abrir pieza ", "Open part ") + item.line_id);
+    row.append(job, tr(" · Faltan ", " · Missing ") + item.missing + " " + item.unit + " · ", part,
+      " (" + tr("revisión ", "revision ") + item.part_ref.revision + ")");
+    list.append(row);
+  }
+  section.append(list);
+  return section;
+}
+
 function drawComparison(record) {
   const section = node("div");
   section.append(node("h3", tr("Cambios entre escenarios", "Changes between scenarios")));
@@ -1052,6 +1090,7 @@ function drawComparison(record) {
       : (value > 0 ? "+" : "") + value + " " + lot.unit;
     section.append(node("p", tr("Finalización: ", "Completion: ") + delta(lot.finish_delta) +
       tr(" · Retraso ponderado: ", " · Weighted lateness: ") + delta(lot.tardiness_delta)));
+    section.append(materialImpact(record, lot));
   }
   if (!record.changes.length) {
     section.append(node("p", tr("Las asignaciones coinciden.", "The assignments match.")));
@@ -1121,8 +1160,13 @@ function comparisonControls(run) {
 function showRuns(value, comparison = null) {
   runs = value;
   $("results").hidden = false;
-  $("plans").replaceChildren(...runs.map(drawPlan));
+  const headings = comparison?.lot_review
+    ? [tr("Material completo", "Full material supply"), tr("Reserva parcial", "Partial reservation")]
+    : [];
+  $("plans").replaceChildren(...runs.map((run, index) => drawPlan(run, headings[index])));
   $("comparison").replaceChildren();
+  if (comparison?.lot_review) $("plans").before($("comparison"));
+  else $("plans").after($("comparison"));
   if (comparison) $("comparison").append(drawComparison(comparison));
   const [a, b] = runs;
   if (a && !b) $("comparison").append(comparisonControls(a));
@@ -1342,7 +1386,7 @@ async function openRecord(id, type = "record", job = null) {
       showRuns(pair, record);
       setRecord(record);
       message("");
-      arrive($("results-heading"), record.name);
+      arrive($(record.lot_review ? "comparison" : "results-heading"), record.name);
       return;
     }
     const { id: _id, kind, uri, ...input } = record;
