@@ -92,6 +92,12 @@ def family_delivery_get(request_id: str) -> dict:
     return handoffs.delivery_get(request_id)
 
 
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=True))
+def dantzig_inventory_locations(query: str) -> dict:
+    """Find inventory rooms or containers by name or path and return their family references."""
+    return handoffs.inventory_locations(query)
+
+
 @mcp.tool()
 def dantzig_reserve_lot(record_id: str, location: FamilyRef) -> dict:
     """Send the lot's material demand to inventory and save the response with the plan."""

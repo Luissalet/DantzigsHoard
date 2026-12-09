@@ -282,6 +282,52 @@ const lotDeliveries = $("lot-deliveries");
 const deliveryState = $("lot-delivery-status");
 const deliveryLinks = $("lot-delivery-links");
 const receiptRefresh = $("lot-receipt-refresh");
+const inventorySearch = $("lot-location-search");
+const inventoryOptions = $("lot-location-options");
+const inventoryStatus = $("lot-location-status");
+let locationSearchRevision = 0;
+
+inventorySearch.onsubmit = async event => {
+  event.preventDefault();
+  const version = ++locationSearchRevision;
+  const query = $("lot-location-query").value.trim();
+  const button = inventorySearch.querySelector("button");
+  const reserve = $("lot-reserve");
+  inventoryOptions.replaceChildren();
+  if (!query) {
+    inventoryStatus.textContent = tr("Escribe un nombre o una ruta.", "Enter a name or path.");
+    return;
+  }
+  button.disabled = true;
+  inventoryStatus.textContent = tr("Buscando ubicaciones…", "Looking up locations…");
+  try {
+    const data = await api("/api/lots/inventory-locations?" + new URLSearchParams({ query }));
+    if (version !== locationSearchRevision) return;
+    if (data.status === "unavailable") throw Error();
+    inventoryStatus.textContent = data.locations.length ? ""
+      : tr("No se encontraron ubicaciones.", "No locations found.");
+    for (const location of data.locations) {
+      const row = node("li");
+      const choose = node("button", location.path);
+      choose.type = "button";
+      choose.onclick = () => {
+        reserve.elements.uri.value = location.ref.uri;
+        reserve.elements.revision.value = location.ref.revision;
+        inventoryOptions.replaceChildren();
+        inventoryStatus.textContent = tr("Ubicación elegida: ", "Selected location: ") + location.path;
+        reserve.querySelector("button").focus();
+      };
+      row.append(choose);
+      inventoryOptions.append(row);
+    }
+  } catch {
+    if (version === locationSearchRevision) {
+      inventoryStatus.textContent = tr("No se pudo consultar el inventario.", "Could not read the inventory.");
+    }
+  } finally {
+    if (version === locationSearchRevision) button.disabled = false;
+  }
+};
 
 function refHref(ref) {
   return ref.locator ? ref.uri + "#" + encodeURIComponent(ref.locator) : ref.uri;
@@ -464,6 +510,11 @@ function renderLot(review) {
   deliveryState.textContent = "";
   $("lot-reserve").reset();
   $("lot-purchases").reset();
+  locationSearchRevision++;
+  inventorySearch.reset();
+  inventorySearch.querySelector("button").disabled = false;
+  inventoryOptions.replaceChildren();
+  inventoryStatus.textContent = "";
   if (!lotDeliveries.hidden) {
     void refreshLotDeliveries(lot, !review, true).catch(() => {
       if (lot === visibleLot) deliveryState.textContent = tr("No se pudieron leer las entregas del lote.",

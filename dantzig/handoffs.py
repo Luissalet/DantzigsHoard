@@ -151,6 +151,24 @@ def dispatch_lot(operation, arguments, previous, *, recover):
         return json.loads(db.execute("SELECT response FROM lot_outbox WHERE request_id=?", (request_id,)).fetchone()[0])
 
 
+def inventory_locations(query: str) -> dict:
+    if not query.strip():
+        return {"status": "empty", "locations": []}
+    answer = family.call("homehoard", "home_list_location", {"location": query, "limit": 1}, timeout=8.0)
+    result = answer.get("result") if answer.get("ok") else None
+    if not isinstance(result, dict) or result.get("status") == "no_snapshot":
+        return {"status": "unavailable", "locations": []}
+    matches = [result["location"]] if result.get("location") else result.get("locations", [])
+    choices = []
+    for place in matches:
+        uri = place.get("uri")
+        revision = next((value for value in (place.get("revision"), place.get("updated_at"), result.get("exported_at"))
+                         if value is not None), None)
+        if uri and revision is not None:
+            choices.append({"name": place["name"], "path": place["path"], "ref": {"uri": uri, "revision": str(revision)}})
+    return {"status": "found" if choices else "not_found", "locations": choices}
+
+
 def reserve(key: str, location: FamilyRef) -> dict:
     lot, origin = outgoing_lot(key)
     parts = [{**part, "part_ref": {k: v for k, v in part["part_ref"].items() if v is not None},

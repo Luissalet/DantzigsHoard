@@ -111,6 +111,12 @@
           <summary data-en="Inventory and purchasing">Inventario y compras</summary>
           <p id="lot-delivery-status" role="status" class="help"></p>
           <ul id="lot-delivery-links"></ul>
+          <form id="lot-location-search" class="actions">
+            <label><span data-en="Room or container name">Nombre de habitación o contenedor</span><input id="lot-location-query" type="search"></label>
+            <button type="submit" data-en="Find in inventory">Buscar en inventario</button>
+          </form>
+          <p id="lot-location-status" role="status" class="help"></p>
+          <ul id="lot-location-options"></ul>
           <form id="lot-reserve" class="actions">
             <label><span data-en="Inventory location address">Dirección de ubicación</span><input name="uri" placeholder="hoard://" required></label>
             <label><span data-en="Location revision">Revisión de ubicación</span><input name="revision" required></label>

@@ -535,3 +535,21 @@ def test_lot_resumes_a_failed_send_with_its_original_material_quantities(client,
     assert resumed["result"]["revision"] == "8"
     assert len(sent) == 2 and sent[0] == sent[1]
     assert sent[1]["payload"]["lines"][0]["quantity"] == 2
+
+
+def test_inventory_location_search_returns_destination_references_from_stock_provider(client, monkeypatch):
+    def call(app, tool, args, *, timeout):
+        assert (app, tool, args) == ("homehoard", "home_list_location", {"location": "Fixture", "limit": 1})
+        return {"ok": True, "result": {"status": "ambiguous", "exported_at": 400, "locations": [
+            {"name": "Room", "path": "Fixture / Room", "uri": "hoard://homehoard/room/sample"},
+            {"name": "Container", "path": "Fixture / Container", "uri": "hoard://homehoard/container/sample",
+             "revision": "native"},
+        ]}}
+
+    monkeypatch.setattr("dantzig.handoffs.family.call", call)
+    response = client.get("/api/lots/inventory-locations", params={"query": "Fixture"})
+    assert response.json() == {"status": "found", "locations": [
+        {"name": "Room", "path": "Fixture / Room", "ref": {"uri": "hoard://homehoard/room/sample", "revision": "400"}},
+        {"name": "Container", "path": "Fixture / Container",
+         "ref": {"uri": "hoard://homehoard/container/sample", "revision": "native"}},
+    ]}

@@ -74,7 +74,7 @@ API del planificador: `GET /api/health`, `GET /api/example`, `POST /api/validate
 
 ## Conexión con Faustus y Hoard Hub
 
-Desde un lote con proyecto, «Inventario y compras» permite reservar materiales y enviar las cantidades pendientes a seguimiento de compras. «Consultar recepciones de compras» suma lo recibido en Hermes a lo reservado y actualiza las cantidades de la comparación. La reserva completa los valores de la comparación y la ficha conserva los enlaces de las entregas confirmadas. Al reabrir el lote, los envíos pendientes o fallidos ofrecen consultar o reintentar la petición guardada.
+Desde un lote con proyecto, «Inventario y compras» permite buscar la ubicación por nombre o ruta y reservar materiales y enviar las cantidades pendientes a seguimiento de compras. «Consultar recepciones de compras» suma lo recibido en Hermes a lo reservado y actualiza las cantidades de la comparación. La reserva completa los valores de la comparación y la ficha conserva los enlaces de las entregas confirmadas. Al reabrir el lote, los envíos pendientes o fallidos ofrecen consultar o reintentar la petición guardada.
 
 Los lotes recibidos desde otras aplicaciones aparecen como planes guardados con sus piezas, unidades, fecha solicitada y proyecto. Abre el lote e indica las duraciones de cada pedido para calcular.
 

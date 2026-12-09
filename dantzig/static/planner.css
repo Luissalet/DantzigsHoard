@@ -231,7 +231,10 @@ section {
 .lot-quantities input, #lot-available-at { max-inline-size: 10rem; }
 #lot-deliveries form { margin-block: 10px; }
 #lot-deliveries form label { min-inline-size: 0; }
-#lot-delivery-links { overflow-wrap: anywhere; }
+#lot-location-options, #lot-delivery-links { overflow-wrap: anywhere; }
+#lot-location-options li { margin-block: 4px; }
+#lot-location-options button { text-align: start; max-inline-size: 100%; }
+#lot-location-options:empty, #lot-location-status:empty { display: none; }
 #lot-delivery-links li { margin-block: 6px; }
 #lot-delivery-links :is(button, a) { margin-inline-start: 4px; }
 #lot-delivery-status:empty, #lot-delivery-links:empty { display: none; }

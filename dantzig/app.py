@@ -124,6 +124,11 @@ def resume_lot_handoff(key: str, request_id: str):
         raise HTTPException(404, "Este plan no tiene esa entrega")
 
 
+@app.get("/api/lots/inventory-locations")
+def lot_inventory_locations(query: str = ""):
+    return handoffs.inventory_locations(query)
+
+
 @app.post("/api/records/{key}/lot/reserve")
 def reserve_lot(key: str, location: FamilyRef):
     try:
