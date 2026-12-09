@@ -18,6 +18,8 @@ Los pedidos admiten `fixed_resource`, `fixed_start` o ambos. La validación y el
 
 Los resultados del cálculo incluyen `summary` con entregas en plazo, pedidos con retraso y tiempos de trabajo, disponibilidad y cierre por recurso. Los resultados guardados anteriores se completan al leerlos.
 
+`dantzig_replan_draft` y `GET /api/records/{id}/replan` preparan la variante de un cálculo guardado a partir de un instante de corte.
+
 Las comparaciones de escenarios conservan los dos cálculos y los cambios por pedido. Se crean desde el planificador, con `POST /api/comparisons` o con `dantzig_compare`.
 
 `dantzig_import_orders` y `POST /api/orders/import` convierten un CSV de pedidos en un borrador de plan. La operación no guarda registros.

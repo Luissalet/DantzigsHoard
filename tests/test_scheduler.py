@@ -290,3 +290,26 @@ def test_plan_summary_counts_available_time_and_late_deliveries(tmp_path, monkey
     assert run["result"].pop("summary") == expected
     legacy = service.save("run", {"name": run["name"], "problem": run["problem"], "result": run["result"]})
     assert service.load(legacy["id"])["result"]["summary"] == expected
+
+
+def test_replan_from_cutoff_keeps_work_in_progress(tmp_path, monkeypatch):
+    monkeypatch.setenv("DANTZIG_DATA", str(tmp_path))
+    problem = {"name": "Fictional shift", "resources": ["Bench"], "jobs": [
+        {"id": "A", "durations": {"Bench": 6}},
+        {"id": "B", "durations": {"Bench": 4}, "after": ["A"]},
+    ]}
+    with TestClient(app) as client:
+        run = client.post("/api/solve", json={"problem": problem}).json()
+        response = client.get("/api/records/" + run["id"] + "/replan", params={"cutoff": 3})
+        response.raise_for_status()
+        prepared = response.json()
+        assert prepared["fixed_jobs"] == 1 and prepared["base_id"] == run["id"]
+        draft = prepared["draft"]
+        assert draft["jobs"][0]["fixed_resource"] == "Bench"
+        assert draft["jobs"][0]["fixed_start"] == 0
+        assert draft["jobs"][1]["release"] == 3
+        draft["unavailability"] = {"Bench": [{"start": 6, "end": 8}]}
+        result = client.post("/api/solve", json={"problem": draft}).json()["result"]
+        assert [row["start"] for row in result["schedule"]] == [0, 8]
+        original = client.get("/api/records/" + run["id"]).json()
+        assert original["problem"]["jobs"][0]["fixed_start"] is None

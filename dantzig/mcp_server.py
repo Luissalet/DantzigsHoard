@@ -46,6 +46,12 @@ def dantzig_import_orders(text: str, name: str = "Pedidos") -> dict:
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
+def dantzig_replan_draft(record_id: str, cutoff: int) -> dict:
+    """Freeze jobs started before the cutoff and prepare the rest for rescheduling."""
+    return service.replan_draft(record_id, cutoff)
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
 def dantzig_configuration_draft(record_id: str, resource: str = "Preparation") -> dict:
     """Create an editable planning draft from a saved bill of materials, without estimated times."""
     return service.configuration_draft(record_id, resource)

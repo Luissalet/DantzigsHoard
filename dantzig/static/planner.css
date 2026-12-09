@@ -357,6 +357,11 @@ tbody tr:last-child td {
   background: repeating-linear-gradient(135deg, var(--hoard-border) 0 4px, transparent 4px 8px);
   border: 1px solid var(--hoard-text-muted);
 }
+.replan-controls { margin-block: 12px; }
+.replan-controls .actions { align-items: end; }
+.replan-controls input { inline-size: 8rem; }
+.replan-controls [role="status"]:empty { display: none; }
+
 .sequence-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 14px; margin-block: 12px; }
 .sequence-filters select { max-inline-size: 100%; }
 .sequence-late { display: flex; align-items: center; gap: 6px; min-block-size: 36px; }

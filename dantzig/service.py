@@ -111,6 +111,24 @@ def solve_problem(problem: dict, seconds: float = 10):
     return save("run", {"name": request.problem.name, "problem": request.problem.model_dump(), "result": result})
 
 
+def replan_draft(key: str, cutoff: int) -> dict:
+    """Keep the original assignments of started jobs and delay the remaining work."""
+    run = load(key)
+    if run["kind"] != "run" or not run["result"]["schedule"]:
+        raise KeyError(key)
+    draft = run["problem"]
+    rows = {row["job"]: row for row in run["result"]["schedule"]}
+    fixed = 0
+    for job in draft["jobs"]:
+        row = rows[job["id"]]
+        if row["start"] < cutoff:
+            job.update(fixed_resource=row["resource"], fixed_start=row["start"])
+            fixed += 1
+        else:
+            job["release"] = max(job.get("release", 0), cutoff)
+    return {"draft": draft, "base_id": key, "fixed_jobs": fixed}
+
+
 def configuration_draft(key: str, resource: str = "Preparation") -> dict:
     """Prepare an editable job per material line, with no estimated durations."""
     record = load(key)

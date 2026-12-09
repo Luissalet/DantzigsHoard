@@ -448,6 +448,46 @@ function sequenceFilters(resources, rows, table) {
   return panel;
 }
 
+function replanControls(run) {
+  const panel = node("details", undefined, "replan-controls");
+  panel.append(node("summary", tr("Replanificar desde un corte", "Reschedule from a cutoff")));
+  const form = node("form", undefined, "actions");
+  const label = node("label", tr("Corte", "Cutoff") + " (" + run.problem.unit + ")");
+  const cutoff = node("input");
+  cutoff.type = "number";
+  cutoff.min = "0";
+  cutoff.step = "1";
+  cutoff.required = true;
+  label.append(cutoff);
+  const submit = node("button", tr("Preparar variante", "Prepare variant"));
+  submit.type = "submit";
+  const status = node("p", undefined, "help");
+  status.setAttribute("role", "status");
+  form.append(label, submit);
+  panel.append(node("p", tr("Fija los pedidos iniciados antes del corte. Los pendientes quedan disponibles desde ese instante.",
+    "Keep jobs started before the cutoff fixed. Pending jobs become available at the cutoff."), "help"), form, status);
+  form.onsubmit = async event => {
+    event.preventDefault();
+    const version = epoch;
+    submit.disabled = true;
+    status.textContent = tr("Preparando borrador…", "Preparing draft…");
+    try {
+      const prepared = await api("/api/records/" + encodeURIComponent(run.id) + "/replan?cutoff=" + encodeURIComponent(cutoff.value));
+      if (epoch !== version) return;
+      comparisonBase = run;
+      install(prepared.draft);
+      message(tr("Pedidos fijados: ", "Jobs fixed: ") + prepared.fixed_jobs + ". " +
+        tr("Puedes cambiar el calendario y calcular la variante.", "Edit the calendar and run the variant."));
+      moveTo($("jobs-heading"));
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      submit.disabled = false;
+    }
+  };
+  return panel;
+}
+
 function drawPlan(run) {
   const r = run.result;
   const section = node("article", undefined, "plan");
@@ -474,6 +514,7 @@ function drawPlan(run) {
   );
   section.append(summary);
   if (r.summary) section.append(drawCapacity(r));
+  section.append(replanControls(run));
   const timeline = node("div", undefined, "timeline");
   timeline.setAttribute("aria-label", tr("Cronograma por recurso", "Resource timeline"));
   const ticks = node("div", undefined, "ticks");

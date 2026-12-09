@@ -150,6 +150,14 @@ def publish_memory(key: str):
         raise HTTPException(404, "Este documento no se puede publicar")
 
 
+@app.get("/api/records/{key}/replan")
+def replan_draft(key: str, cutoff: int):
+    try:
+        return service.replan_draft(key, cutoff)
+    except KeyError:
+        raise HTTPException(404, "Este documento no tiene una secuencia calculada")
+
+
 @app.get("/api/records/{key}/preparation")
 def configuration_draft(key: str, resource: str = "Preparation"):
     try:
