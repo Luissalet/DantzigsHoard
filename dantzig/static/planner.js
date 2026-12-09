@@ -281,6 +281,7 @@ const lotCompare = $("lot-compare");
 const lotDeliveries = $("lot-deliveries");
 const deliveryState = $("lot-delivery-status");
 const deliveryLinks = $("lot-delivery-links");
+const receiptRefresh = $("lot-receipt-refresh");
 
 function refHref(ref) {
   return ref.locator ? ref.uri + "#" + encodeURIComponent(ref.locator) : ref.uri;
@@ -301,6 +302,7 @@ async function refreshLotDeliveries(lot, applyReservation = true) {
   if (lot !== visibleLot) return;
   deliveryLinks.replaceChildren();
   const receipts = available.filter(item => item.response.status === "done");
+  receiptRefresh.hidden = !receipts.some(item => item.operation === "track_purchase_lines");
   for (const { operation, response } of receipts) {
     if (!response.result?.uri) continue;
     const reserve = operation === "reserve_inventory";
@@ -328,6 +330,35 @@ async function refreshLotDeliveries(lot, applyReservation = true) {
     }
   }
 }
+
+receiptRefresh.onclick = async () => {
+  const lot = visibleLot;
+  const status = $("lot-receipt-status");
+  const list = $("lot-receipt-lines");
+  receiptRefresh.disabled = true;
+  status.textContent = tr("Consultando recepciones…", "Reading purchase receipts…");
+  try {
+    const { shipments, unread, unread_lines, lines } = await api(lotEndpoint(lot) + "purchase-receipts");
+    if (lot !== visibleLot) return;
+    const incomplete = new Set(unread_lines);
+    const available = new Map(lines.filter(line => !incomplete.has(line.line_id)).map(line => [line.line_id, line.available]));
+    for (const input of $("lot-quantities").querySelectorAll("[data-line]")) {
+      if (available.has(input.dataset.line)) input.value = available.get(input.dataset.line);
+    }
+    const number = new Intl.NumberFormat(lang);
+    list.replaceChildren(...lines.map(line => node("li", line.line_id + " · " +
+      tr("Recibido: ", "Received: ") + number.format(line.received) + " " + line.unit +
+      tr(" · Pendiente de compra: ", " · Still to receive: ") + number.format(line.pending) + " " + line.unit)));
+    status.textContent = unread.length
+      ? tr("Hay envíos que no se han podido consultar.", "Some shipments could not be read.")
+      : shipments.length ? tr("Disponibilidad actualizada.", "Availability updated.")
+        : tr("Todavía no hay compras en seguimiento.", "There are no tracked purchases yet.");
+  } catch {
+    if (lot === visibleLot) status.textContent = tr("No se pudieron consultar las recepciones.", "Could not read purchase receipts.");
+  } finally {
+    receiptRefresh.disabled = false;
+  }
+};
 
 function deliveryMessage(answer) {
   if (answer.status === "done") return tr("Entrega confirmada.", "Delivery confirmed.");
@@ -406,6 +437,9 @@ function renderLot(review) {
     return line;
   }));
   $("lot-state").textContent = "";
+  $("lot-receipt-status").textContent = "";
+  $("lot-receipt-lines").replaceChildren();
+  receiptRefresh.hidden = true;
   lotDeliveries.hidden = !lot.plan || !lot.project;
   deliveryLinks.replaceChildren();
   deliveryState.textContent = "";

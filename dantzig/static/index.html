@@ -96,6 +96,9 @@
         <details id="lot-scenarios">
           <summary data-en="Compare material availability">Comparar disponibilidad de material</summary>
           <form id="lot-compare">
+            <button type="button" id="lot-receipt-refresh" hidden data-en="Read purchase receipts">Consultar recepciones de compras</button>
+            <p id="lot-receipt-status" role="status" class="help"></p>
+            <ul id="lot-receipt-lines" class="help"></ul>
             <div id="lot-quantities" class="lot-quantities"></div>
             <div class="actions">
               <label><span data-en="Default arrival for pending material">Llegada por defecto del material pendiente</span><input id="lot-available-at" type="number" min="0" step="1" value="0" required></label>

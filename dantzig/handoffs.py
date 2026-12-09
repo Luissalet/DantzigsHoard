@@ -1,6 +1,8 @@
 """Native family deliveries for workshop plans."""
+from decimal import Decimal
 from hashlib import sha256
 import json
+from urllib.parse import unquote
 from uuid import uuid4
 
 from . import lots, service
@@ -150,3 +152,44 @@ def track_purchases(key: str, currency: str, order_ref: str) -> dict:
         return failed("", "no_missing_parts")
     return send_lot(key, "hermes", "track_purchase_lines", lot, origin,
                     {"lines": lines, "currency": currency, "order_ref": order_ref})
+
+
+def purchase_receipts(key: str) -> dict:
+    lot, origin = outgoing_lot(key)
+    confirmed = [entry for entry in outgoing_for_plan(key) if entry["response"].get("status") == "done"]
+    reservation = next((entry["response"] for entry in confirmed if entry["operation"] == "reserve_inventory"), {})
+    reserved = {line["line_id"]: line["reserved"] for line in reservation.get("details", {}).get("lines", [])}
+    shipments, shipment_lines = {}, {}
+    prefix = "hoard://hermes/shipment/"
+    for entry in confirmed:
+        if entry["operation"] == "track_purchase_lines":
+            ref = entry["response"].get("result") or {}
+            uri = ref.get("uri", "")
+            if uri.startswith(prefix):
+                shipments.setdefault(uri, ref)
+                shipment_lines.setdefault(uri, set()).update(line["line_id"] for line in entry["payload"]["lines"])
+    parts = {part["line_id"]: part for part in lot["parts"]}
+    received, pending, unread = {}, {}, []
+    for uri, ref in shipments.items():
+        reply = family.call("hermes", "shipment_purchase_lines", {"shipment": unquote(uri[len(prefix):])}, timeout=8.0)
+        result = reply.get("result") if reply.get("ok") else None
+        order = result.get("order") if isinstance(result, dict) else None
+        if not isinstance(order, dict) or order.get("origin", {}).get("uri") != origin["uri"]:
+            unread.append(ref)
+            continue
+        for line in order.get("lines", []):
+            line_id = line.get("line_id")
+            part = parts.get(line_id)
+            if part is None or line.get("unit") != part["unit"]:
+                continue
+            item = line.get("item") or {}
+            if any(item.get(field) != part["part_ref"].get(field) for field in ("uri", "revision", "locator")):
+                continue
+            received[line_id] = received.get(line_id, Decimal(0)) + Decimal(str(line["received"]))
+            pending[line_id] = pending.get(line_id, Decimal(0)) + Decimal(str(line["pending"]))
+    lines = [{"line_id": line_id, "unit": parts[line_id]["unit"], "received": float(quantity),
+              "pending": float(pending[line_id]), "reserved": reserved.get(line_id, 0),
+              "available": float(Decimal(str(reserved.get(line_id, 0))) + quantity)}
+             for line_id, quantity in received.items()]
+    unread_lines = sorted({line for ref in unread for line in shipment_lines[ref["uri"]]})
+    return {"lines": lines, "shipments": list(shipments.values()), "unread": unread, "unread_lines": unread_lines}

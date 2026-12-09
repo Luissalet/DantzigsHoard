@@ -456,3 +456,43 @@ def test_lot_handoffs_recover_reservation_and_track_only_outstanding_parts(clien
     assert [entry["response"] for entry in client.get(path + "handoffs").json()] == [purchase, reservation]
     assert calls == [("homehoard", "reserve_inventory"), ("homehoard", "family_delivery_get"),
                      ("hermes", "track_purchase_lines")]
+
+
+def test_lot_uses_received_purchase_quantities_once_per_shipment(client, monkeypatch):
+    item = {"uri": "hoard://shannon/design/fixture", "locator": "part:case", "revision": "2"}
+    plan = client.post("/api/family/plan_from_parts", json={
+        "v": 1, "request_id": "fixture-parts", "flow_id": "fixture", "origin": item, "scope": {"sphere": "work"},
+        "project": {"uri": "hoard://atlas/project/fixture", "revision": "1"},
+        "payload": {"quantity": 3, "requested_by": "2027-01-15",
+                    "parts": [{"line_id": "case", "part_ref": item, "quantity": 2, "unit": "unit"}]},
+    }).json()["result"]
+    key = plan["uri"].rsplit("/", 1)[-1]
+    path = "/api/records/" + key + "/lot/"
+    queries = []
+
+    def call(app, tool, args, *, timeout):
+        if tool == "shipment_purchase_lines":
+            queries.append(args["shipment"])
+            amount = 0.25 if args["shipment"] == "parcel-b" else 0.75
+            return {"ok": True, "result": {"order": {"origin": plan, "lines": [
+                {"line_id": "case", "item": item, "received": amount, "pending": 1 - amount, "unit": "unit"},
+            ]}}}
+        inventory = tool == "reserve_inventory"
+        shipment = "parcel-b" if args["payload"].get("order_ref") == "third" else "parcel-a"
+        ref = {"uri": "hoard://homehoard/collection/fixture" if inventory else "hoard://hermes/shipment/" + shipment,
+               "revision": "1"}
+        details = {"lines": [{"line_id": "case", "reserved": 4, "missing": 2, "unit": "unit"}]} if inventory else {}
+        return {"ok": True, "result": {"status": "done", "result": ref, "details": details}}
+
+    monkeypatch.setattr("dantzig.handoffs.family.call", call)
+    location = {"uri": "hoard://homehoard/room/fixture", "revision": "1"}
+    assert client.post(path + "reserve", json=location).json()["status"] == "done"
+    for order_ref in ("first", "second", "third"):
+        assert client.post(path + "purchases", json={"currency": "EUR", "order_ref": order_ref}).json()["status"] == "done"
+    response = client.get(path + "purchase-receipts")
+    response.raise_for_status()
+    assert response.json()["unread"] == []
+    assert response.json()["lines"] == [
+        {"line_id": "case", "unit": "unit", "received": 1.0, "pending": 1.0, "reserved": 4, "available": 5.0},
+    ]
+    assert queries == ["parcel-b", "parcel-a"]

@@ -132,6 +132,14 @@ def track_lot_purchases(key: str, request: PurchaseTracking):
         raise HTTPException(404, "Este plan no tiene un lote con proyecto")
 
 
+@app.get("/api/records/{key}/lot/purchase-receipts")
+def lot_purchase_receipts(key: str):
+    try:
+        return handoffs.purchase_receipts(key)
+    except KeyError:
+        raise HTTPException(404, "Este plan no tiene un lote con proyecto")
+
+
 @app.post("/api/orders/duplicate")
 def duplicate_jobs(request: DuplicateJobs):
     return orders.duplicate_jobs(request.draft, request.job_ids, request.offset)

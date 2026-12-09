@@ -81,7 +81,7 @@ Interactive API documentation is at `/docs` and the schema is at `/openapi.json`
 
 ## Connecting to Faustus and Hoard Hub
 
-On a lot with a project, Inventory and purchasing reserves materials and sends outstanding quantities for purchase tracking. The reservation fills the comparison inputs, and the lot retains links to confirmed deliveries.
+On a lot with a project, Inventory and purchasing reserves materials and sends outstanding quantities for purchase tracking. Read purchase receipts adds quantities received in Hermes to the reservation and updates the comparison inputs. The reservation fills the comparison inputs, and the lot retains links to confirmed deliveries.
 
 Incoming family lots appear as saved plans with their parts, units, requested date, and project. Open the lot and enter each job's durations to calculate.
 

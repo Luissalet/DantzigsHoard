@@ -110,6 +110,12 @@ def dantzig_lot_handoffs(record_id: str) -> list[dict]:
     return handoffs.outgoing_for_plan(record_id)
 
 
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=True))
+def dantzig_lot_purchase_receipts(record_id: str) -> dict:
+    """Read confirmed purchase receipts from linked shipments and combine quantities with inventory reservations."""
+    return handoffs.purchase_receipts(record_id)
+
+
 @mcp.tool()
 def dantzig_compare_lot(problem: dict, available: dict[str, float], available_at: Nonnegative = 0,
                         seconds: float = 10, arrival_by_line: dict[str, Nonnegative] | None = None) -> dict:
