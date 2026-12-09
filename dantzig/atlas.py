@@ -75,6 +75,44 @@ def file_draft(file_id: str) -> dict:
     return {"ok": True, "draft": draft}
 
 
+def append_orders(file_id: str, draft: dict) -> dict:
+    response = file_draft(file_id)
+    if not response["ok"]:
+        return response
+
+    incoming = response["draft"]
+    current_jobs = draft.get("jobs", [])
+    occupied = {job["id"] for job in current_jobs}
+    reserved = occupied | {job["id"] for job in incoming["jobs"]}
+    renamed = {}
+    for job in incoming["jobs"]:
+        identifier = job["id"]
+        if identifier in occupied:
+            for index in count(2):
+                new_id = f"{identifier} ({index})"
+                if new_id not in reserved:
+                    reserved.add(new_id)
+                    renamed[identifier] = new_id
+                    break
+
+    new_jobs = [
+        {**job, "id": renamed.get(job["id"], job["id"]),
+         "after": [renamed.get(parent, parent) for parent in job["after"]]}
+        for job in incoming["jobs"]
+    ]
+    address = incoming["source_uri"]
+    primary = draft.get("source_uri") or address
+    sources = list(dict.fromkeys([*draft.get("additional_sources", []), address]))
+    merged = {
+        **draft,
+        "resources": list(dict.fromkeys([*draft.get("resources", []), *incoming["resources"]])),
+        "jobs": [*current_jobs, *new_jobs],
+        "source_uri": primary,
+        "additional_sources": [source for source in sources if source != primary],
+    }
+    return {"ok": True, "draft": merged, "added": len(new_jobs), "file_unit": incoming["unit"]}
+
+
 def publish_project(record_id: str) -> dict:
     record = service.load(record_id)
     if record["kind"] not in {"problem", "run", "catalog", "config_run", "comparison"}:

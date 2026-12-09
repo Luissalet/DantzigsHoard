@@ -142,6 +142,14 @@ def atlas_file_draft(file_id: str):
         raise HTTPException(422, str(error))
 
 
+@app.post("/api/atlas/files/{file_id}/append")
+def atlas_append_orders(file_id: str, draft: dict):
+    try:
+        return atlas.append_orders(file_id, draft)
+    except ValueError as error:
+        raise HTTPException(422, str(error))
+
+
 @app.post("/api/records/{key}/project")
 def atlas_publish_project(key: str):
     try:

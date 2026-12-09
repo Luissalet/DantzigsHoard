@@ -215,20 +215,23 @@ function render() {
   $("horizon").value = problem.horizon ?? "";
   $("objective").value = problem.objective;
   const source = $("project-source");
-  source.hidden = !problem.source_uri;
+  const addresses = [problem.source_uri, ...(problem.additional_sources || [])].filter(Boolean);
+  source.hidden = !addresses.length;
   source.replaceChildren();
-  if (problem.source_uri) {
-    const sourceLabel = problem.source_uri.startsWith("hoard://dantzig/configuration/")
-      ? tr("Configuración de origen", "Source configuration")
-      : problem.source_uri.startsWith("hoard://atlas/file/")
-        ? tr("Archivo de origen", "Source file")
-        : tr("Proyecto de origen", "Source project");
-    if (problem.source_uri.startsWith("hoard://")) {
-      const link = node("a", sourceLabel);
-      link.href = problem.source_uri;
+  addresses.forEach((address, index) => {
+    if (index) source.append(" · ");
+    if (address.startsWith("hoard://")) {
+      const file = tr("Archivo de origen", "Source file");
+      const sourceLabel = address.startsWith("hoard://dantzig/configuration/")
+        ? tr("Configuración de origen", "Source configuration")
+        : address.startsWith("hoard://atlas/file/")
+          ? file
+          : tr("Proyecto de origen", "Source project");
+      const link = node("a", sourceLabel + (index ? " " + (index + 1) : ""));
+      link.href = address;
       source.append(link);
-    } else source.textContent = problem.source_uri;
-  }
+    } else source.append(address);
+  });
   $("resources").replaceChildren();
   for (const resource of problem.resources) {
     const group = node("div", undefined, "resource");
@@ -1188,7 +1191,7 @@ $("import").onchange = async (e) => {
   }
 };
 let atlasImportRevision = 0;
-async function importAtlas(address) {
+async function importAtlas(address, { append = false } = {}) {
   const match = /^hoard:\/\/atlas\/(project|file)\/([^/?#]+)$/.exec(address.trim());
   if (!match) {
     message(tr("Introduce la dirección de un proyecto o archivo CSV de Atlas.", "Enter an Atlas project or CSV file address."), true);
@@ -1199,15 +1202,30 @@ async function importAtlas(address) {
   const revision = ++atlasImportRevision;
   message(tr("Importando desde Atlas…", "Importing from Atlas…"));
   try {
-    const data = await api("/api/atlas/" + match[1] + "s/" + encodeURIComponent(decodeURIComponent(match[2])) + "/draft");
-    if (version !== epoch || revision !== atlasImportRevision) return;
+    const item = "/api/atlas/" + match[1] + "s/" + encodeURIComponent(decodeURIComponent(match[2]));
+    const data = append ? await api(item + "/append", problem) : await api(item + "/draft");
+    if (revision !== atlasImportRevision) return;
+    if (version !== epoch) {
+      if (append) message(tr("El borrador cambió. Vuelve a añadir el CSV.", "The draft changed. Add the CSV again."), true);
+      return;
+    }
     if (!data.ok) throw Error(tr("No se pudo leer el elemento de Atlas.", "The Atlas item could not be loaded."));
     install(data.draft);
     $("family-import").open = false;
-    message(match[1] === "file"
-      ? tr("Pedidos importados. Revisa el borrador y calcula el plan.", "Orders imported. Check the draft and calculate the plan.")
-      : tr("Borrador vinculado. Añade los recursos y pedidos.", "Draft linked. Add resources and jobs."));
-    moveTo($("name"));
+    if (append) {
+      let note = tr("Pedidos añadidos al borrador: ", "Orders added to the draft: ") + data.added + ".";
+      if (data.file_unit !== problem.unit) {
+        note += tr(" La unidad de importación es " + data.file_unit + ". Revisa los tiempos en " + problem.unit + ".",
+          " The import unit is " + data.file_unit + ". Check the times in " + problem.unit + ".");
+      }
+      message(note);
+      moveTo($("jobs-heading"));
+    } else {
+      message(match[1] === "file"
+        ? tr("Pedidos importados. Revisa el borrador y calcula el plan.", "Orders imported. Check the draft and calculate the plan.")
+        : tr("Borrador vinculado. Añade los recursos y pedidos.", "Draft linked. Add resources and jobs."));
+      moveTo($("name"));
+    }
   } catch (error) {
     if (version === epoch && revision === atlasImportRevision) message(error.message, true);
   } finally {
@@ -1222,6 +1240,7 @@ const atlasQuery = $("atlas-file-query");
 const atlasState = $("atlas-picker-state");
 const atlasMore = $("atlas-more-files");
 const atlasUse = $("atlas-use-file");
+const atlasAppend = $("atlas-append-file");
 let atlasLoading = false;
 let atlasFileRevision = 0;
 let atlasSearchTimer;
@@ -1230,7 +1249,7 @@ let atlasNextOffset = null;
 async function showAtlasFiles(offset = 0) {
   const revision = ++atlasFileRevision;
   if (!offset) atlasFile.replaceChildren();
-  atlasFile.disabled = atlasUse.disabled = atlasMore.disabled = true;
+  atlasFile.disabled = atlasUse.disabled = atlasAppend.disabled = atlasMore.disabled = true;
   atlasQuery.disabled = !atlasProject.value;
   if (!atlasProject.value) {
     atlasMore.hidden = true;
@@ -1244,7 +1263,7 @@ async function showAtlasFiles(offset = 0) {
     if (revision !== atlasFileRevision) return;
     if (!data.ok) throw Error();
     atlasFile.append(...data.items.map(item => new Option(item.name, item.uri)));
-    atlasFile.disabled = atlasUse.disabled = !atlasFile.options.length;
+    atlasFile.disabled = atlasUse.disabled = atlasAppend.disabled = !atlasFile.options.length;
     atlasNextOffset = data.next_offset;
     atlasMore.hidden = atlasNextOffset === null;
     atlasMore.disabled = false;
@@ -1253,7 +1272,7 @@ async function showAtlasFiles(offset = 0) {
       : tr("No se encontraron archivos CSV.", "No CSV files found.");
   } catch {
     if (revision !== atlasFileRevision) return;
-    atlasFile.disabled = atlasUse.disabled = !atlasFile.options.length;
+    atlasFile.disabled = atlasUse.disabled = atlasAppend.disabled = !atlasFile.options.length;
     atlasMore.disabled = atlasMore.hidden;
     atlasState.textContent = tr("No se pudieron cargar los archivos de Atlas.", "Could not load Atlas files.");
   }
@@ -1264,17 +1283,20 @@ atlasProject.onchange = () => {
   void showAtlasFiles();
 };
 atlasQuery.oninput = () => {
-  atlasUse.disabled = atlasMore.disabled = true;
+  atlasUse.disabled = atlasAppend.disabled = atlasMore.disabled = true;
   atlasFileRevision++;
   clearTimeout(atlasSearchTimer);
   atlasSearchTimer = setTimeout(() => void showAtlasFiles(), 220);
 };
 atlasMore.onclick = () => void showAtlasFiles(atlasNextOffset);
-atlasUse.onclick = async () => {
-  atlasUse.disabled = true;
-  await importAtlas(atlasFile.value);
-  atlasUse.disabled = !atlasFile.value;
-};
+async function useAtlasFile(append) {
+  const snapshot = atlasFileRevision;
+  atlasUse.disabled = atlasAppend.disabled = true;
+  await importAtlas(atlasFile.value, { append });
+  if (snapshot === atlasFileRevision) atlasUse.disabled = atlasAppend.disabled = !atlasFile.value;
+}
+atlasUse.onclick = () => void useAtlasFile(false);
+atlasAppend.onclick = () => void useAtlasFile(true);
 
 $("family-import").addEventListener("toggle", async event => {
   if (!event.currentTarget.open || atlasLoading || atlasProject.options.length > 1) return;

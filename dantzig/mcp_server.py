@@ -131,6 +131,12 @@ def dantzig_atlas_file_draft(file_id: str) -> dict:
     return atlas.file_draft(file_id)
 
 
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=True))
+def dantzig_atlas_append_orders(file_id: str, draft: dict) -> dict:
+    """Append a registered CSV to a draft without saving it. Keep the existing units, jobs and calendar."""
+    return atlas.append_orders(file_id, draft)
+
+
 @mcp.tool()
 def dantzig_atlas_publish(record_id: str) -> dict:
     """Create or reuse a shared project and attach the saved record's address."""

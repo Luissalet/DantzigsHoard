@@ -41,6 +41,7 @@ class RecurringUnavailable(Unavailable):
 class Problem(Record):
     name: str = Field(min_length=1)
     source_uri: str | None = None
+    additional_sources: list[str] = Field(default_factory=list)
     unit: str = "minutos"
     resources: list[str] = Field(min_length=1)
     jobs: list[Job] = Field(min_length=1)

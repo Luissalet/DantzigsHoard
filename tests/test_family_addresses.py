@@ -324,3 +324,27 @@ def test_family_search_keeps_document_locator_and_atlas_draft_action(client, mon
     book, file = result["items"]
     assert book["uri"] == "hoard://links/book/42" and book["locator"] == "page:7"
     assert file["draft_file"] == "f1"
+
+
+def test_atlas_append_keeps_draft_and_remaps_new_precedence(client, monkeypatch, tmp_path):
+    source = tmp_path / "orders.csv"
+    source.write_text("job,resource,duration,after\nA,Press,3,\nA (2),Press,4,A\n", encoding="utf-8")
+    monkeypatch.setattr("dantzig.atlas._call", lambda tool, args: {
+        "file": {"id": "second", "exists": True, "path": str(source)},
+    })
+    draft = {
+        "name": "Fictional backlog", "source_uri": "hoard://atlas/project/fixture", "unit": "min",
+        "resources": ["Bench"], "jobs": [{"id": "A", "durations": {"Bench": 2}}],
+        "unavailability": {"Bench": [{"start": 2, "end": 4}]},
+    }
+    response = client.post("/api/atlas/files/second/append", json=draft)
+    response.raise_for_status()
+    merged = response.json()["draft"]
+    assert merged["resources"] == ["Bench", "Press"]
+    assert [job["id"] for job in merged["jobs"]] == ["A", "A (3)", "A (2)"]
+    assert merged["jobs"][2]["after"] == ["A (3)"]
+    assert merged["unavailability"] == draft["unavailability"]
+    assert merged["source_uri"] == draft["source_uri"]
+    saved = client.post("/api/problems", json=merged)
+    saved.raise_for_status()
+    assert saved.json()["additional_sources"] == ["hoard://atlas/file/second"]
