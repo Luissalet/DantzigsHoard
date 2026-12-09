@@ -27,7 +27,7 @@ The planner checks every returned schedule independently of the solver. Saved pr
 **Configurator** (`/configurator`)
 
 - Catalogs have required and optional slots, with prices, quantities, stock, and option attributes. Rules include `requires`, `excludes`, `compare` (attribute-to-attribute or attribute-to-constant comparisons, with a factor and offset), and `sum`. `stock_policy` defaults to `strict` and can be set to `ignore`.
-- Set `batch_size` in the catalog JSON editor to configure a batch of identical assemblies. The default is 1. Stock checks and the bill of materials use the quantities required for the whole batch. Select the “Delta · 3 × X1” example to see how batch size affects the available options.
+- Set the number of units per batch directly in the configurator or use `batch_size` in the catalog JSON editor. The default is 1. Stock checks and the bill of materials use the quantities required for the whole batch. Select the “Delta · 3 × X1” example to see how batch size affects the available options.
 - `propagate` shows which choices remain possible given the selections in other slots, which choices are forced, and whether the current selections fit. It returns `ok` or `inconclusive` and keeps options it could not rule out within the search budget.
 - `complete` fills unset slots while retaining selections. It defaults to minimizing price and accepts lexicographic objectives over `price`, `count`, or numeric attributes (`min` or `max`). Its bill of materials reports exact prices as integers, decimals, or `"p/q"` fractions.
 - `repair` minimizes the number of changed selections, then applies the requested objectives. It reports the changes and any original conflicts it finds.

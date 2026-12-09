@@ -18,9 +18,11 @@ main{display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);gap:18px;p
 h1{font-family:var(--hoard-font-serif,Georgia,serif);font-size:26px;margin:0 0 12px}
 h2{font-size:15px;text-transform:uppercase;letter-spacing:.06em;color:var(--mu);margin:18px 0 8px}
 .card{background:var(--sf);border:1px solid var(--bd);border-radius:10px;padding:14px}
-select,button,textarea{font:inherit;color:var(--tx);background:var(--el);border:1px solid var(--bd);border-radius:6px}
+select,button,textarea,input{font:inherit;color:var(--tx);background:var(--el);border:1px solid var(--bd);border-radius:6px}
 select{padding:6px 8px;width:100%;min-width:0}button{padding:7px 12px;cursor:pointer}button:hover{border-color:var(--ac)}
 button.primary{background:var(--ac);color:#111;border-color:var(--ac);font-weight:600}
+.batch-size { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-block:12px }
+.batch-size input { width:7rem; min-height:40px; padding:6px 8px }
 textarea{width:100%;min-height:260px;font-family:var(--hoard-font-mono,monospace);font-size:12px;padding:8px}
 .slot{display:grid;grid-template-columns:minmax(0,120px) minmax(0,1fr) 26px;gap:8px;align-items:center;margin:6px 0}
 .slot label{color:var(--mu)}.slot .flag{text-align:center}
@@ -71,6 +73,10 @@ header nav a { margin:0; padding-block:6px }
     <label class="muted" for="cat"><span data-en="Catalog">Catálogo</span></label>
     <select id="cat"></select>
     <h2 id="active-catalog" tabindex="-1" hidden></h2>
+    <label class="batch-size" id="batch-controls" inert>
+      <span data-en="Units per batch">Unidades del lote</span>
+      <input id="batch-size" type="number" min="1" step="1" value="1">
+    </label>
     <h2><span data-en="Selections">Elecciones</span></h2>
     <div id="slots" inert></div>
     <div id="state" class="muted" role="status"></div>

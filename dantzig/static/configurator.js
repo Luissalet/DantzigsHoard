@@ -117,10 +117,11 @@ function applyCatalog(value, id, choice, initial = {}) {
   $("#active-catalog").textContent = catalog.name;
   $("#active-catalog").hidden = false;
   $("#json").value = JSON.stringify(catalog, null, 2);
+  $("#batch-size").value = catalog.batch_size ?? 1;
 }
 
 function setControls(inert) {
-  for (const control of [$("#slots"), $("#catalog-actions")]) control.inert = inert;
+  for (const control of [$("#slots"), $("#catalog-actions"), $("#batch-controls")]) control.inert = inert;
 }
 
 async function pick(choice, fromAddress = false) {
@@ -165,7 +166,7 @@ function renderSlots(result) {
       options.push(`<option value="__none__" ${empty ? "selected" : ""}>${cross(null)}— ${tr("Vacío", "Empty")} —</option>`);
     }
     for (const option of slot.options) {
-      const price = fmt(num(option.price) * (option.qty || 1), catalog.currency);
+      const price = fmt(num(option.price) * (option.qty || 1) * (catalog.batch_size ?? 1), catalog.currency);
       const stock = option.stock === 0 ? tr(" · sin existencias", " · out of stock") : "";
       const selected = selections[slot.id] === option.id ? "selected" : "";
       options.push(`<option value="${esc(option.id)}" ${selected}>${cross(option.id)}${esc(option.label)} · ${price}${stock}</option>`);
@@ -359,6 +360,29 @@ async function openRoute() {
   return true;
 }
 
+$("#batch-size").onchange = event => {
+  const size = event.target.valueAsNumber;
+  const previous = catalog.batch_size ?? 1;
+  if (!event.target.validity.valid || !Number.isInteger(size)) {
+    event.target.value = previous;
+    return;
+  }
+  if (size === previous) return;
+  catalog = { ...catalog, batch_size: size };
+  catalogId = null;
+  const editor = $("#json");
+  try {
+    const draft = JSON.parse(editor.value);
+    if (draft && !Array.isArray(draft) && typeof draft === "object") {
+      editor.value = JSON.stringify({ ...draft, batch_size: size }, null, 2);
+    }
+  } catch {
+    // Leave malformed JSON in the editor so the user can finish correcting it.
+  }
+  setAddress(null);
+  clearResult();
+  void refresh();
+};
 $("#cat").onchange = event => pick(event.target.value);
 for (const operation of ["complete", "repair", "explain", "verify"]) $("#b-" + operation).onclick = () => act(operation);
 $("#b-clear").onclick = () => {
