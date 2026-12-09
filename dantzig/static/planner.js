@@ -1477,6 +1477,12 @@ function drawComparison(record, runs) {
         tr(" · Retraso ponderado: ", " · Weighted lateness: ") + delta(lot.tardiness_delta)));
     }
     section.append(materialImpact(record, lot, runs));
+    const actions = node("div", undefined, "actions");
+    const report = node("a", tr("Descargar comparación (CSV)", "Download comparison (CSV)"));
+    report.href = "/api/records/" + encodeURIComponent(record.id) + "/table.csv";
+    report.download = "";
+    actions.append(report, projectFileAction(record.id, "csv", tr("Guardar comparación en Atlas", "Save comparison in Atlas")));
+    section.append(actions);
   }
   if (!record.changes.length) {
     section.append(node("p", tr("Las asignaciones coinciden.", "The assignments match.")));

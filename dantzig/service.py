@@ -7,6 +7,7 @@ import os
 import sqlite3
 import unicodedata
 import uuid
+from collections import defaultdict
 from contextlib import contextmanager
 from urllib.parse import quote
 from .models import Problem, SolveRequest, ExportRequest
@@ -243,8 +244,43 @@ def configuration_draft(key: str, resource: str = "Preparation") -> dict:
             "objective": "tardiness_then_makespan"}
 
 
+def lot_comparison_rows(record):
+    review = record["lot_review"]
+    base, variant = load(record["base_id"]), load(record["variant_id"])
+    before, after = ({row["job"]: row for row in run["result"]["schedule"]} for run in (base, variant))
+    deferred = {row["job"]: row["waiting_for"] for row in review.get("deferred", [])}
+    parts_by_job = defaultdict(list)
+    linked_lines = set()
+    for part in review["affected"]:
+        parts_by_job[part["job"]].append(part)
+        linked_lines.add(part["line_id"])
+
+    def part_columns(part):
+        reference = part["part_ref"]
+        return {"material_line": part["line_id"], "required": part["required"], "available": part["available"],
+                "missing": part["missing"], "material_unit": part["unit"],
+                "arrival": None if review.get("only_available") else part.get("available_at", review["available_at"]),
+                "part_uri": reference["uri"], "part_locator": reference.get("locator"),
+                "part_revision": reference["revision"]}
+
+    for job in base["problem"]["jobs"]:
+        name = job["id"]
+        entry = {"job": name, "time_unit": review["unit"], "waiting_for": ", ".join(deferred.get(name, [])),
+                 "variant_status": "deferred" if name in deferred else "scheduled" if name in after else "unscheduled"}
+        for label, run, assignments in [("base", base, before), ("variant", variant, after)]:
+            if name in assignments:
+                row = assignments[name]
+                entry.update({f"{label}_{field}": row[field] for field in ("resource", "start", "end")})
+                entry[label + "_job_uri"] = run["uri"] + "#" + quote("job:" + name, safe="")
+        for part in parts_by_job.get(name) or [None]:
+            yield {**entry, **part_columns(part)} if part else entry
+    for part in review["shortages"]:
+        if part["line_id"] not in linked_lines:
+            yield {"time_unit": review["unit"], **part_columns(part)}
+
+
 def record_csv(key: str):
-    """Export a saved schedule or bill of materials with stable column names."""
+    """Export a saved schedule, bill of materials or lot scenario with stable column names."""
     record = load(key)
     result = record.get("result") or {}
     if record["kind"] == "run":
@@ -261,6 +297,13 @@ def record_csv(key: str):
         columns = ["slot_label", "label", "qty", "unit_price", "total", "currency"]
         bom = result["bom"]
         rows = [{**line, "currency": bom["currency"]} for line in bom["lines"]]
+    elif record["kind"] == "comparison" and record.get("lot_review"):
+        filename = "lot-scenarios.csv"
+        columns = ["job", "time_unit", "base_resource", "base_start", "base_end", "base_job_uri",
+                   "variant_status", "variant_resource", "variant_start", "variant_end", "variant_job_uri",
+                   "waiting_for", "material_line", "material_unit", "required", "available", "missing", "arrival",
+                   "part_uri", "part_locator", "part_revision"]
+        rows = lot_comparison_rows(record)
     else:
         raise KeyError(key)
     buffer = io.StringIO(newline="")

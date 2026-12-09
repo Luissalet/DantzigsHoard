@@ -243,6 +243,50 @@ def test_atlas_csv_import_keeps_file_and_project_reference(client, monkeypatch, 
     assert links == [{"project_id": "p1", "uri": saved["uri"], "title": "Invented orders"}]
 
 
+def test_export_material_comparison_to_its_original_atlas_project(client, monkeypatch, tmp_path):
+    import csv
+    from pathlib import PurePosixPath
+
+    destination = tmp_path / "atlas"
+    destination.mkdir()
+    registered = []
+
+    def call(app, tool, args, *, timeout):
+        assert app == "atlas" and args["project_id"] == "p1"
+        if tool == "atlas_location":
+            data = {"path": str(destination), "relative_path": "hoards/dantzig"}
+        elif tool == "atlas_file_register":
+            registered.append(args)
+            data = {"file": {"id": "material-report"}}
+        else:
+            assert tool == "atlas_family_reference_save"
+            data = {}
+        return {"ok": True, "result": {"ok": True, **data}}
+
+    monkeypatch.setattr("dantzig.atlas.family.call", call)
+    part = {"line_id": "frame", "part_ref": {"uri": "hoard://shannon/design/fixture", "locator": "part:frame",
+                                            "revision": "2"}, "quantity": 2, "unit": "unit"}
+    problem = {"name": "Fixture", "resources": ["Bench"],
+               "lot": {"quantity": 1, "parts": [part], "project": {"uri": "hoard://atlas/project/p1", "revision": "1"}},
+               "jobs": [{"id": name, "durations": {"Bench": 1}, **fields} for name, fields in [
+                   ("cut", {"material_line": "frame"}), ("pack", {"after": ["cut"]}), ("inspect", {}),
+               ]]}
+    comparison = client.post("/api/lots/compare", json={
+        "problem": problem, "available": {"frame": 1}, "only_available": True,
+    }).json()
+    path = "/api/records/" + comparison["id"]
+    download = client.get(path + "/table.csv")
+    download.raise_for_status()
+    rows = {row["job"]: row for row in csv.DictReader(download.content.decode("utf-8-sig").splitlines())}
+    assert (rows["cut"]["variant_status"], rows["cut"]["missing"], rows["cut"]["part_locator"]) == ("deferred", "1.0", "part:frame")
+    assert rows["cut"]["base_job_uri"].endswith("#job%3Acut")
+    assert rows["pack"]["waiting_for"] == "cut"
+    assert rows["inspect"]["variant_status"] == "scheduled" and rows["inspect"]["variant_job_uri"].endswith("#job%3Ainspect")
+    uploaded = client.post(path + "/project/csv").json()
+    assert uploaded == {"ok": True, "uri": "hoard://atlas/file/material-report", "project_uri": "hoard://atlas/project/p1"}
+    assert (destination / PurePosixPath(registered[0]["relative_path"]).name).read_bytes() == download.content
+
+
 def test_publish_saved_csv_to_its_project_is_repeatable(client, monkeypatch, tmp_path):
     from pathlib import PurePosixPath
 

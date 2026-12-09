@@ -117,6 +117,10 @@ def publish_project(record_id: str) -> dict:
     if record["kind"] not in {"problem", "run", "catalog", "config_run", "comparison"}:
         raise KeyError(record_id)
     source = record.get("source_uri") or (record.get("problem") or {}).get("source_uri") or ""
+    if record.get("lot_review"):
+        problem = service.load(record["base_id"])["problem"]
+        project = (problem.get("lot") or {}).get("project") or {}
+        source = project.get("uri") or problem.get("source_uri") or source
     if source.startswith(ATLAS_PROJECT):
         project_id = unquote(source[len(ATLAS_PROJECT):])
     elif source.startswith(ATLAS_FILE):

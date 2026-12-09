@@ -74,7 +74,7 @@ def dantzig_configuration_draft(record_id: str, resource: str = "Preparation") -
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
 def dantzig_record_csv(record_id: str) -> dict:
-    """Get the CSV and relative download URL for a saved schedule or bill of materials."""
+    """Get the CSV and relative download URL for a schedule, bill of materials or lot comparison."""
     return service.record_csv(record_id)
 
 
@@ -238,7 +238,7 @@ def dantzig_atlas_publish(record_id: str) -> dict:
 
 @mcp.tool()
 def dantzig_atlas_publish_csv(record_id: str) -> dict:
-    """Save a schedule or bill of materials CSV inside its Atlas project and return its file address."""
+    """Save a schedule, bill of materials or material comparison in the record's Atlas project."""
     return atlas.publish_csv(record_id)
 
 

@@ -337,14 +337,14 @@ export function recordActions() {
   };
 }
 
-export function projectFileAction(recordId, format = "csv") {
+export function projectFileAction(recordId, format = "csv", label = null) {
   const block = document.createElement("div");
   const button = document.createElement("button");
   const status = document.createElement("span");
   status.setAttribute("role", "status");
   button.type = "button";
   const isPlan = format === "problem";
-  button.textContent = isPlan ? tr("Guardar plan en Atlas", "Save plan in Atlas") : tr("Guardar CSV en Atlas", "Save CSV in Atlas");
+  button.textContent = label || (isPlan ? tr("Guardar plan en Atlas", "Save plan in Atlas") : tr("Guardar CSV en Atlas", "Save CSV in Atlas"));
   button.onclick = async () => {
     button.disabled = true;
     status.textContent = tr(" Guardando\u2026", " Saving\u2026");
