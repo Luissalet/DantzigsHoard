@@ -46,6 +46,14 @@ header nav a { margin:0; padding-block:6px }
   main { padding-inline:16px }
   .slot { grid-template-columns:minmax(0,1fr) 26px }
   .slot label { grid-column:1/-1 }
+  .bom-scroll table { min-width:0 }
+  .bom-scroll :is(th, td) { padding-inline:5px }
+  .bom-scroll :is(th, td):last-child {
+    position:sticky;
+    inset-inline-end:0;
+    background:var(--sf);
+    white-space:nowrap;
+  }
 }
 </style>
 </head>
