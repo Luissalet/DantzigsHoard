@@ -187,3 +187,21 @@ def test_solve_keeps_fixed_work_when_replanning_after_a_closure():
 
     raw["unavailability"]["Bench B"][0]["start"] = 103
     assert solve(Problem.model_validate(raw))["status"] == "infeasible"
+
+
+def test_comparison_reopens_two_calculations_with_job_differences(tmp_path, monkeypatch):
+    monkeypatch.setenv("DANTZIG_DATA", str(tmp_path))
+    problem = {"name": "Invented", "resources": ["Bench"],
+               "jobs": [{"id": "frame", "due": 2, "durations": {"Bench": 2}}]}
+    with TestClient(app) as client:
+        base = client.post("/api/solve", json={"problem": problem}).json()
+        problem["jobs"][0]["release"] = 4
+        variant = client.post("/api/solve", json={"problem": problem}).json()
+        saved = client.post("/api/comparisons", json={"base_id": base["id"], "variant_id": variant["id"]}).json()
+        record = client.get("/api/records/" + saved["id"]).json()
+        assert record["kind"] == "comparison"
+        assert record["base_id"] == base["id"] and record["variant_id"] == variant["id"]
+        change, = record["changes"]
+        assert change["job"] == "frame"
+        assert change["base"]["end"] == 2 and change["variant"]["end"] == 6
+        assert change["base"]["tardiness"] == 0 and change["variant"]["tardiness"] == 4

@@ -40,6 +40,12 @@ def dantzig_solve(problem: dict, seconds: float = 10) -> dict:
 
 
 @mcp.tool()
+def dantzig_compare(base_id: str, variant_id: str, name: str | None = None) -> dict:
+    """Save differences between two calculations, including assignments, finish times and tardiness."""
+    return service.compare_runs(base_id, variant_id, name)
+
+
+@mcp.tool()
 def dantzig_records() -> list[dict]:
     """List persisted plans, runs, catalogs, configurations and exports with their family addresses."""
     return service.catalog()

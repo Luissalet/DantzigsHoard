@@ -491,17 +491,89 @@ function drawPlan(run) {
     : r.scope, "help"));
   return section;
 }
-function showRuns(value) {
+let comparisonBase = null;
+
+function drawComparison(record) {
+  const section = node("div");
+  section.append(node("h3", tr("Cambios entre escenarios", "Changes between scenarios")));
+  if (!record.changes.length) {
+    section.append(node("p", tr("Las asignaciones coinciden.", "The assignments match.")));
+    return section;
+  }
+  const wrap = node("div", undefined, "table-scroll");
+  wrap.tabIndex = 0;
+  wrap.setAttribute("role", "region");
+  wrap.setAttribute("aria-label", tr("Cambios por pedido", "Changes by job"));
+  const table = node("table");
+  const headings = table.createTHead().insertRow();
+  for (const title of [tr("Pedido", "Job"), tr("Base", "Baseline"), tr("Variante", "Variant")]) {
+    const th = node("th", title);
+    th.scope = "col";
+    headings.append(th);
+  }
+  const body = table.createTBody();
+  for (const change of record.changes) {
+    const row = body.insertRow();
+    row.insertCell().textContent = change.job;
+    for (const side of [change.base, change.variant]) {
+      row.insertCell().textContent = side
+        ? [
+            side.resource, tr("Fin", "Finish") + " " + side.end + " " + side.unit,
+            ...(side.tardiness === null ? [] : [tr("Retraso", "Lateness") + " " + side.tardiness + " " + side.unit]),
+          ].join(" · ")
+        : tr("Sin asignar", "Unscheduled");
+    }
+  }
+  wrap.append(table);
+  section.append(wrap);
+  return section;
+}
+
+function comparisonControls(run) {
+  const controls = node("div", undefined, "actions");
+  const base = node("button", tr("Usar como base", "Use as baseline"));
+  base.type = "button";
+  base.onclick = () => {
+    comparisonBase = run;
+    $("comparison").replaceChildren(comparisonControls(run));
+  };
+  controls.append(base);
+  if (!comparisonBase) return controls;
+  controls.append(node("p", tr("Base", "Baseline") + " · " + comparisonBase.name));
+  if (comparisonBase.id !== run.id) {
+    const compare = node("button", tr("Comparar con la base", "Compare with baseline"));
+    compare.type = "button";
+    compare.onclick = async () => {
+      compare.disabled = true;
+      const version = epoch;
+      try {
+        const saved = await api("/api/comparisons", { base_id: comparisonBase.id, variant_id: run.id });
+        if (version === epoch) await openRecord(saved.id);
+        await history();
+      } catch (error) {
+        message(error.message, true);
+      } finally {
+        compare.disabled = false;
+      }
+    };
+    controls.append(compare);
+  }
+  return controls;
+}
+
+function showRuns(value, comparison = null) {
   runs = value;
   $("results").hidden = false;
   $("plans").replaceChildren(...runs.map(drawPlan));
   $("comparison").replaceChildren();
+  if (comparison) $("comparison").append(drawComparison(comparison));
   const [a, b] = runs;
+  if (a && !b) $("comparison").append(comparisonControls(a));
   if (a?.result.schedule.length && b?.result.schedule.length) {
     $("comparison").append(
       node(
         "p",
-        tr(`Comparación: entregas → retraso ${a.result.weighted_tardiness}, fin ${a.result.makespan}; tiempo total → retraso ${b.result.weighted_tardiness}, fin ${b.result.makespan}. Unidad: ${a.result.unit}.`, `Comparison: due times → lateness ${a.result.weighted_tardiness}, finish ${a.result.makespan}. Total time → lateness ${b.result.weighted_tardiness}, finish ${b.result.makespan}. Unit: ${a.result.unit}.`),
+        tr(`Base: retraso ${a.result.weighted_tardiness}, fin ${a.result.makespan} ${a.result.unit}; variante: retraso ${b.result.weighted_tardiness}, fin ${b.result.makespan}. Unidad de la variante: ${b.result.unit}.`, `Baseline: lateness ${a.result.weighted_tardiness}, finish ${a.result.makespan} ${a.result.unit}. Variant: lateness ${b.result.weighted_tardiness}, finish ${b.result.makespan}. Variant unit: ${b.result.unit}.`),
       ),
     );
   }
@@ -527,6 +599,16 @@ async function calculate(compare = false) {
     if (epoch === version) {
       showRuns(results);
       setRecord(results.length === 1 ? { ...results[0], kind: "run" } : null);
+      if (compare) {
+        const saved = await api("/api/comparisons", {
+          base_id: results[0].id,
+          variant_id: results[1].id,
+          name: snapshot.name + " · " + tr("Comparación de prioridades", "Priority comparison"),
+        });
+        if (epoch !== version) return;
+        showRuns(results, saved);
+        setRecord({ ...saved, kind: "comparison" });
+      }
       message(tr("Cálculo guardado con sus condiciones originales.", "Run saved with its original inputs."));
     } else
       message(
@@ -566,7 +648,7 @@ async function history() {
   const target = $("history");
   try {
     const items = (await api("/api/records")).filter((item) =>
-      ["problem", "run", "export"].includes(item.kind),
+      ["problem", "run", "comparison", "export"].includes(item.kind),
     );
     if (revision !== historyRevision) return;
     if (!items.length) {
@@ -575,7 +657,7 @@ async function history() {
     }
     const labels = {
       problem: tr("Problema", "Problem"), run: tr("Cálculo", "Run"),
-      export: tr("Exportación", "Export"),
+      export: tr("Exportación", "Export"), comparison: tr("Comparación", "Comparison"),
     };
     target.replaceChildren(...items.map((item) => {
       const row = node("div", undefined, "history-row");
@@ -615,7 +697,7 @@ function setRecord(record, syncHash = true) {
   $("export-detail").hidden = kind !== "export";
   const defaultTitle = tr("Plan de trabajo", "Work plan");
   $("plan-heading").textContent = kind === "problem" ? record.name : defaultTitle;
-  $("results-heading").textContent = kind === "run" ? record.name : tr("Resultado", "Result");
+  $("results-heading").textContent = ["run", "comparison"].includes(kind) ? record.name : tr("Resultado", "Result");
   setRelated(kind === "export" ? null : record?.uri, record?.name);
 }
 
@@ -638,7 +720,7 @@ async function openRecord(id, type = "record") {
   const version = epoch;
   try {
     const record = await api("/api/records/" + encodeURIComponent(id));
-    const validKind = type === "export" ? record.kind === "export" : ["problem", "run"].includes(record.kind);
+    const validKind = type === "export" ? record.kind === "export" : ["problem", "run", "comparison"].includes(record.kind);
     if (!validKind) throw Object.assign(Error(), { status: 404 });
     if (revision !== openRevision || version !== epoch) return;
     if (record.kind === "export") {
@@ -646,6 +728,15 @@ async function openRecord(id, type = "record") {
       $("export-download").href = `/api/exports/${id}`;
       setRecord(record);
       arrive($("export-heading"), record.name);
+      return;
+    }
+    if (record.kind === "comparison") {
+      const pair = await Promise.all([record.base_id, record.variant_id].map(id => api("/api/records/" + encodeURIComponent(id))));
+      if (revision !== openRevision || version !== epoch) return;
+      install(pair[1].problem, { keepAddress: true });
+      showRuns(pair, record);
+      setRecord(record);
+      arrive($("results-heading"), record.name);
       return;
     }
     const { id: _id, kind, uri, ...input } = record;

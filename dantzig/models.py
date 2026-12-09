@@ -80,6 +80,12 @@ class SolveRequest(Record):
     seconds: float = Field(default=10, gt=0, allow_inf_nan=False)
 
 
+class CompareRequest(Record):
+    base_id: str
+    variant_id: str
+    name: str | None = None
+
+
 class ExportRequest(Record):
     document: dict | list[dict]
     kind: Literal["problem", "results"] = "problem"

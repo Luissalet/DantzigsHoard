@@ -11,7 +11,7 @@ from .solver import solve
 
 
 ADDRESS_TYPES = {"problem": "plan", "run": "run", "catalog": "catalog",
-                 "config_run": "configuration", "export": "export"}
+                 "config_run": "configuration", "comparison": "comparison", "export": "export"}
 
 
 def record_uri(kind, key):
@@ -91,6 +91,33 @@ def solve_problem(problem: dict, seconds: float = 10):
     request = SolveRequest(problem=problem, seconds=seconds)
     result = solve(request.problem, request.seconds)
     return save("run", {"name": request.problem.name, "problem": request.problem.model_dump(), "result": result})
+
+
+def compare_runs(base_id: str, variant_id: str, name: str | None = None):
+    """Persist the differences between two immutable calculations."""
+    base, variant = load(base_id), load(variant_id)
+    for run in (base, variant):
+        if run["kind"] != "run":
+            raise KeyError(run["id"])
+
+    def rows(run):
+        due = {job["id"]: job.get("due") for job in run["problem"]["jobs"]}
+        return {
+            row["job"]: {
+                **row, "unit": run["problem"]["unit"],
+                "tardiness": None if due[row["job"]] is None else max(0, row["end"] - due[row["job"]]),
+            }
+            for row in run["result"]["schedule"]
+        }
+
+    before, after = rows(base), rows(variant)
+    changes = [
+        {"job": job, "base": before.get(job), "variant": after.get(job)}
+        for job in dict.fromkeys([*before, *after])
+        if before.get(job) != after.get(job)
+    ]
+    title = name or f"{base['name']} → {variant['name']}"
+    return save("comparison", {"name": title, "base_id": base_id, "variant_id": variant_id, "changes": changes})
 
 
 def example():

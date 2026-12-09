@@ -5,7 +5,7 @@ import json
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 from . import family_related, knowledge, service
-from .models import Problem, SolveRequest, ExportRequest
+from .models import CompareRequest, Problem, SolveRequest, ExportRequest
 from .solver import VerificationError
 from .configurator.api import router as configurator_router
 from .hoard_link.copilot import install_copilot
@@ -79,6 +79,14 @@ def download(key: str):
         raise HTTPException(404, "Ese documento no es una exportación")
     return Response(json.dumps(record["document"], ensure_ascii=False, indent=2),
                     media_type="application/json", headers={"Content-Disposition": f'attachment; filename="{record["name"]}"'})
+
+
+@app.post("/api/comparisons")
+def compare(request: CompareRequest):
+    try:
+        return service.compare_runs(**request.model_dump())
+    except KeyError:
+        raise HTTPException(404, "No se encuentra uno de los cálculos")
 
 
 @app.post("/api/solve")

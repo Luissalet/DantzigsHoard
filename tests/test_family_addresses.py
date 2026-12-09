@@ -26,6 +26,7 @@ CASES = [
     (f"hoard://dantzig/run/{UUID}", None, f"/#/record/{UUID}"),
     (f"hoard://dantzig/catalog/{UUID}", None, f"/configurator#/catalog/{UUID}"),
     (f"hoard://dantzig/configuration/{UUID}", None, f"/configurator#/run/{UUID}"),
+    (f"hoard://dantzig/comparison/{UUID}", None, f"/#/record/{UUID}"),
     (f"hoard://dantzig/export/{UUID}", None, f"/#/export/{UUID}"),
 ]
 NOT_LINKED = ["hoard://dantzig/plan/a/b", "hoard://dantzig/unknown/c1"]
