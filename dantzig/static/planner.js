@@ -486,6 +486,10 @@ function drawPlan(run) {
   table.append(tbody);
   wrap.append(table);
   section.append(wrap);
+  const csvLink = node("a", tr("Descargar secuencia CSV", "Download schedule CSV"));
+  csvLink.href = "/api/records/" + encodeURIComponent(run.id) + "/table.csv";
+  csvLink.download = "";
+  section.append(csvLink);
   section.append(node("p", lang === "en"
     ? "Integral times, indivisible jobs and one job at a time per resource."
     : r.scope, "help"));

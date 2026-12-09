@@ -39,6 +39,12 @@ def dantzig_solve(problem: dict, seconds: float = 10) -> dict:
     return service.solve_problem(problem, seconds)
 
 
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
+def dantzig_record_csv(record_id: str) -> dict:
+    """Get the CSV and relative download URL for a saved schedule or bill of materials."""
+    return service.record_csv(record_id)
+
+
 @mcp.tool()
 def dantzig_compare(base_id: str, variant_id: str, name: str | None = None) -> dict:
     """Save differences between two calculations, including assignments, finish times and tardiness."""

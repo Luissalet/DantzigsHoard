@@ -55,6 +55,7 @@ API del planificador: `GET /api/health`, `GET /api/example`, `POST /api/validate
 - `due` es una preferencia (el retraso positivo se multiplica por `weight`); `deadline` es obligatoria.
 - `family_change` es tiempo transcurrido, no una preparación que ocupe a un operario; puede transcurrir durante un cierre.
 - `unavailability: {"Torno": [{"start": 10, "end": 20}]}`: un pedido puede terminar a las 10 o empezar a las 20, pero no atravesar el cierre. Con horizonte explícito el calendario se recorta a él.
+- Descarga la secuencia de un cálculo o la lista de materiales del configurador como CSV. La descarga aparece en el resultado guardado.
 - Usa un cálculo como base y compáralo con otro para guardar los cambios de asignación, fin y retraso por pedido. Las comparaciones se vuelven a abrir desde el historial.
 - Para replanificar un compromiso, fija su recurso, su inicio o ambos en la tabla de pedidos. «Fijar y editar» trae la asignación de un cálculo guardado al borrador. El JSON admite `fixed_resource` y `fixed_start`. El cálculo mantiene esas condiciones al recolocar los pedidos libres.
 - No hay conversión de unidades: duraciones y fechas deben usar la misma unidad y el mismo origen temporal.

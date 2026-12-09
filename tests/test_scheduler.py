@@ -205,3 +205,20 @@ def test_comparison_reopens_two_calculations_with_job_differences(tmp_path, monk
         assert change["job"] == "frame"
         assert change["base"]["end"] == 2 and change["variant"]["end"] == 6
         assert change["base"]["tardiness"] == 0 and change["variant"]["tardiness"] == 4
+
+
+def test_saved_calculation_tables_download_as_csv(tmp_path, monkeypatch):
+    import csv
+
+    monkeypatch.setenv("DANTZIG_DATA", str(tmp_path))
+    with TestClient(app) as client:
+        run = client.post("/api/solve", json={"problem": example()}).json()
+        schedule = client.get("/api/records/" + run["id"] + "/table.csv")
+        assert schedule.headers["content-disposition"] == 'attachment; filename="schedule.csv"'
+        rows = list(csv.DictReader(schedule.content.decode("utf-8-sig").splitlines()))
+        assert {row["job"] for row in rows} == {row["job"] for row in run["result"]["schedule"]}
+        materials = client.post("/api/configurator/complete", json={"catalog_id": "batch-kit", "save": True}).json()
+        table = client.get("/api/records/" + materials["record_id"] + "/table.csv")
+        assert table.headers["content-disposition"] == 'attachment; filename="materials.csv"'
+        rows = list(csv.DictReader(table.content.decode("utf-8-sig").splitlines()))
+        assert [(row["qty"], row["total"]) for row in rows] == [("3", "285"), ("6", "10")]

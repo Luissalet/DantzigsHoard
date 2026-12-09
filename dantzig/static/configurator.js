@@ -288,6 +288,15 @@ function resultMarkup(result) {
   return "";
 }
 
+function materialsDownload(result, id) {
+  if (!result.bom) return;
+  const link = document.createElement("a");
+  link.textContent = tr("Descargar materiales CSV", "Download materials CSV");
+  link.href = "/api/records/" + encodeURIComponent(id) + "/table.csv";
+  link.download = "";
+  $("#out").append(link);
+}
+
 async function act(operation) {
   const revision = ++resultRevision;
   setAddress(null);
@@ -297,6 +306,7 @@ async function act(operation) {
     if (revision !== resultRevision) return;
     $("#out").innerHTML = resultMarkup(result);
     if (result.record_id && idPattern.test(result.record_id)) {
+      materialsDownload(result, result.record_id);
       setAddress("run", result.record_id, result.uri, catalog.name);
       void loadHistory();
     }
@@ -326,6 +336,7 @@ async function openSavedRun(id) {
     renderSlots();
     $("#state").textContent = "";
     $("#out").innerHTML = resultMarkup(saved.result);
+    materialsDownload(saved.result, id);
     setAddress("run", id, saved.uri, saved.catalog.name);
     arrive($("#out"), saved.catalog.name);
   } catch (error) {

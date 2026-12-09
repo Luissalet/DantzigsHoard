@@ -18,6 +18,8 @@ Los pedidos admiten `fixed_resource`, `fixed_start` o ambos. La validación y el
 
 Las comparaciones de escenarios conservan los dos cálculos y los cambios por pedido. Se crean desde el planificador, con `POST /api/comparisons` o con `dantzig_compare`.
 
+`dantzig_record_csv` y `GET /api/records/{id}/table.csv` devuelven la secuencia de un cálculo o la lista de materiales de una configuración guardada.
+
 ## Configurador (tarea1939)
 
 Herramientas: `dantzig_config_examples`, `dantzig_config_example`, `dantzig_config_save_catalog`, `dantzig_config_catalogs`, `dantzig_config_propagate`, `dantzig_config_complete`, `dantzig_config_repair`, `dantzig_config_explain`, `dantzig_config_verify`. Aceptan `catalog_id` (guardado o de ejemplo, p. ej. `drive-kit`) o `catalog` en línea y `selections` `{hueco: opción | null}`.

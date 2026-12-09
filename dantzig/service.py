@@ -1,5 +1,7 @@
 """Shared native application service used by both HTTP and MCP."""
 from pathlib import Path
+import csv
+import io
 import json
 import os
 import sqlite3
@@ -91,6 +93,33 @@ def solve_problem(problem: dict, seconds: float = 10):
     request = SolveRequest(problem=problem, seconds=seconds)
     result = solve(request.problem, request.seconds)
     return save("run", {"name": request.problem.name, "problem": request.problem.model_dump(), "result": result})
+
+
+def record_csv(key: str):
+    """Export a saved schedule or bill of materials with stable column names."""
+    record = load(key)
+    result = record.get("result") or {}
+    if record["kind"] == "run":
+        filename = "schedule.csv"
+        columns = ["job", "resource", "start", "end", "unit", "tardiness"]
+        due = {job["id"]: job.get("due") for job in record["problem"]["jobs"]}
+        rows = []
+        for row in sorted(result["schedule"], key=lambda row: (row["resource"], row["start"])):
+            target = due[row["job"]]
+            rows.append({**row, "unit": record["problem"]["unit"],
+                         "tardiness": None if target is None else max(0, row["end"] - target)})
+    elif record["kind"] == "config_run" and result.get("bom") is not None:
+        filename = "materials.csv"
+        columns = ["slot_label", "label", "qty", "unit_price", "total", "currency"]
+        bom = result["bom"]
+        rows = [{**line, "currency": bom["currency"]} for line in bom["lines"]]
+    else:
+        raise KeyError(key)
+    buffer = io.StringIO(newline="")
+    writer = csv.DictWriter(buffer, fieldnames=columns, extrasaction="ignore")
+    writer.writeheader()
+    writer.writerows(rows)
+    return {"filename": filename, "csv": buffer.getvalue(), "url": f"/api/records/{key}/table.csv"}
 
 
 def compare_runs(base_id: str, variant_id: str, name: str | None = None):

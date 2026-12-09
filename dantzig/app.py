@@ -81,6 +81,16 @@ def download(key: str):
                     media_type="application/json", headers={"Content-Disposition": f'attachment; filename="{record["name"]}"'})
 
 
+@app.get("/api/records/{key}/table.csv")
+def table_download(key: str):
+    try:
+        table = service.record_csv(key)
+    except KeyError:
+        raise HTTPException(404, "Este documento no tiene una tabla exportable")
+    return Response("﻿" + table["csv"], media_type="text/csv",
+                    headers={"Content-Disposition": f'attachment; filename="{table["filename"]}"'})
+
+
 @app.post("/api/comparisons")
 def compare(request: CompareRequest):
     try:
