@@ -6,6 +6,7 @@ const setRelated = relatedPanel();
 const setRecordActions = recordActions();
 
 const $ = (id) => document.getElementById(id);
+const searchText = text => text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase(lang);
 const node = (tag, text, cls) => {
   const e = document.createElement(tag);
   if (text !== undefined) e.textContent = text;
@@ -601,6 +602,13 @@ function drawCapacity(result, showSequence) {
 
 function sequenceFilters(resources, rows, table) {
   const panel = node("div", undefined, "sequence-filters");
+  const queryLabel = node("label", tr("Buscar pedido", "Find a job"), "sequence-query");
+  const query = node("input");
+  query.type = "search";
+  queryLabel.append(query);
+  const clear = node("button", tr("Quitar filtros", "Clear filters"));
+  clear.type = "button";
+  clear.hidden = true;
   const resourceLabel = node("label", tr("Recurso de la secuencia", "Schedule resource"));
   const resource = node("select");
   resource.append(new Option(tr("Todos los recursos", "All resources"), ""),
@@ -612,20 +620,32 @@ function sequenceFilters(resources, rows, table) {
   lateLabel.append(late, node("span", tr("Solo con retraso", "Late jobs only")));
   const state = node("p", undefined, "help");
   state.setAttribute("role", "status");
+  const includes = (row, term) => searchText(row.job).includes(term);
   function filter() {
+    const term = searchText(query.value.trim());
     let count = 0;
     for (const row of rows) {
-      row.element.hidden = Boolean(resource.value && row.resource !== resource.value) || (late.checked && !row.late);
+      row.element.hidden = !includes(row, term) || Boolean(resource.value && row.resource !== resource.value) ||
+        (late.checked && !row.late);
       if (!row.element.hidden) count++;
     }
     table.hidden = count === 0;
+    clear.hidden = !query.value.trim() && !resource.value && !late.checked;
     state.textContent = count
       ? tr(count + " de " + rows.length + " pedidos.", count + " of " + rows.length + " jobs.")
       : tr("No hay pedidos con estos filtros.", "No jobs match these filters.");
   }
   resource.onchange = late.onchange = filter;
-  panel.append(resourceLabel, lateLabel, state);
+  query.oninput = filter;
+  clear.onclick = () => {
+    query.value = resource.value = "";
+    late.checked = false;
+    filter();
+    query.focus();
+  };
+  panel.append(queryLabel, resourceLabel, lateLabel, clear, state);
   function show({ name = "", lateOnly = false }) {
+    query.value = "";
     resource.value = name;
     late.checked = lateOnly;
     filter();
@@ -633,6 +653,7 @@ function sequenceFilters(resources, rows, table) {
   }
   function reveal(row) {
     if (row.element.hidden) {
+      if (!includes(row, searchText(query.value.trim()))) query.value = "";
       if (resource.value && resource.value !== row.resource) resource.value = row.resource;
       if (late.checked && !row.late) late.checked = false;
       filter();
@@ -1034,14 +1055,13 @@ async function download(value, name) {
 let historyRevision = 0;
 let savedDocuments = null;
 
-const historyText = text => text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase(lang);
 
 function drawHistory() {
   if (!savedDocuments) return;
   const target = $("history");
-  const terms = historyText($("history-query").value).trim().split(/\s+/).filter(Boolean);
+  const terms = searchText($("history-query").value).trim().split(/\s+/).filter(Boolean);
   const items = savedDocuments.filter(item => {
-    const name = historyText(item.name);
+    const name = searchText(item.name);
     return terms.every(term => name.includes(term));
   });
   if (!items.length) {

@@ -408,6 +408,8 @@ tbody tr:last-child td {
 .job-link-status { overflow-wrap: anywhere; }
 .job-link-status:empty { display: none; }
 .sequence-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 14px; margin-block: 12px; }
+.sequence-query { flex: 0 1 14rem; min-inline-size: 0; }
+.sequence-query input { max-inline-size: 100%; }
 .sequence-filters select { max-inline-size: 100%; }
 .sequence-late { display: flex; align-items: center; gap: 6px; min-block-size: 36px; }
 .sequence-late input { inline-size: auto; }
