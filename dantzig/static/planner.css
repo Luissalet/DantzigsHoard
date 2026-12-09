@@ -79,6 +79,17 @@ h2 {
 p {
   line-height: 1.6;
 }
+#family-import {
+  margin-top: 12px;
+}
+
+.title h1,
+.section-title h2,
+.history-row > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .title,
 .section-title {
   display: flex;
@@ -393,6 +404,23 @@ footer {
   }
   .history-row {
     align-items: start;
+  }
+  .table-scroll:has(#jobs) {
+    scroll-padding-inline-start: 124px;
+  }
+  #jobs :is(th, td):first-child {
+    position: sticky;
+    inset-inline-start: 0;
+    z-index: 1;
+    background: var(--surface);
+    border-inline-end: 1px solid var(--line);
+  }
+  #jobs td:first-child:focus-within {
+    z-index: 2;
+  }
+  #record-actions > button,
+  .title .actions > :is(button, .file) {
+    min-block-size: 44px;
   }
   header {
     padding: 0 16px;

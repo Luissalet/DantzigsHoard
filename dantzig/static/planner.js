@@ -617,6 +617,7 @@ async function calculate(compare = false) {
         showRuns(results, saved);
         setRecord({ ...saved, kind: "comparison" });
       }
+      moveTo($("results-heading"));
       message(tr("Cálculo guardado con sus condiciones originales.", "Run saved with its original inputs."));
     } else
       message(
@@ -654,6 +655,9 @@ let historyRevision = 0;
 async function history() {
   const revision = ++historyRevision;
   const target = $("history");
+  if (!target.childElementCount) {
+    target.append(node("p", tr("Cargando documentos guardados…", "Loading saved documents…"), "help"));
+  }
   try {
     const items = (await api("/api/records")).filter((item) =>
       ["problem", "run", "comparison", "export"].includes(item.kind),
@@ -703,6 +707,11 @@ function setRecord(record, syncHash = true) {
   }
   $("record-error").hidden = true;
   $("export-detail").hidden = kind !== "export";
+  const editor = $("planner");
+  const results = $("results");
+  editor.hidden = !problem || kind === "export";
+  if (kind === "run" || kind === "comparison") editor.before(results);
+  else editor.after(results);
   const defaultTitle = tr("Plan de trabajo", "Work plan");
   $("plan-heading").textContent = kind === "problem" ? record.name : defaultTitle;
   $("results-heading").textContent = ["run", "comparison"].includes(kind) ? record.name : tr("Resultado", "Result");
@@ -733,6 +742,7 @@ async function openRecord(id, type = "record") {
     if (!validKind) throw Object.assign(Error(), { status: 404 });
     if (revision !== openRevision || version !== epoch) return;
     if (record.kind === "export") {
+      message("");
       $("export-heading").textContent = record.name;
       $("export-download").href = `/api/exports/${id}`;
       setRecord(record);
@@ -745,6 +755,7 @@ async function openRecord(id, type = "record") {
       install(pair[1].problem, { keepAddress: true });
       showRuns(pair, record);
       setRecord(record);
+      message("");
       arrive($("results-heading"), record.name);
       return;
     }
@@ -759,6 +770,7 @@ async function openRecord(id, type = "record") {
   } catch (error) {
     if (revision !== openRevision || version !== epoch) return;
     setRecord(null, false);
+    message("");
     documentError(error);
   }
 }
@@ -910,11 +922,13 @@ try {
       true,
     );
   }
-  install(restored || await api("/api/example"), { keepAddress: true });
-  if (wantedAtLoad) await openRecord(wantedAtLoad[2], wantedAtLoad[1]);
-  else {
+  if (wantedAtLoad) {
+    message(tr("Abriendo documento…", "Opening document…"));
+    await openRecord(wantedAtLoad[2], wantedAtLoad[1]);
+  } else {
     const project = new URLSearchParams(location.search).get("project");
     if (project) await importProject("hoard://atlas/project/" + project);
+    else install(restored || await api("/api/example"), { keepAddress: true });
   }
 } catch (error) {
   message(

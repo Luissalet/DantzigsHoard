@@ -35,7 +35,7 @@ The planner checks every returned schedule independently of the solver. Saved pr
 - `verify` checks `complete` and `repair` against independent exhaustive enumeration, with a limit of 250,000 combinations, and checks that `complete` keeps the fixed selections.
 - When the selections or the catalog change, the interface discards responses from earlier calculations so the current selection is kept.
 - `complete` and `repair` return `optimal`, `feasible`, `infeasible`, or `inconclusive`. A later stage that runs out of time preserves the best configuration found so far as `feasible`. `seconds` sets the search budget (10 by default). `verify` applies it separately to its completion and repair searches, and enumeration runs separately.
-- The interface opens example (`drive-kit`) and saved catalogs, edits catalog JSON, saves new catalogs, and records completion and repair runs. Both the planner and configurator screens are in Spanish.
+- The interface opens example (`drive-kit`) and saved catalogs, edits catalog JSON, saves new catalogs, and records completion and repair runs. The planner and configurator are available in Spanish and English.
 
 ## Running locally
 
@@ -84,6 +84,8 @@ The MCP stdio entry point is `python -m dantzig.mcp_server`. Discovery of its na
 | Configuration, calculation | `dantzig_config_propagate`, `dantzig_config_complete`, `dantzig_config_repair`, `dantzig_config_explain`, `dantzig_config_verify` |
 
 The manifest requests `constraint-scheduling`, `spec-driven-development`, and `verification-loop` from the family skill library. Manage them in the Hub's Skills tab. When the local shelf is populated, MCP includes the available skills in its instructions, offers `skill-<slug>` prompts, and adds `skills_list`, `skill_read`, `skills_library`, and `skills_assign`. `DANTZIG_DATA_DIR` selects the folder containing the skill shelf, which defaults to `data/` beside the manifest. Set `HOARD_SKILLS=0` to disable this MCP integration.
+
+The planner displays the result first when opening a saved calculation. On narrow screens, the job column stays visible while scrolling the editor table.
 
 ## Project structure
 
