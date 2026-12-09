@@ -1,11 +1,12 @@
 """Configurator service shared by HTTP and MCP: catalogs persisted next to scheduling records."""
 from __future__ import annotations
 
+from fractions import Fraction
 from typing import Any
 
 from .. import service as store
 from . import examples
-from .catalog import CatalogError, load_catalog
+from .catalog import CatalogError, exact_number, load_catalog
 from .solver import complete, explain, propagate, repair
 from .verify import MAX_ENUMERATION, space_size, verify_result
 
@@ -36,6 +37,45 @@ def get_catalog(key: str) -> dict[str, Any]:
     if rec.get("kind") != "catalog":
         raise KeyError(key)
     return rec
+
+
+def material_runs() -> list[dict]:
+    with store.connect() as db:
+        return [
+            {"id": key, "name": name, "created": created, "total": total, "currency": currency}
+            for key, name, created, total, currency in db.execute(
+                """SELECT id, json_extract(body, '$.catalog.name'), created,
+                          json_extract(body, '$.result.bom.total'), json_extract(body, '$.result.bom.currency')
+                   FROM records WHERE kind='config_run' AND json_type(body, '$.result.bom')='object'
+                   ORDER BY rowid DESC"""
+            )
+        ]
+
+
+def compare_materials(base_id: str, variant_id: str) -> dict:
+    sides, lines = [], []
+    for key in (base_id, variant_id):
+        record = store.load(key)
+        bom = record["result"].get("bom") if record["kind"] == "config_run" else None
+        if bom is None:
+            raise KeyError(key)
+        catalog = record["catalog"]
+        sides.append({"id": key, "uri": record["uri"], "name": catalog["name"], "batch_size": catalog.get("batch_size", 1),
+                      "total": bom["total"], "currency": bom["currency"]})
+        lines.append({line["slot"]: line for line in bom["lines"]})
+
+    base, variant = sides
+    same_currency = base["currency"] == variant["currency"]
+    delta = exact_number(Fraction(str(variant["total"])) - Fraction(str(base["total"]))) if same_currency else None
+    left, right = lines
+    changes = []
+    fields = ("option", "label", "qty", "unit_price", "total")
+    for slot in dict.fromkeys([*left, *right]):
+        before, after = left.get(slot), right.get(slot)
+        if before and after and same_currency and all(before[field] == after[field] for field in fields):
+            continue
+        changes.append({"slot": slot, "label": (after or before)["slot_label"], "base": before, "variant": after})
+    return {"base": base, "variant": variant, "total_delta": delta, "changes": changes}
 
 
 def _resolve(catalog: dict[str, Any] | None, catalog_id: str | None) -> tuple[dict[str, Any], str | None]:

@@ -391,3 +391,32 @@ def test_batch_uses_stock_and_material_totals_through_saved_catalog(tmp_path, mo
         assert result["bom"]["total"] == 295
         check = client.post("/api/configurator/verify", json=request)
         assert check.json()["agrees"] is True
+
+
+def test_compare_saved_material_batches(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from dantzig.app import app
+
+    monkeypatch.setenv("DANTZIG_DATA", str(tmp_path))
+    catalog = {"name": "Fictional bench assembly", "slots": [{"id": "frame", "options": [
+        {"id": "wood", "price": "1/3"}, {"id": "metal", "price": "3/2"},
+    ]}]}
+    with TestClient(app) as client:
+        def save(choice, batch):
+            reply = client.post("/api/configurator/complete", json={
+                "catalog": {**catalog, "batch_size": batch}, "selections": {"frame": choice}, "save": True,
+            })
+            reply.raise_for_status()
+            return reply.json()["record_id"]
+
+        base, variant = save("wood", 1), save("metal", 2)
+        assert [item["id"] for item in client.get("/api/configurator/material-runs").json()] == [variant, base]
+        response = client.get(f"/api/configurator/material-runs/{variant}/compare", params={"base_id": base})
+        response.raise_for_status()
+        result = response.json()
+        assert result["total_delta"] == "8/3"
+        assert result["base"]["batch_size"] == 1 and result["variant"]["batch_size"] == 2
+        change, = result["changes"]
+        assert change["base"]["option"] == "wood" and change["variant"]["option"] == "metal"
+        assert change["base"]["qty"] == 1 and change["variant"]["qty"] == 2

@@ -26,6 +26,7 @@ The planner checks every returned schedule independently of the solver. Saved pr
 
 **Configurator** (`/configurator`)
 
+- In a saved configuration, Compare materials shows the options, quantities and costs that differ from another configuration. It shows both totals and the difference when the currencies match.
 - Catalogs have required and optional slots, with prices, quantities, stock, and option attributes. Rules include `requires`, `excludes`, `compare` (attribute-to-attribute or attribute-to-constant comparisons, with a factor and offset), and `sum`. `stock_policy` defaults to `strict` and can be set to `ignore`.
 - Set the number of units per batch directly in the configurator or use `batch_size` in the catalog JSON editor. The default is 1. Stock checks and the bill of materials use the quantities required for the whole batch. Select the “Delta · 3 × X1” example to see how batch size affects the available options.
 - `propagate` shows which choices remain possible given the selections in other slots, which choices are forced, and whether the current selections fit. It returns `ok` or `inconclusive` and keeps options it could not rule out within the search budget.

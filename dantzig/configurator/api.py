@@ -72,6 +72,16 @@ def get_catalog(key: str):
     return saved
 
 
+@router.get("/api/configurator/material-runs")
+def material_runs():
+    return service.material_runs()
+
+
+@router.get("/api/configurator/material-runs/{key}/compare")
+def compare_materials(key: str, base_id: str):
+    return _guard(service.compare_materials, base_id, key)
+
+
 @router.post("/api/configurator/{operation}")
 def run(operation: Literal["propagate", "complete", "repair", "explain", "verify"], req: RunRequest):
     return _guard(service.run, operation, **req.model_dump())

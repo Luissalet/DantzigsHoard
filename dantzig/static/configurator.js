@@ -292,6 +292,84 @@ function resultMarkup(result) {
   return "";
 }
 
+function comparisonMarkup({ base, variant, total_delta, changes }) {
+  const title = tr("Configuración de referencia", "Reference configuration");
+  const current = tr("Configuración actual", "Current configuration");
+  const total = item => esc(fmt(item.total, item.currency)) + " · " +
+    esc(item.batch_size) + " " + tr("ud.", "units");
+  const summary = '<p><a href="#/run/' + esc(base.id) + '">' + title + '</a>: ' +
+    total(base) + "<br>" + current + ": " + total(variant) + "</p>";
+  const delta = total_delta == null ? "" : "<p>" + tr("Diferencia total", "Total difference") + ": " +
+    esc(fmt(total_delta, variant.currency)) + "</p>";
+  if (!changes.length) {
+    return summary + delta + "<p>" + tr("La lista de materiales coincide.", "The bill of materials is identical.") + "</p>";
+  }
+  function entry(line, currency) {
+    return line
+      ? esc(line.label) + " × " + esc(line.qty) + "<br>" + esc(fmt(line.total, currency))
+      : tr("Sin componente", "No component");
+  }
+  const lines = changes.map(change => '<tr><th scope="row">' + esc(change.label) + "</th><td>" +
+    entry(change.base, base.currency) + "</td><td>" + entry(change.variant, variant.currency) + "</td></tr>").join("");
+  return summary + delta + '<div class="material-diff"><table><thead><tr><th scope="col">' +
+    tr("Elemento", "Item") + '</th><th scope="col">' + tr("Referencia", "Reference") +
+    '</th><th scope="col">' + tr("Actual", "Current") +
+    "</th></tr></thead><tbody>" + lines + "</tbody></table></div>";
+}
+
+function materialsComparison(id) {
+  const panel = document.createElement("details");
+  panel.className = "material-comparison";
+  const heading = document.createElement("summary");
+  heading.textContent = tr("Comparar materiales", "Compare materials");
+  const label = document.createElement("label");
+  const select = document.createElement("select");
+  select.disabled = true;
+  label.append(tr("Configuración de referencia", "Reference configuration"), select);
+  const state = document.createElement("p");
+  state.setAttribute("role", "status");
+  const results = document.createElement("div");
+  let choicesLoaded = false;
+  let revision = 0;
+  panel.ontoggle = async () => {
+    if (!panel.open || choicesLoaded) return;
+    state.textContent = tr("Cargando configuraciones…", "Loading configurations…");
+    try {
+      const runs = (await api("/api/configurator/material-runs")).filter(run => run.id !== id);
+      choicesLoaded = true;
+      select.replaceChildren(new Option(tr("Elige una configuración", "Choose a configuration"), ""));
+      for (const run of runs) {
+        select.append(new Option([run.name, fmt(run.total, run.currency), run.created + " UTC"].join(" · "), run.id));
+      }
+      select.disabled = !runs.length;
+      state.textContent = runs.length ? "" : tr("Guarda otra configuración con materiales para compararlas.",
+        "Save another configuration with materials to compare them.");
+    } catch {
+      state.textContent = tr("No se pudieron cargar las configuraciones. Vuelve a abrir la comparación.",
+        "Could not load configurations. Reopen the comparison to retry.");
+    }
+  };
+  select.onchange = async () => {
+    const current = ++revision;
+    results.replaceChildren();
+    state.textContent = "";
+    if (!select.value) return;
+    state.textContent = tr("Comparando materiales…", "Comparing materials…");
+    try {
+      const query = new URLSearchParams({ base_id: select.value });
+      const result = await api("/api/configurator/material-runs/" + encodeURIComponent(id) + "/compare?" + query);
+      if (current !== revision) return;
+      results.innerHTML = comparisonMarkup(result);
+      state.textContent = "";
+    } catch {
+      if (current === revision) state.textContent = tr("No se pudieron comparar los materiales.",
+        "Could not compare materials.");
+    }
+  };
+  panel.append(heading, label, state, results);
+  return panel;
+}
+
 function materialsDownload(result, id) {
   if (!result.bom) return;
   const link = document.createElement("a");
@@ -306,6 +384,7 @@ function materialsDownload(result, id) {
     plan.textContent = tr("Planificar preparación", "Plan preparation");
     $("#out").append(plan);
   }
+  $("#out").append(materialsComparison(id));
 }
 
 async function act(operation) {

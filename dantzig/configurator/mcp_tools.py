@@ -51,7 +51,13 @@ def dantzig_config_verify(selections: dict | None = None, catalog_id: str | None
     return service.run("verify", catalog=catalog, catalog_id=catalog_id, selections=selections, objective=objective, seconds=seconds)
 
 
+def dantzig_config_compare_materials(base_id: str, variant_id: str) -> dict:
+    """Compare saved bills of materials by slot, quantity and cost, with a total difference when currencies match."""
+    return service.compare_materials(base_id, variant_id)
+
+
 TOOLS = [
+    dantzig_config_compare_materials,
     dantzig_config_examples,
     dantzig_config_example,
     dantzig_config_save_catalog,
