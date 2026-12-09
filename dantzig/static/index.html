@@ -99,6 +99,10 @@
             <button type="button" id="lot-receipt-refresh" hidden data-en="Read purchase receipts">Consultar recepciones de compras</button>
             <p id="lot-receipt-status" role="status" class="help"></p>
             <ul id="lot-receipt-lines" class="help"></ul>
+            <div class="lot-quantity-tools">
+              <label><input id="lot-shortages-only" type="checkbox"><span data-en="Only show shortages">Mostrar solo faltas</span></label>
+              <p id="lot-readiness" role="status" class="help"></p>
+            </div>
             <div id="lot-quantities" class="lot-quantities"></div>
             <div class="actions">
               <label><span data-en="Default arrival for pending material">Llegada por defecto del material pendiente</span><input id="lot-available-at" type="number" min="0" step="1" value="0" required></label>

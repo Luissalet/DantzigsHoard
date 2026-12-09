@@ -354,6 +354,30 @@ function lotInputs() {
     available_at: $("lot-available-at").valueAsNumber || 0 };
 }
 
+function updateLotReadiness() {
+  const rows = [...$("lot-quantities").children];
+  const onlyShortages = $("lot-shortages-only").checked;
+  let shortages = 0;
+  for (const row of rows) {
+    const input = row.querySelector("[data-line]");
+    const required = Number(row.dataset.required);
+    const available = input.valueAsNumber;
+    const tolerance = Number.EPSILON * Math.max(Math.abs(required), Math.abs(available));
+    const missing = !input.validity.valid || required - available > tolerance;
+    if (missing) shortages++;
+    row.hidden = onlyShortages && !missing && !row.contains(document.activeElement);
+  }
+  const status = $("lot-readiness");
+  const text = shortages ? tr(shortages + " de " + rows.length + " piezas pendientes",
+    shortages + " of " + rows.length + " parts pending")
+    : tr("Todas las piezas están cubiertas.", "All parts are covered.");
+  if (status.textContent !== text) status.textContent = text;
+}
+
+$("lot-shortages-only").onchange = updateLotReadiness;
+$("lot-quantities").oninput = updateLotReadiness;
+$("lot-quantities").addEventListener("focusout", () => queueMicrotask(updateLotReadiness));
+
 async function refreshLotDeliveries(lot, applyReservation = true, revealPending = false) {
   const available = await api(lotEndpoint(lot) + "handoffs");
   if (lot !== visibleLot) return;
@@ -388,6 +412,7 @@ async function refreshLotDeliveries(lot, applyReservation = true, revealPending 
     for (const input of $("lot-quantities").querySelectorAll("input")) {
       if (reserved.has(input.dataset.line)) input.value = reserved.get(input.dataset.line);
     }
+    updateLotReadiness();
   }
   for (const [operation, form] of [["reserve_inventory", $("lot-reserve")], ["track_purchase_lines", $("lot-purchases")]]) {
     const latest = available.find(item => item.operation === operation);
@@ -414,6 +439,7 @@ receiptRefresh.onclick = async () => {
     for (const input of $("lot-quantities").querySelectorAll("[data-line]")) {
       if (available.has(input.dataset.line)) input.value = available.get(input.dataset.line);
     }
+    updateLotReadiness();
     const number = new Intl.NumberFormat(lang);
     const date = new Intl.DateTimeFormat(lang, { dateStyle: "medium", timeStyle: "short" });
     const receiptShipments = new Set(lines.flatMap(line => (line.receipts || []).map(receipt => receipt.ref.uri)));
@@ -504,6 +530,7 @@ function renderLot(review) {
   $("lot-panel").hidden = !lot;
   $("save-lot-draft").hidden = !lotRecordId(lot);
   if (visibleLot === lot) return;
+  if (lotRecordId(visibleLot) !== lotRecordId(lot) || !lotRecordId(lot)) $("lot-shortages-only").checked = false;
   visibleLot = lot;
   if (!lot) return;
   $("lot-summary").textContent = tr("Unidades del lote: ", "Batch quantity: ") + lot.quantity +
@@ -516,9 +543,10 @@ function renderLot(review) {
   const available = review?.available || Object.fromEntries((review?.shortages || [])
     .map(line => [line.line_id, line.available]));
   $("lot-available-at").value = review?.available_at ?? 0;
+  const number = new Intl.NumberFormat(lang);
   $("lot-quantities").replaceChildren(...lot.parts.map(part => {
     const required = part.quantity * lot.quantity;
-    const label = node("label", tr("Disponible para ", "Available for ") + part.line_id + " (" + required + " " + part.unit + ")");
+    const label = node("label", tr("Disponible para ", "Available for ") + part.line_id + " (" + number.format(required) + " " + part.unit + ")");
     const input = node("input");
     input.type = "number";
     input.min = "0";
@@ -528,6 +556,7 @@ function renderLot(review) {
     input.dataset.line = part.line_id;
     label.append(input);
     const line = node("div", undefined, "lot-material-line");
+    line.dataset.required = required;
     const source = referenceLink(part.part_ref, tr("Abrir pieza ", "Open part ") + part.line_id);
     const timing = node("label", tr("Llegada del resto", "Remaining material arrives"));
     const arrival = node("input");
@@ -541,6 +570,7 @@ function renderLot(review) {
     line.append(label, timing, source);
     return line;
   }));
+  updateLotReadiness();
   $("lot-state").textContent = "";
   $("lot-receipt-status").textContent = "";
   $("lot-receipt-lines").replaceChildren();
