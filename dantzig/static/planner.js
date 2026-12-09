@@ -1,4 +1,4 @@
-import { arrive, lang, linkReadOnly, localize, moveTo, recordActions, relatedPanel, tr } from "./family-ui.js";
+import { arrive, lang, linkReadOnly, localize, moveTo, projectCsvAction, recordActions, relatedPanel, tr } from "./family-ui.js";
 
 localize();
 const setRelated = relatedPanel();
@@ -496,7 +496,7 @@ function drawPlan(run) {
   const csvLink = node("a", tr("Descargar secuencia CSV", "Download schedule CSV"));
   csvLink.href = "/api/records/" + encodeURIComponent(run.id) + "/table.csv";
   csvLink.download = "";
-  section.append(csvLink);
+  section.append(csvLink, projectCsvAction(run.id));
   section.append(node("p", lang === "en"
     ? "Integral times, indivisible jobs and one job at a time per resource."
     : r.scope, "help"));

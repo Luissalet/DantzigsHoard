@@ -1,4 +1,4 @@
-import { arrive, lang, linkReadOnly, localize, moveTo, recordActions, relatedPanel, tr } from "./family-ui.js";
+import { arrive, lang, linkReadOnly, localize, moveTo, projectCsvAction, recordActions, relatedPanel, tr } from "./family-ui.js";
 
 localize();
 const setRelated = relatedPanel();
@@ -296,7 +296,7 @@ function materialsDownload(result, id) {
   link.textContent = tr("Descargar materiales CSV", "Download materials CSV");
   link.href = "/api/records/" + encodeURIComponent(id) + "/table.csv";
   link.download = "";
-  $("#out").append(link);
+  $("#out").append(link, projectCsvAction(id));
 }
 
 async function act(operation) {

@@ -89,6 +89,12 @@ def dantzig_atlas_publish(record_id: str) -> dict:
     return atlas.publish_project(record_id)
 
 
+@mcp.tool()
+def dantzig_atlas_publish_csv(record_id: str) -> dict:
+    """Save a schedule or bill of materials CSV inside its Atlas project and return its file address."""
+    return atlas.publish_csv(record_id)
+
+
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=True))
 def dantzig_memory_status(record_id: str) -> dict:
     """Check whether the saved record has a card in central memory."""

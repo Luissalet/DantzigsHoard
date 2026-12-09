@@ -142,6 +142,39 @@ export function recordActions() {
   };
 }
 
+export function projectCsvAction(recordId) {
+  const block = document.createElement("div");
+  const button = document.createElement("button");
+  const status = document.createElement("span");
+  status.setAttribute("role", "status");
+  button.type = "button";
+  button.textContent = tr("Guardar CSV en Atlas", "Save CSV in Atlas");
+  button.onclick = async () => {
+    button.disabled = true;
+    status.textContent = tr(" Guardando\u2026", " Saving\u2026");
+    try {
+      const response = await fetch("/api/records/" + encodeURIComponent(recordId) + "/project/csv", { method: "POST" });
+      const result = response.ok && await response.json();
+      if (result?.ok) {
+        status.textContent = tr(" Guardado en Atlas. ", " Saved in Atlas. ") + result.uri;
+      } else if (result?.reason === "registration_pending") {
+        status.textContent = tr(" CSV escrito. Pulsa de nuevo para registrarlo.", " CSV written. Select Save again to register it.");
+      } else if (result?.reason === "edited") {
+        status.textContent = tr(" El CSV de Atlas fue editado.", " The CSV in Atlas has been edited.");
+      } else {
+        status.textContent = tr(" No se pudo guardar en Atlas.", " Could not save in Atlas.");
+      }
+    } catch {
+      status.textContent = tr(" No se pudo contactar con Atlas.", " Could not reach Atlas.");
+    } finally {
+      button.disabled = false;
+    }
+  };
+  block.className = "project-csv-action";
+  block.append(button, status);
+  return block;
+}
+
 export function relatedPanel() {
   const element = document.getElementById("related");
   const section = document.getElementById("related-section");

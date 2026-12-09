@@ -1,6 +1,8 @@
 """Exchange workshop references with the shared project app."""
 
-from pathlib import Path
+from hashlib import sha256
+from pathlib import Path, PurePosixPath
+from tempfile import NamedTemporaryFile
 from urllib.parse import quote, unquote
 
 from . import orders, service
@@ -71,3 +73,44 @@ def publish_project(record_id: str) -> dict:
         "project_id": project_id, "uri": record["uri"], "title": record["name"],
     })
     return {"ok": linked is not None, "uri": ATLAS_PROJECT + quote(project_id, safe="")}
+
+
+def publish_csv(record_id: str) -> dict:
+    table = service.record_csv(record_id)
+    project = publish_project(record_id)
+    if not project.get("uri"):
+        return {"ok": False}
+    project_id = unquote(project["uri"][len(ATLAS_PROJECT):])
+    folder = _call("atlas_location", {"project_id": project_id, "area": "hoard", "app": "dantzig"})
+    if not folder:
+        return {"ok": False}
+    data = table["csv"].encode("utf-8-sig")
+    stem = Path(table["filename"]).stem
+    fingerprint = sha256(data).hexdigest()[:12]
+    filename = f"{stem}-{record_id}-{fingerprint}.csv"
+    destination = Path(folder["path"]) / filename
+    staging = None
+    try:
+        if not destination.exists():
+            with NamedTemporaryFile(dir=destination.parent, suffix=".tmp", delete=False) as handle:
+                staging = Path(handle.name)
+                handle.write(data)
+            staging.replace(destination)
+        elif destination.read_bytes() != data:
+            return {"ok": False, "reason": "edited", "project_uri": project["uri"]}
+    except OSError:
+        return {"ok": False, "reason": "write_failed", "project_uri": project["uri"]}
+    finally:
+        if staging:
+            staging.unlink(missing_ok=True)
+
+    result = _call("atlas_file_register", {
+        "project_id": project_id,
+        "relative_path": PurePosixPath(folder["relative_path"], filename).as_posix(),
+        "app": "dantzig",
+        "request_id": "dantzig:csv:" + record_id + ":" + fingerprint,
+    })
+    if not result:
+        return {"ok": False, "reason": "registration_pending", "project_uri": project["uri"]}
+    file = result["file"]
+    return {"ok": True, "uri": file.get("uri") or ATLAS_FILE + quote(file["id"], safe=""), "project_uri": project["uri"]}

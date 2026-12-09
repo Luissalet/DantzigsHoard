@@ -116,6 +116,14 @@ def atlas_publish_project(key: str):
         raise HTTPException(404, "Este documento no se encuentra")
 
 
+@app.post("/api/records/{key}/project/csv")
+def atlas_publish_csv(key: str):
+    try:
+        return atlas.publish_csv(key)
+    except KeyError:
+        raise HTTPException(404, "Este documento no tiene una tabla exportable")
+
+
 @app.get("/api/records/{key}/memory")
 def memory_status(key: str):
     try:

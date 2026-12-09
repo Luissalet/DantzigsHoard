@@ -226,3 +226,36 @@ def test_atlas_csv_import_keeps_file_and_project_reference(client, monkeypatch, 
     saved = client.post("/api/problems", json=draft).json()
     assert client.post("/api/records/" + saved["id"] + "/project").json()["uri"] == "hoard://atlas/project/p1"
     assert links == [{"project_id": "p1", "uri": saved["uri"], "title": "Invented orders"}]
+
+
+def test_publish_saved_csv_to_its_project_is_repeatable(client, monkeypatch, tmp_path):
+    from pathlib import PurePosixPath
+
+    from dantzig import atlas
+
+    destination = tmp_path / "atlas"
+    destination.mkdir()
+    registered = []
+
+    def call(app, tool, args, *, timeout):
+        data = {}
+        if tool == "atlas_location":
+            assert args == {"project_id": "p1", "area": "hoard", "app": "dantzig"}
+            data = {"path": str(destination), "relative_path": "hoards/dantzig"}
+        elif tool == "atlas_file_register":
+            registered.append(args)
+            file = destination / PurePosixPath(args["relative_path"]).name
+            assert file.read_text(encoding="utf-8-sig").startswith("job,resource,start,end,unit,tardiness")
+            data = {"file": {"id": "csv1"}}
+        else:
+            assert tool == "atlas_family_reference_save"
+        return {"ok": True, "result": {"ok": True, **data}}
+
+    monkeypatch.setattr(atlas.family, "call", call)
+    problem = {**service.example(), "source_uri": "hoard://atlas/project/p1"}
+    run = client.post("/api/solve", json={"problem": problem}).json()
+    path = "/api/records/" + run["id"] + "/project/csv"
+    first, repeated = (client.post(path).json() for _ in range(2))
+    assert first == repeated == {"ok": True, "uri": "hoard://atlas/file/csv1", "project_uri": "hoard://atlas/project/p1"}
+    assert registered[0] == registered[1]
+    assert len(list(destination.iterdir())) == 1

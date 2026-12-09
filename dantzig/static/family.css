@@ -22,3 +22,5 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+.project-csv-action { margin-block: 8px; overflow-wrap: anywhere; }
