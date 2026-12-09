@@ -159,8 +159,6 @@ export function projectCsvAction(recordId) {
         status.textContent = tr(" Guardado en Atlas. ", " Saved in Atlas. ") + result.uri;
       } else if (result?.reason === "registration_pending") {
         status.textContent = tr(" CSV escrito. Pulsa de nuevo para registrarlo.", " CSV written. Select Save again to register it.");
-      } else if (result?.reason === "edited") {
-        status.textContent = tr(" El CSV de Atlas fue editado.", " The CSV in Atlas has been edited.");
       } else {
         status.textContent = tr(" No se pudo guardar en Atlas.", " Could not save in Atlas.");
       }

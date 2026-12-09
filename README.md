@@ -56,7 +56,7 @@ API del planificador: `GET /api/health`, `GET /api/example`, `POST /api/validate
 - `family_change` es tiempo transcurrido, no una preparación que ocupe a un operario; puede transcurrir durante un cierre.
 - `unavailability: {"Torno": [{"start": 10, "end": 20}]}`: un pedido puede terminar a las 10 o empezar a las 20, pero no atravesar el cierre. Con horizonte explícito el calendario se recorta a él.
 - Importa CSV o JSON desde el planificador. La plantilla CSV usa una fila por pareja de pedido y recurso. Las columnas `pedido/recurso/duración` o `job/resource/duration` son obligatorias. Se admiten campos opcionales como entrega y precedencias, separadas por `|`.
-- Descarga la secuencia de un cálculo o la lista de materiales del configurador como CSV. Desde un resultado guardado puedes descargar el CSV o guardarlo como archivo registrado en el proyecto de Atlas.
+- Descarga la secuencia de un cálculo o la lista de materiales del configurador como CSV. Desde un resultado guardado puedes descargar el CSV o guardarlo como archivo registrado en el proyecto de Atlas. Si se ha editado el archivo en Atlas, la siguiente exportación guarda una copia nueva.
 - Usa un cálculo como base y compáralo con otro para guardar los cambios de asignación, fin y retraso por pedido. Las comparaciones se vuelven a abrir desde el historial.
 - Para replanificar un compromiso, fija su recurso, su inicio o ambos en la tabla de pedidos. «Fijar y editar» trae la asignación de un cálculo guardado al borrador. El JSON admite `fixed_resource` y `fixed_start`. El cálculo mantiene esas condiciones al recolocar los pedidos libres.
 - No hay conversión de unidades: duraciones y fechas deben usar la misma unidad y el mismo origen temporal.

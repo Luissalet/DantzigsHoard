@@ -1,6 +1,7 @@
 """Exchange workshop references with the shared project app."""
 
 from hashlib import sha256
+from itertools import count
 from pathlib import Path, PurePosixPath
 from tempfile import NamedTemporaryFile
 from urllib.parse import quote, unquote
@@ -87,17 +88,21 @@ def publish_csv(record_id: str) -> dict:
     data = table["csv"].encode("utf-8-sig")
     stem = Path(table["filename"]).stem
     fingerprint = sha256(data).hexdigest()[:12]
-    filename = f"{stem}-{record_id}-{fingerprint}.csv"
-    destination = Path(folder["path"]) / filename
+    base = f"{stem}-{record_id}-{fingerprint}"
     staging = None
     try:
-        if not destination.exists():
+        for index in count(1):
+            filename = base + (f"-{index}" if index > 1 else "") + ".csv"
+            destination = Path(folder["path"]) / filename
+            if destination.exists():
+                if destination.read_bytes() == data:
+                    break
+                continue
             with NamedTemporaryFile(dir=destination.parent, suffix=".tmp", delete=False) as handle:
                 staging = Path(handle.name)
                 handle.write(data)
             staging.replace(destination)
-        elif destination.read_bytes() != data:
-            return {"ok": False, "reason": "edited", "project_uri": project["uri"]}
+            break
     except OSError:
         return {"ok": False, "reason": "write_failed", "project_uri": project["uri"]}
     finally:
@@ -108,7 +113,7 @@ def publish_csv(record_id: str) -> dict:
         "project_id": project_id,
         "relative_path": PurePosixPath(folder["relative_path"], filename).as_posix(),
         "app": "dantzig",
-        "request_id": "dantzig:csv:" + record_id + ":" + fingerprint,
+        "request_id": "dantzig:csv:" + filename,
     })
     if not result:
         return {"ok": False, "reason": "registration_pending", "project_uri": project["uri"]}

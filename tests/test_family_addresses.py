@@ -246,7 +246,7 @@ def test_publish_saved_csv_to_its_project_is_repeatable(client, monkeypatch, tmp
             registered.append(args)
             file = destination / PurePosixPath(args["relative_path"]).name
             assert file.read_text(encoding="utf-8-sig").startswith("job,resource,start,end,unit,tardiness")
-            data = {"file": {"id": "csv1"}}
+            data = {"file": {"id": f"csv{len({entry['relative_path'] for entry in registered})}"}}
         else:
             assert tool == "atlas_family_reference_save"
         return {"ok": True, "result": {"ok": True, **data}}
@@ -258,4 +258,10 @@ def test_publish_saved_csv_to_its_project_is_repeatable(client, monkeypatch, tmp
     first, repeated = (client.post(path).json() for _ in range(2))
     assert first == repeated == {"ok": True, "uri": "hoard://atlas/file/csv1", "project_uri": "hoard://atlas/project/p1"}
     assert registered[0] == registered[1]
-    assert len(list(destination.iterdir())) == 1
+    original, = destination.iterdir()
+    original.write_text("Edited copy", encoding="utf-8")
+    new = client.post(path).json()
+    assert new["uri"] == "hoard://atlas/file/csv2"
+    assert client.post(path).json() == new
+    assert original.read_text(encoding="utf-8") == "Edited copy"
+    assert len(list(destination.iterdir())) == 2
