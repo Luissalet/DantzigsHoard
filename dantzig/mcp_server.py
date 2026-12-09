@@ -146,6 +146,12 @@ def dantzig_lot_readiness(draft: LotDraft) -> dict:
     return lots.readiness(draft)
 
 
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
+def dantzig_latest_lot_comparison(record_id: str) -> dict | None:
+    """Find the most recent saved material comparison of this individual lot."""
+    return lots.latest_comparison(record_id)
+
+
 @mcp.tool()
 def dantzig_repeat_lot(record_id: str, batch: LotRepeat) -> dict:
     """Create a new production batch from the saved workshop setup of an existing lot."""

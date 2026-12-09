@@ -44,15 +44,30 @@ def repeat_lot(key: str, request: LotRepeat) -> dict:
     new_key = str(uuid4())
     reference = {"uri": service.record_uri("problem", new_key), "revision": "1"}
     lot = plan["lot"]
-    original_origin = (lot.get("origin") or {}).get("uri")
-    sources = [*template.get("additional_sources", []), original_origin]
     repeated = {**template, "name": (request.name or "").strip() or template["name"],
-                "additional_sources": list(dict.fromkeys(source for source in sources if source)),
                 "lot": {**lot, "plan": reference, "origin": lot["plan"], "flow_id": new_key,
                         "quantity": request.quantity,
                         "requested_by": request.requested_by.isoformat() if request.requested_by else None}}
     with service.connect() as db:
         return service.insert_record(db, "problem", repeated, key=new_key)
+
+
+def latest_comparison(key: str) -> dict | None:
+    plan = original_plan(key)
+    with service.connect() as db:
+        row = db.execute("""
+            SELECT comparison.id, json_extract(comparison.body, '$.name'), comparison.created
+            FROM records AS comparison
+            JOIN records AS baseline ON baseline.id = json_extract(comparison.body, '$.base_id')
+            WHERE comparison.kind = 'comparison' AND baseline.kind = 'run'
+              AND json_type(comparison.body, '$.lot_review') = 'object'
+              AND json_extract(baseline.body, '$.problem.lot.plan.uri') = ?
+            ORDER BY comparison.rowid DESC LIMIT 1
+        """, (plan["uri"],)).fetchone()
+    if row is None:
+        return None
+    comparison_id, name, created = row
+    return {"id": comparison_id, "name": name, "created": created, "uri": service.record_uri("comparison", comparison_id)}
 
 
 def material_shortages(lot, available_by_line):

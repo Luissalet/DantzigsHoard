@@ -663,8 +663,11 @@ function renderLot(review) {
   const origin = $("lot-origin");
   origin.replaceChildren();
   origin.hidden = !lot.origin;
-  if (lot.origin) origin.append(referenceLink(lot.origin, tr("Abrir origen del lote", "Open lot source")),
-    " · " + tr("Revisión ", "Revision ") + lot.origin.revision);
+  if (lot.origin) {
+    const title = lot.origin.uri.startsWith("hoard://dantzig/plan/")
+      ? tr("Abrir lote anterior", "Open previous lot") : tr("Abrir origen del lote", "Open lot source");
+    origin.append(referenceLink(lot.origin, title), " · " + tr("Revisión ", "Revision ") + lot.origin.revision);
+  }
   const available = review?.available || Object.fromEntries((review?.shortages || [])
     .map(line => [line.line_id, line.available]));
   $("lot-only-available").checked = Boolean(review?.only_available);
@@ -1542,6 +1545,12 @@ function drawComparison(record, runs) {
     }
     section.append(materialImpact(record, lot, runs));
     const actions = node("div", undefined, "actions");
+    const lotId = lotRecordId(runs[0].problem.lot);
+    if (lotId) {
+      const original = node("a", tr("Volver al lote", "Back to lot"));
+      original.href = "#/record/" + encodeURIComponent(lotId);
+      actions.append(original);
+    }
     const report = node("a", tr("Descargar comparación (CSV)", "Download comparison (CSV)"));
     report.href = "/api/records/" + encodeURIComponent(record.id) + "/table.csv";
     report.download = "";
@@ -1778,6 +1787,30 @@ function routeRecord() {
 const wantedAtLoad = routeRecord();
 let current = "";
 let openRevision = 0;
+let latestComparisonRevision = 0;
+
+async function showLatestLotComparison(record) {
+  const panel = $("lot-latest-comparison");
+  const revision = ++latestComparisonRevision;
+  panel.hidden = record?.kind !== "problem" || lotRecordId(problem?.lot) !== record.id;
+  if (panel.hidden) return;
+  panel.textContent = tr("Buscando la última comparación…", "Finding the latest comparison…");
+  try {
+    const saved = await api(lotEndpoint(problem.lot) + "latest-comparison");
+    if (revision !== latestComparisonRevision) return;
+    if (saved) {
+      const link = node("a", tr("Abrir última comparación", "Open latest comparison"));
+      link.href = "#/record/" + encodeURIComponent(saved.id);
+      panel.replaceChildren(link);
+    } else {
+      panel.textContent = tr("Todavía no hay una comparación guardada.", "There is no saved comparison yet.");
+    }
+  } catch {
+    if (revision === latestComparisonRevision) {
+      panel.textContent = tr("No se pudo consultar la última comparación.", "Could not load the latest comparison.");
+    }
+  }
+}
 
 function setRecord(record, syncHash = true, job = null) {
   const kind = record?.kind;
@@ -1799,6 +1832,7 @@ function setRecord(record, syncHash = true, job = null) {
   $("results-heading").textContent = ["run", "comparison"].includes(kind) ? record.name : tr("Resultado", "Result");
   setRecordActions(record?.uri, { memory: kind !== "export", plan: kind === "problem" || kind === "run" });
   setRelated(kind === "export" ? null : record?.uri, record?.name);
+  void showLatestLotComparison(record);
 }
 
 window.addEventListener("hashchange", () => {

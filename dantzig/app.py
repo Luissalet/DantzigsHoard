@@ -122,6 +122,14 @@ def lot_working_draft(key: str, request: LotDraft | None = None):
         raise HTTPException(422, str(error))
 
 
+@app.get("/api/records/{key}/lot/latest-comparison")
+def latest_lot_comparison(key: str):
+    try:
+        return lots.latest_comparison(key)
+    except KeyError:
+        raise HTTPException(404, "Este plan no es el lote original")
+
+
 @app.post("/api/records/{key}/lot/repeat")
 def repeat_lot(key: str, request: LotRepeat):
     try:
