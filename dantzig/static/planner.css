@@ -229,6 +229,8 @@ section {
 #lot-deliveries form { margin-block: 10px; }
 #lot-deliveries form label { min-inline-size: 0; }
 #lot-delivery-links { overflow-wrap: anywhere; }
+#lot-delivery-links li { margin-block: 6px; }
+#lot-delivery-links :is(button, a) { margin-inline-start: 4px; }
 #lot-delivery-status:empty, #lot-delivery-links:empty { display: none; }
 #lot-state:empty, #lot-receipt-status:empty, #lot-receipt-lines:empty { display: none; }
 .duplicate-jobs { margin-block: 10px 12px; }

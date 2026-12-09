@@ -10,6 +10,9 @@ from .hoard_link import family
 from .models import FamilyRef, PartsDelivery, Problem
 
 
+LOT_DESTINATIONS = {"reserve_inventory": "homehoard", "track_purchase_lines": "hermes"}
+
+
 def canonical(value):
     return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
 
@@ -78,10 +81,11 @@ def outgoing_for_plan(key: str) -> list[dict]:
     with service.connect() as db:
         create_outbox(db)
         rows = db.execute(
-            "SELECT operation,arguments,response FROM lot_outbox WHERE plan_id=? ORDER BY rowid DESC", (key,)
+            "SELECT operation,request_id,arguments,response FROM lot_outbox WHERE plan_id=? ORDER BY rowid DESC", (key,)
         ).fetchall()
-    return [{"operation": operation, "payload": json.loads(args)["payload"], "response": json.loads(result)}
-            for operation, args, result in rows if result is not None]
+    return [{"operation": operation, "request_id": request_id, "payload": json.loads(args)["payload"],
+             "response": json.loads(result) if result is not None else {"status": "pending", "request_id": request_id}}
+            for operation, request_id, args, result in rows]
 
 
 def outgoing_lot(key: str):
@@ -99,7 +103,7 @@ def remote_result(app, tool, arguments):
     return failed(arguments["request_id"], "destination_unavailable", retryable=True)
 
 
-def send_lot(key, app, operation, lot, origin, payload):
+def send_lot(key, operation, lot, origin, payload):
     identity = canonical({"operation": operation, "origin": origin, "payload": payload})
     request_id = "dantzig:" + sha256(identity.encode("utf-8")).hexdigest()
     arguments = {"v": 1, "request_id": request_id, "flow_id": lot.get("flow_id") or key,
@@ -112,12 +116,30 @@ def send_lot(key, app, operation, lot, origin, payload):
             (key, operation, request_id, canonical(arguments)),
         ).rowcount
         previous = db.execute("SELECT response FROM lot_outbox WHERE request_id=?", (request_id,)).fetchone()[0]
+    return dispatch_lot(operation, arguments, previous, recover=not inserted)
+
+
+def resume_lot(key: str, request_id: str) -> dict:
+    with service.connect() as db:
+        create_outbox(db)
+        row = db.execute(
+            "SELECT operation,arguments,response FROM lot_outbox WHERE plan_id=? AND request_id=?", (key, request_id)
+        ).fetchone()
+    if row is None:
+        raise KeyError(request_id)
+    operation, arguments, previous = row
+    return dispatch_lot(operation, json.loads(arguments), previous, recover=True)
+
+
+def dispatch_lot(operation, arguments, previous, *, recover):
+    request_id = arguments["request_id"]
+    app = LOT_DESTINATIONS[operation]
     if previous:
         stored = json.loads(previous)
         if stored.get("status") == "done":
             return stored
 
-    recovered = None if inserted else remote_result(app, "family_delivery_get", {"request_id": request_id})
+    recovered = remote_result(app, "family_delivery_get", {"request_id": request_id}) if recover else None
     if recovered and recovered.get("status") in {"done", "pending"}:
         answer = recovered
     else:
@@ -133,7 +155,7 @@ def reserve(key: str, location: FamilyRef) -> dict:
     lot, origin = outgoing_lot(key)
     parts = [{**part, "part_ref": {k: v for k, v in part["part_ref"].items() if v is not None},
               "quantity": lots.demand(part["quantity"], lot["quantity"])} for part in lot["parts"]]
-    return send_lot(key, "homehoard", "reserve_inventory", lot, origin,
+    return send_lot(key, "reserve_inventory", lot, origin,
                     {"plan": origin, "parts": parts, "location": location.model_dump(exclude_none=True)})
 
 
@@ -150,7 +172,7 @@ def track_purchases(key: str, currency: str, order_ref: str) -> dict:
                           "quantity": quantity, "unit": part["unit"]})
     if not lines:
         return failed("", "no_missing_parts")
-    return send_lot(key, "hermes", "track_purchase_lines", lot, origin,
+    return send_lot(key, "track_purchase_lines", lot, origin,
                     {"lines": lines, "currency": currency, "order_ref": order_ref})
 
 

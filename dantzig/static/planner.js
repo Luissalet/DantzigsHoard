@@ -297,22 +297,34 @@ function lotEndpoint(lot) {
   return "/api/records/" + encodeURIComponent(lot.plan.uri.split("/").at(-1)) + "/lot/";
 }
 
-async function refreshLotDeliveries(lot, applyReservation = true) {
+async function refreshLotDeliveries(lot, applyReservation = true, revealPending = false) {
   const available = await api(lotEndpoint(lot) + "handoffs");
   if (lot !== visibleLot) return;
   deliveryLinks.replaceChildren();
   const receipts = available.filter(item => item.response.status === "done");
   receiptRefresh.hidden = !receipts.some(item => item.operation === "track_purchase_lines");
-  for (const { operation, response } of receipts) {
-    if (!response.result?.uri) continue;
+  let hasPending = false;
+  for (const { operation, request_id, response } of available) {
     const reserve = operation === "reserve_inventory";
-    const link = node("a", reserve ? tr("Abrir reserva de inventario", "Open inventory reservation")
-      : tr("Abrir seguimiento de compras", "Open purchase tracking"));
-    link.href = refHref(response.result);
+    const title = reserve ? tr("Reserva de inventario", "Inventory reservation") : tr("Seguimiento de compras", "Purchase tracking");
     const item = node("li");
-    item.append(link, " · " + tr("Revisión ", "Revision ") + response.result.revision);
+    if (response.status === "done" && response.result?.uri) {
+      const link = referenceLink(response.result, reserve ? tr("Abrir reserva de inventario", "Open inventory reservation")
+        : tr("Abrir seguimiento de compras", "Open purchase tracking"));
+      item.append(link, " · " + tr("Confirmado · Revisión ", "Confirmed · Revision ") + response.result.revision);
+    } else {
+      hasPending = true;
+      const pending = response.status === "pending";
+      item.append(node("strong", title), pending ? tr(" · Pendiente", " · Pending") : tr(" · Fallido", " · Failed"));
+      const button = node("button", pending ? tr("Consultar envío", "Check delivery") : tr("Reintentar envío", "Retry delivery"));
+      button.type = "button";
+      button.setAttribute("aria-label", button.textContent + " · " + title);
+      button.onclick = () => sendLotAction(lot, "handoffs/" + encodeURIComponent(request_id) + "/resume", {}, button, reserve);
+      item.append(" ", button);
+    }
     deliveryLinks.append(item);
   }
+  if (revealPending && hasPending) lotDeliveries.open = true;
   const reservation = receipts.find(item => item.operation === "reserve_inventory");
   if (reservation && applyReservation) {
     const reserved = new Map((reservation.response.details?.lines || []).map(line => [line.line_id, line.reserved]));
@@ -368,29 +380,36 @@ function deliveryMessage(answer) {
   return tr("No se pudo completar la entrega. Puedes reintentar.", "Could not complete the delivery. You can retry.");
 }
 
+async function sendLotAction(lot, path, fields, button, reserve) {
+  button.disabled = true;
+  deliveryState.textContent = tr("Enviando el lote…", "Sending the lot…");
+  try {
+    const answer = await api(lotEndpoint(lot) + path, fields);
+    if (lot !== visibleLot) return;
+    await refreshLotDeliveries(lot, reserve && answer.status === "done");
+    if (lot === visibleLot) deliveryState.textContent = deliveryMessage(answer);
+  } catch {
+    if (lot === visibleLot) deliveryState.textContent = deliveryMessage({ status: "failed" });
+  } finally {
+    button.disabled = false;
+  }
+}
+
 for (const [operation, form] of [["reserve", $("lot-reserve")], ["purchases", $("lot-purchases")]]) {
-  form.onsubmit = async event => {
+  form.onsubmit = event => {
     event.preventDefault();
-    const lot = visibleLot;
-    const button = form.querySelector("button");
-    button.disabled = true;
-    deliveryState.textContent = tr("Enviando el lote…", "Sending the lot…");
-    try {
-      const fields = Object.fromEntries(new FormData(form));
-      if (operation === "reserve" && fields.uri.includes("#")) {
-        const divider = fields.uri.indexOf("#");
-        fields.locator = decodeURIComponent(fields.uri.slice(divider + 1));
-        fields.uri = fields.uri.slice(0, divider);
+    const fields = Object.fromEntries(new FormData(form));
+    if (operation === "reserve" && fields.uri.includes("#")) {
+      const divider = fields.uri.indexOf("#");
+      const fragment = fields.uri.slice(divider + 1);
+      try {
+        fields.locator = decodeURIComponent(fragment);
+      } catch {
+        fields.locator = fragment;
       }
-      const answer = await api(lotEndpoint(lot) + operation, fields);
-      if (lot !== visibleLot) return;
-      await refreshLotDeliveries(lot, operation === "reserve" && answer.status === "done");
-      if (lot === visibleLot) deliveryState.textContent = deliveryMessage(answer);
-    } catch {
-      if (lot === visibleLot) deliveryState.textContent = deliveryMessage({ status: "failed" });
-    } finally {
-      button.disabled = false;
+      fields.uri = fields.uri.slice(0, divider);
     }
+    void sendLotAction(visibleLot, operation, fields, form.querySelector("button"), operation === "reserve");
   };
 }
 
@@ -446,7 +465,7 @@ function renderLot(review) {
   $("lot-reserve").reset();
   $("lot-purchases").reset();
   if (!lotDeliveries.hidden) {
-    void refreshLotDeliveries(lot, !review).catch(() => {
+    void refreshLotDeliveries(lot, !review, true).catch(() => {
       if (lot === visibleLot) deliveryState.textContent = tr("No se pudieron leer las entregas del lote.",
         "Could not read the lot's deliveries.");
     });

@@ -116,6 +116,14 @@ def lot_handoffs(key: str):
     return handoffs.outgoing_for_plan(key)
 
 
+@app.post("/api/records/{key}/lot/handoffs/{request_id}/resume")
+def resume_lot_handoff(key: str, request_id: str):
+    try:
+        return handoffs.resume_lot(key, request_id)
+    except KeyError:
+        raise HTTPException(404, "Este plan no tiene esa entrega")
+
+
 @app.post("/api/records/{key}/lot/reserve")
 def reserve_lot(key: str, location: FamilyRef):
     try:

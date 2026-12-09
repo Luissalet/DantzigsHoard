@@ -496,3 +496,42 @@ def test_lot_uses_received_purchase_quantities_once_per_shipment(client, monkeyp
         {"line_id": "case", "unit": "unit", "received": 1.0, "pending": 1.0, "reserved": 4, "available": 5.0},
     ]
     assert queries == ["parcel-b", "parcel-a"]
+
+
+def test_lot_resumes_a_failed_send_with_its_original_material_quantities(client, monkeypatch):
+    item = {"uri": "hoard://shannon/design/fixture", "revision": "2"}
+    plan = client.post("/api/family/plan_from_parts", json={
+        "v": 1, "request_id": "fixture-parts", "flow_id": "fixture", "origin": item, "scope": {"sphere": "work"},
+        "project": {"uri": "hoard://atlas/project/fixture", "revision": "1"},
+        "payload": {"quantity": 3, "requested_by": "2027-01-15",
+                    "parts": [{"line_id": "case", "part_ref": item, "quantity": 2, "unit": "unit"}]},
+    }).json()["result"]
+    key = plan["uri"].rsplit("/", 1)[-1]
+    path = "/api/records/" + key + "/lot/"
+    sent = []
+
+    def call(app, tool, args, *, timeout):
+        if tool == "family_delivery_get":
+            return {"ok": True, "result": {"status": "missing", "request_id": args["request_id"]}}
+        if tool == "reserve_inventory":
+            reserved = 4 if args["payload"]["location"]["uri"].endswith("/first") else 5
+            return {"ok": True, "result": {"status": "done", "details": {
+                "lines": [{"line_id": "case", "reserved": reserved, "missing": 6 - reserved, "unit": "unit"}],
+            }}}
+        sent.append(args)
+        if len(sent) == 1:
+            return {"ok": False}
+        return {"ok": True, "result": {"status": "done", "result": {
+            "uri": "hoard://hermes/shipment/fixture", "revision": "8",
+        }}}
+
+    monkeypatch.setattr("dantzig.handoffs.family.call", call)
+    client.post(path + "reserve", json={"uri": "hoard://homehoard/room/first", "revision": "1"}).raise_for_status()
+    failed = client.post(path + "purchases", json={"currency": "EUR", "order_ref": "original"}).json()
+    request_id = failed["request_id"]
+    assert client.get(path + "handoffs").json()[0]["request_id"] == request_id
+    client.post(path + "reserve", json={"uri": "hoard://homehoard/room/second", "revision": "1"}).raise_for_status()
+    resumed = client.post(path + "handoffs/" + request_id + "/resume").json()
+    assert resumed["result"]["revision"] == "8"
+    assert len(sent) == 2 and sent[0] == sent[1]
+    assert sent[1]["payload"]["lines"][0]["quantity"] == 2

@@ -110,6 +110,12 @@ def dantzig_lot_handoffs(record_id: str) -> list[dict]:
     return handoffs.outgoing_for_plan(record_id)
 
 
+@mcp.tool()
+def dantzig_resume_lot_handoff(record_id: str, request_id: str) -> dict:
+    """Recover or resend a lot delivery with the exact request and payload already stored for the plan."""
+    return handoffs.resume_lot(record_id, request_id)
+
+
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=True))
 def dantzig_lot_purchase_receipts(record_id: str) -> dict:
     """Read confirmed purchase receipts from linked shipments and combine quantities with inventory reservations."""

@@ -109,6 +109,8 @@
         </details>
         <details id="lot-deliveries" hidden>
           <summary data-en="Inventory and purchasing">Inventario y compras</summary>
+          <p id="lot-delivery-status" role="status" class="help"></p>
+          <ul id="lot-delivery-links"></ul>
           <form id="lot-reserve" class="actions">
             <label><span data-en="Inventory location address">Dirección de ubicación</span><input name="uri" placeholder="hoard://" required></label>
             <label><span data-en="Location revision">Revisión de ubicación</span><input name="revision" required></label>
@@ -119,8 +121,6 @@
             <label><span data-en="Currency">Moneda</span><input name="currency" value="EUR" required></label>
             <button type="submit" data-en="Track purchases">Seguir compras</button>
           </form>
-          <p id="lot-delivery-status" role="status" class="help"></p>
-          <ul id="lot-delivery-links"></ul>
         </details>
       </section>
       <form id="planner" hidden>
