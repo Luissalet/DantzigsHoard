@@ -415,9 +415,37 @@ receiptRefresh.onclick = async () => {
       if (available.has(input.dataset.line)) input.value = available.get(input.dataset.line);
     }
     const number = new Intl.NumberFormat(lang);
-    list.replaceChildren(...lines.map(line => node("li", line.line_id + " · " +
-      tr("Recibido: ", "Received: ") + number.format(line.received) + " " + line.unit +
-      tr(" · Pendiente de compra: ", " · Still to receive: ") + number.format(line.pending) + " " + line.unit)));
+    const date = new Intl.DateTimeFormat(lang, { dateStyle: "medium", timeStyle: "short" });
+    const receiptShipments = new Set(lines.flatMap(line => (line.receipts || []).map(receipt => receipt.ref.uri)));
+    const targets = new Map(await Promise.all([...receiptShipments].map(async uri => {
+      const target = await api("/api/family/open?" + new URLSearchParams({ uri })).catch(() => null);
+      return [uri, target?.ok ? target.url : null];
+    })));
+    if (lot !== visibleLot) return;
+    list.replaceChildren(...lines.map(line => {
+      const row = node("li", line.line_id + " · " + tr("Recibido: ", "Received: ") +
+        number.format(line.received) + " " + line.unit + tr(" · Pendiente de compra: ", " · Still to receive: ") +
+        number.format(line.pending) + " " + line.unit);
+      if (line.receipts?.length) {
+        const receipts = node("ul");
+        for (const receipt of line.receipts) {
+          const item = node("li");
+          const timestamp = date.format(new Date(receipt.received_at));
+          const label = [tr("Recepción", "Receipt"), timestamp, receipt.order_ref].filter(Boolean).join(" · ");
+          const target = targets.get(receipt.ref.uri);
+          const link = target && receipt.path ? node("a", label) : referenceLink(receipt.ref, label);
+          if (target && receipt.path) {
+            link.href = new URL(receipt.path, target).href;
+            link.target = "_blank";
+            link.rel = "noopener";
+          }
+          item.append(link, " · " + number.format(receipt.quantity) + " " + line.unit);
+          receipts.append(item);
+        }
+        row.append(receipts);
+      }
+      return row;
+    }));
     status.textContent = unread.length
       ? tr("Hay envíos que no se han podido consultar.", "Some shipments could not be read.")
       : shipments.length ? tr("Disponibilidad actualizada.", "Availability updated.")

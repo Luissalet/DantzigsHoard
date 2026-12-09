@@ -209,7 +209,7 @@ def purchase_receipts(key: str) -> dict:
                 shipments.setdefault(uri, ref)
                 shipment_lines.setdefault(uri, set()).update(line["line_id"] for line in entry["payload"]["lines"])
     parts = {part["line_id"]: part for part in lot["parts"]}
-    received, pending, unread = {}, {}, []
+    received, pending, receipts_by_line, unread = {}, {}, {}, []
     for uri, ref in shipments.items():
         reply = family.call("hermes", "shipment_purchase_lines", {"shipment": unquote(uri[len(prefix):])}, timeout=8.0)
         result = reply.get("result") if reply.get("ok") else None
@@ -217,6 +217,7 @@ def purchase_receipts(key: str) -> dict:
         if not isinstance(order, dict) or order.get("origin", {}).get("uri") != origin["uri"]:
             unread.append(ref)
             continue
+        matched = set()
         for line in order.get("lines", []):
             line_id = line.get("line_id")
             part = parts.get(line_id)
@@ -225,11 +226,25 @@ def purchase_receipts(key: str) -> dict:
             item = line.get("item") or {}
             if any(item.get(field) != part["part_ref"].get(field) for field in ("uri", "revision", "locator")):
                 continue
+            matched.add(line_id)
             received[line_id] = received.get(line_id, Decimal(0)) + Decimal(str(line["received"]))
             pending[line_id] = pending.get(line_id, Decimal(0)) + Decimal(str(line["pending"]))
+        for receipt in order.get("receipts", []):
+            address = {"uri": uri, "locator": "receipt:" + receipt["id"]}
+            quantities = {}
+            for line in receipt["lines"]:
+                line_id = line["line_id"]
+                if line_id in matched:
+                    quantities[line_id] = quantities.get(line_id, Decimal(0)) + Decimal(str(line["quantity"]))
+            for line_id, quantity in quantities.items():
+                receipts_by_line.setdefault(line_id, []).append({
+                    "ref": address, "quantity": float(quantity), "received_at": receipt["received_at"],
+                    "order_ref": order.get("order_ref"), "path": receipt.get("url"),
+                })
     lines = [{"line_id": line_id, "unit": parts[line_id]["unit"], "received": float(quantity),
               "pending": float(pending[line_id]), "reserved": reserved.get(line_id, 0),
-              "available": float(Decimal(str(reserved.get(line_id, 0))) + quantity)}
+              "available": float(Decimal(str(reserved.get(line_id, 0))) + quantity),
+              "receipts": sorted(receipts_by_line.get(line_id, []), key=lambda receipt: receipt["received_at"], reverse=True)}
              for line_id, quantity in received.items()]
     unread_lines = sorted({line for ref in unread for line in shipment_lines[ref["uri"]]})
     return {"lines": lines, "shipments": list(shipments.values()), "unread": unread, "unread_lines": unread_lines}

@@ -499,9 +499,12 @@ def test_lot_uses_received_purchase_quantities_once_per_shipment(client, monkeyp
         if tool == "shipment_purchase_lines":
             queries.append(args["shipment"])
             amount = 0.25 if args["shipment"] == "parcel-b" else 0.75
+            receipts = [{"id": "delivery-" + args["shipment"], "received_at": "2027-01-03T11:00:00+00:00",
+                         "url": "/shipments/#/envio/" + args["shipment"] + "?panel=purchase-lines&receipt=fixture",
+                         "lines": [{"line_id": "case", "quantity": amount}]}]
             return {"ok": True, "result": {"order": {"origin": plan, "lines": [
                 {"line_id": "case", "item": item, "received": amount, "pending": 1 - amount, "unit": "unit"},
-            ]}}}
+            ], "receipts": receipts}}}
         inventory = tool == "reserve_inventory"
         shipment = "parcel-b" if args["payload"].get("order_ref") == "third" else "parcel-a"
         ref = {"uri": "hoard://homehoard/collection/fixture" if inventory else "hoard://hermes/shipment/" + shipment,
@@ -517,9 +520,14 @@ def test_lot_uses_received_purchase_quantities_once_per_shipment(client, monkeyp
     response = client.get(path + "purchase-receipts")
     response.raise_for_status()
     assert response.json()["unread"] == []
-    assert response.json()["lines"] == [
-        {"line_id": "case", "unit": "unit", "received": 1.0, "pending": 1.0, "reserved": 4, "available": 5.0},
+    line = response.json()["lines"][0]
+    receipts = line.pop("receipts")
+    assert line == {"line_id": "case", "unit": "unit", "received": 1.0, "pending": 1.0, "reserved": 4, "available": 5.0}
+    assert [(entry["ref"], entry["quantity"]) for entry in receipts] == [
+        ({"uri": "hoard://hermes/shipment/parcel-b", "locator": "receipt:delivery-parcel-b"}, 0.25),
+        ({"uri": "hoard://hermes/shipment/parcel-a", "locator": "receipt:delivery-parcel-a"}, 0.75),
     ]
+    assert receipts[0]["path"] == "/shipments/#/envio/parcel-b?panel=purchase-lines&receipt=fixture"
     assert queries == ["parcel-b", "parcel-a"]
 
 
