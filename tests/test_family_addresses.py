@@ -408,3 +408,51 @@ def test_received_parts_persist_one_native_editable_plan(client):
     assert saved["lot"]["parts"][0]["part_ref"] == source
     assert saved["lot"]["quantity"] == 3 and saved["lot"]["requested_by"] == "2027-01-15"
     assert len(client.get("/api/records?kind=problem").json()) == 1
+
+
+def test_lot_handoffs_recover_reservation_and_track_only_outstanding_parts(client, monkeypatch):
+    delivered = {}
+    calls = []
+    part = {"uri": "hoard://vulcan/model/fixture", "locator": "part:case", "revision": "2"}
+    location = {"uri": "hoard://homehoard/room/fixture", "revision": "3"}
+    envelope = {"v": 1, "request_id": "fictional-intake-2", "flow_id": "fictional-lot", "origin": part,
+                "scope": {"sphere": "work", "project": "demo"},
+                "project": {"uri": "hoard://atlas/project/demo", "revision": "5"},
+                "payload": {"parts": [{"line_id": "case", "part_ref": part, "quantity": 2, "unit": "unit"}],
+                            "quantity": 3, "requested_by": "2027-01-15"}}
+
+    def call(app, tool, args, *, timeout):
+        calls.append((app, tool))
+        request_id = args["request_id"]
+        if tool == "family_delivery_get":
+            return {"ok": True, "result": delivered[request_id]}
+        assert args["v"] == 1 and args["flow_id"] == envelope["flow_id"]
+        assert args["scope"] == envelope["scope"] and args["project"] == envelope["project"]
+        assert args["origin"] == ref
+        if tool == "reserve_inventory":
+            assert (app, args["payload"]["location"], args["payload"]["plan"]) == ("homehoard", location, ref)
+            line, = args["payload"]["parts"]
+            assert line["quantity"] == 6 and line["part_ref"] == part
+            delivered[request_id] = {"status": "done", "request_id": request_id,
+                "result": {"uri": "hoard://homehoard/collection/fixture", "locator": "line:case", "revision": "4"},
+                "outputs": [], "details": {"lines": [{"line_id": "case", "reserved": 4, "missing": 2, "unit": "unit"}]}}
+            return {"ok": False}
+        assert app == "hermes" and tool == "track_purchase_lines"
+        assert args["payload"] == {"lines": [{"line_id": "case", "item": part, "quantity": 2, "unit": "unit"}],
+                                   "currency": "EUR", "order_ref": "PO-fixture"}
+        return {"ok": True, "result": {"status": "done", "request_id": request_id,
+                  "result": {"uri": "hoard://hermes/shipment/fixture", "locator": "line:case", "revision": "6"},
+                  "outputs": [], "details": {}}}
+
+    monkeypatch.setattr("dantzig.handoffs.family.call", call)
+    ref = client.post("/api/family/plan_from_parts", json=envelope).json()["result"]
+    path = "/api/records/" + ref["uri"].rsplit("/", 1)[-1] + "/lot/"
+    assert client.post(path + "reserve", json=location).json()["status"] == "failed"
+    reservation = client.post(path + "reserve", json=location).json()
+    assert reservation["result"]["revision"] == "4"
+    assert client.post(path + "reserve", json=location).json() == reservation
+    purchase = client.post(path + "purchases", json={"currency": "EUR", "order_ref": "PO-fixture"}).json()
+    assert purchase["result"]["revision"] == "6"
+    assert [entry["response"] for entry in client.get(path + "handoffs").json()] == [purchase, reservation]
+    assert calls == [("homehoard", "reserve_inventory"), ("homehoard", "family_delivery_get"),
+                     ("hermes", "track_purchase_lines")]

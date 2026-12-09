@@ -6,7 +6,7 @@ from typing import Literal
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 from . import atlas, family_related, handoffs, knowledge, lots, orders, service
-from .models import CompareRequest, DuplicateJobs, ExportRequest, ImportOrders, LotComparison, PartsDelivery, Problem, RecordReference, SolveRequest
+from .models import CompareRequest, DuplicateJobs, ExportRequest, FamilyRef, ImportOrders, LotComparison, PartsDelivery, Problem, PurchaseTracking, RecordReference, SolveRequest
 from .solver import VerificationError
 from .configurator.api import router as configurator_router
 from .hoard_link.copilot import install_copilot
@@ -109,6 +109,27 @@ def plan_from_parts(request: PartsDelivery):
 @app.get("/api/family/deliveries/{request_id}")
 def family_delivery_get(request_id: str):
     return handoffs.delivery_get(request_id)
+
+
+@app.get("/api/records/{key}/lot/handoffs")
+def lot_handoffs(key: str):
+    return handoffs.outgoing_for_plan(key)
+
+
+@app.post("/api/records/{key}/lot/reserve")
+def reserve_lot(key: str, location: FamilyRef):
+    try:
+        return handoffs.reserve(key, location)
+    except KeyError:
+        raise HTTPException(404, "Este plan no tiene un lote con proyecto")
+
+
+@app.post("/api/records/{key}/lot/purchases")
+def track_lot_purchases(key: str, request: PurchaseTracking):
+    try:
+        return handoffs.track_purchases(key, request.currency, request.order_ref)
+    except KeyError:
+        raise HTTPException(404, "Este plan no tiene un lote con proyecto")
 
 
 @app.post("/api/orders/duplicate")

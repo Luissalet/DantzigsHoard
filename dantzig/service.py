@@ -39,8 +39,8 @@ def connect(timeout=30):
         db.close()
 
 
-def insert_record(db, kind, body):
-    key = str(uuid.uuid4())
+def insert_record(db, kind, body, *, key=None):
+    key = key or str(uuid.uuid4())
     db.execute("INSERT INTO records(id,kind,body) VALUES(?,?,?)", (key, kind, json.dumps(body, ensure_ascii=False)))
     return {**body, "id": key, "uri": record_uri(kind, key)}
 

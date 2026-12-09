@@ -93,6 +93,24 @@ def family_delivery_get(request_id: str) -> dict:
 
 
 @mcp.tool()
+def dantzig_reserve_lot(record_id: str, location: FamilyRef) -> dict:
+    """Send the lot's material demand to inventory and save the response with the plan."""
+    return handoffs.reserve(record_id, location)
+
+
+@mcp.tool()
+def dantzig_track_lot_purchases(record_id: str, currency: str, order_ref: str) -> dict:
+    """Track the purchase lines for outstanding lot materials and save the resulting family reference."""
+    return handoffs.track_purchases(record_id, currency, order_ref)
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
+def dantzig_lot_handoffs(record_id: str) -> list[dict]:
+    """Read the outgoing delivery responses saved with a workshop plan."""
+    return handoffs.outgoing_for_plan(record_id)
+
+
+@mcp.tool()
 def dantzig_compare_lot(problem: dict, available: dict[str, float], available_at: Nonnegative = 0,
                         seconds: float = 10) -> dict:
     """Save a comparison of full material supply and a partial supply that becomes complete at a given instant."""

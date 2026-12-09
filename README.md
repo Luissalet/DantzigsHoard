@@ -74,6 +74,8 @@ API del planificador: `GET /api/health`, `GET /api/example`, `POST /api/validate
 
 ## Conexión con Faustus y Hoard Hub
 
+Desde un lote con proyecto, «Inventario y compras» permite reservar materiales y enviar las cantidades pendientes a seguimiento de compras. La reserva completa los valores de la comparación y la ficha conserva los enlaces de las entregas confirmadas.
+
 Los lotes recibidos desde otras aplicaciones aparecen como planes guardados con sus piezas, unidades, fecha solicitada y proyecto. Abre el lote e indica las duraciones de cada pedido para calcular.
 
 **Direcciones de familia.** «Buscar en la familia» (Ctrl+K) consulta la memoria central desde el planificador y el configurador. Los resultados abren su dirección exacta y los CSV de Atlas se pueden importar desde la lista. En el selector de archivos de Atlas, «Añadir pedidos al borrador» mantiene los pedidos, recursos y calendario existentes. Une los recursos por nombre, distingue los pedidos repetidos y conserva los enlaces de origen. Los valores del CSV se incorporan en las unidades del borrador y se indica si la unidad de importación difiere. Las direcciones de problemas, cálculos, comparaciones, catálogos, configuraciones y exportaciones llevan al elemento exacto. Abre un documento guardado para copiar su dirección o consultar «Relacionado en la familia». La consulta parte del nombre guardado en la esfera personal. Desde la ficha puedes consultar y publicar su referencia en la memoria central. Puedes iniciar un borrador desde un proyecto de Atlas, elegir un CSV registrado en un proyecto de Atlas o importar el archivo por su dirección y vincular el registro guardado a ese proyecto o crear uno si el registro no tiene origen.

@@ -28,6 +28,7 @@ class Lot(Record):
     quantity: int
     requested_by: str | None = None
     origin: FamilyRef | None = None
+    plan: FamilyRef | None = None
     project: FamilyRef | None = None
     scope: dict = Field(default_factory=lambda: {"sphere": "personal"})
     flow_id: str | None = None
@@ -47,6 +48,11 @@ class PartsDelivery(BaseModel):
     scope: dict
     project: FamilyRef
     payload: PartsPayload
+
+
+class PurchaseTracking(BaseModel):
+    currency: str
+    order_ref: str
 
 
 class Job(Record):

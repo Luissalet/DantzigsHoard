@@ -278,6 +278,85 @@ function recurringControls(resource, periods) {
 
 let visibleLot;
 const lotCompare = $("lot-compare");
+const lotDeliveries = $("lot-deliveries");
+const deliveryState = $("lot-delivery-status");
+const deliveryLinks = $("lot-delivery-links");
+
+function refHref(ref) {
+  return ref.locator ? ref.uri + "#" + encodeURIComponent(ref.locator) : ref.uri;
+}
+
+function lotEndpoint(lot) {
+  return "/api/records/" + encodeURIComponent(lot.plan.uri.split("/").at(-1)) + "/lot/";
+}
+
+async function refreshLotDeliveries(lot, applyReservation = true) {
+  const available = await api(lotEndpoint(lot) + "handoffs");
+  if (lot !== visibleLot) return;
+  deliveryLinks.replaceChildren();
+  const receipts = available.filter(item => item.response.status === "done");
+  for (const { operation, response } of receipts) {
+    if (!response.result?.uri) continue;
+    const reserve = operation === "reserve_inventory";
+    const link = node("a", reserve ? tr("Abrir reserva de inventario", "Open inventory reservation")
+      : tr("Abrir seguimiento de compras", "Open purchase tracking"));
+    link.href = refHref(response.result);
+    const item = node("li");
+    item.append(link, " · " + tr("Revisión ", "Revision ") + response.result.revision);
+    deliveryLinks.append(item);
+  }
+  const reservation = receipts.find(item => item.operation === "reserve_inventory");
+  if (reservation && applyReservation) {
+    const reserved = new Map((reservation.response.details?.lines || []).map(line => [line.line_id, line.reserved]));
+    for (const input of $("lot-quantities").querySelectorAll("input")) {
+      if (reserved.has(input.dataset.line)) input.value = reserved.get(input.dataset.line);
+    }
+  }
+  for (const [operation, form] of [["reserve_inventory", $("lot-reserve")], ["track_purchase_lines", $("lot-purchases")]]) {
+    const latest = available.find(item => item.operation === operation);
+    if (!latest) continue;
+    const fields = operation === "reserve_inventory"
+      ? { ...latest.payload.location, uri: refHref(latest.payload.location) } : latest.payload;
+    for (const field of operation === "reserve_inventory" ? ["uri", "revision"] : ["order_ref", "currency"]) {
+      if (!form.elements[field].value && fields[field]) form.elements[field].value = fields[field];
+    }
+  }
+}
+
+function deliveryMessage(answer) {
+  if (answer.status === "done") return tr("Entrega confirmada.", "Delivery confirmed.");
+  if (answer.status === "pending") return tr("Entrega pendiente. Vuelve a pulsar la acción para consultar el resultado.",
+    "Delivery pending. Select the action again to check the result.");
+  if (answer.code === "no_missing_parts") return tr("La reserva cubre todas las piezas.", "The reservation covers every part.");
+  return tr("No se pudo completar la entrega. Puedes reintentar.", "Could not complete the delivery. You can retry.");
+}
+
+for (const [operation, form] of [["reserve", $("lot-reserve")], ["purchases", $("lot-purchases")]]) {
+  form.onsubmit = async event => {
+    event.preventDefault();
+    const lot = visibleLot;
+    const button = form.querySelector("button");
+    button.disabled = true;
+    deliveryState.textContent = tr("Enviando el lote…", "Sending the lot…");
+    try {
+      const fields = Object.fromEntries(new FormData(form));
+      if (operation === "reserve" && fields.uri.includes("#")) {
+        const divider = fields.uri.indexOf("#");
+        fields.locator = decodeURIComponent(fields.uri.slice(divider + 1));
+        fields.uri = fields.uri.slice(0, divider);
+      }
+      const answer = await api(lotEndpoint(lot) + operation, fields);
+      if (lot !== visibleLot) return;
+      await refreshLotDeliveries(lot, operation === "reserve" && answer.status === "done");
+      if (lot === visibleLot) deliveryState.textContent = deliveryMessage(answer);
+    } catch {
+      if (lot === visibleLot) deliveryState.textContent = deliveryMessage({ status: "failed" });
+    } finally {
+      button.disabled = false;
+    }
+  };
+}
+
 
 function renderLot() {
   const lot = problem?.lot;
@@ -301,6 +380,17 @@ function renderLot() {
     return label;
   }));
   $("lot-state").textContent = "";
+  lotDeliveries.hidden = !lot.plan || !lot.project;
+  deliveryLinks.replaceChildren();
+  deliveryState.textContent = "";
+  $("lot-reserve").reset();
+  $("lot-purchases").reset();
+  if (!lotDeliveries.hidden) {
+    void refreshLotDeliveries(lot).catch(() => {
+      if (lot === visibleLot) deliveryState.textContent = tr("No se pudieron leer las entregas del lote.",
+        "Could not read the lot's deliveries.");
+    });
+  }
 }
 
 lotCompare.onsubmit = async event => {
@@ -1611,7 +1701,7 @@ try {
 }
 
 void history();
-for (const id of ["plans", "history", "export-detail", "notice", "comparison", "record-actions", "project-source"]) linkReadOnly($(id));
+for (const id of ["plans", "history", "export-detail", "notice", "comparison", "record-actions", "project-source", "lot-panel"]) linkReadOnly($(id));
 
 // The shared Faustus panel reads the actual draft, never a DOM approximation.
 window.hoardCopilot = {

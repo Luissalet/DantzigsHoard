@@ -5,8 +5,8 @@ from . import service
 from .models import LotComparison
 
 
-def demand(part, count):
-    return float(Decimal(str(part.quantity)) * count)
+def demand(quantity, count):
+    return float(Decimal(str(quantity)) * count)
 
 
 def compare(request: LotComparison) -> dict:
@@ -17,7 +17,7 @@ def compare(request: LotComparison) -> dict:
     original = request.problem.model_dump()
     missing = {}
     for part in lot.parts:
-        required = demand(part, lot.quantity)
+        required = demand(part.quantity, lot.quantity)
         available = request.available.get(part.line_id, required)
         shortfall = Decimal(str(required)) - Decimal(str(available))
         if shortfall > 0:

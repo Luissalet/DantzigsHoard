@@ -81,6 +81,8 @@ Interactive API documentation is at `/docs` and the schema is at `/openapi.json`
 
 ## Connecting to Faustus and Hoard Hub
 
+On a lot with a project, Inventory and purchasing reserves materials and sends outstanding quantities for purchase tracking. The reservation fills the comparison inputs, and the lot retains links to confirmed deliveries.
+
 Incoming family lots appear as saved plans with their parts, units, requested date, and project. Open the lot and enter each job's durations to calculate.
 
 **Family addresses.** Search across the family (Ctrl+K) queries central memory from the planner and configurator. Results link to their exact records, and Atlas CSVs can be imported from the list. In the Atlas file picker, Add orders to draft preserves existing jobs, resources and calendar. It matches resources by name, distinguishes repeated job IDs and keeps the source links. CSV values are added in draft units, and a message flags any difference in the import unit. Addresses for saved problems, calculations, comparisons, catalogs, configurations and exports open the exact record. Open a saved item to copy its address or browse related items across the family. Related searches use the saved title in the personal sphere. From the record you can check and publish its reference in central memory. Start a draft from an Atlas project, choose a registered CSV from an Atlas project or import it by address, or link a saved record to an existing or newly created project.
