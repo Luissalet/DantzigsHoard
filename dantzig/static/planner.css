@@ -351,7 +351,14 @@ tbody tr:last-child td {
   overflow: hidden;
   border-radius: 3px;
   min-width: 2px;
+  padding: 0;
+  border: 0;
 }
+.bar:is(:hover, :focus-visible), .plan tbody tr:focus {
+  outline: 2px solid var(--hoard-accent);
+  outline-offset: -2px;
+}
+.bar:nth-child(even):focus-visible { outline-color: var(--hoard-accent-ink); }
 .bar:nth-child(even) {
   background: var(--hoard-accent);
   color: var(--hoard-accent-ink);

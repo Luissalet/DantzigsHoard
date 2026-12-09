@@ -560,7 +560,15 @@ function sequenceFilters(resources, rows, table) {
     filter();
     moveTo(lateOnly ? late : resource);
   }
-  return { panel, show };
+  function reveal(row) {
+    if (row.element.hidden) {
+      if (resource.value && resource.value !== row.resource) resource.value = row.resource;
+      if (late.checked && !row.late) late.checked = false;
+      filter();
+    }
+    moveTo(row.element);
+  }
+  return { panel, show, reveal };
 }
 
 function replanControls(run) {
@@ -685,6 +693,7 @@ function drawPlan(run) {
   for (let i = 0; i <= 4; i++)
     ticks.append(node("span", String(Math.round((i * r.makespan) / 4))));
   timeline.append(ticks);
+  const bars = new Map();
   for (const resource of run.problem.resources) {
     const lane = node("div", undefined, "lane");
     lane.append(node("span", resource));
@@ -701,7 +710,10 @@ function drawPlan(run) {
     for (const row of r.schedule
       .filter((x) => x.resource === resource)
       .sort((a, b) => a.start - b.start)) {
-      const bar = node("span", row.job, "bar");
+      const bar = node("button", row.job, "bar");
+      bar.type = "button";
+      bar.setAttribute("aria-label", tr("Ver pedido ", "Show job ") + row.job);
+      bars.set(row.job, bar);
       bar.style.left = `${(100 * row.start) / r.makespan}%`;
       bar.style.width = `${(100 * (row.end - row.start)) / r.makespan}%`;
       bar.title = `${row.job}: ${row.start}–${row.end} ${r.unit}`;
@@ -735,6 +747,7 @@ function drawPlan(run) {
     (a, b) => a.start - b.start || a.job.localeCompare(b.job),
   )) {
     const tableRow = node("tr");
+    tableRow.tabIndex = -1;
     const due = dueByJob.get(row.job);
     const delay = due == null ? null : Math.max(0, row.end - due);
     for (const v of [
@@ -760,11 +773,12 @@ function drawPlan(run) {
     };
     tableRow.appendChild(node("td")).append(pin);
     tbody.append(tableRow);
-    sequence.push({ element: tableRow, resource: row.resource, late: delay > 0 });
+    sequence.push({ job: row.job, element: tableRow, resource: row.resource, late: delay > 0 });
   }
   table.append(tbody);
   wrap.append(table);
   const filters = sequenceFilters(run.problem.resources, sequence, wrap);
+  for (const row of sequence) bars.get(row.job).onclick = () => filters.reveal(row);
   section.append(filters.panel, wrap);
   if (r.summary) summary.after(drawCapacity(r, filters.show));
   const csvLink = node("a", tr("Descargar secuencia completa (CSV)", "Download full schedule (CSV)"));
