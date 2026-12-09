@@ -805,13 +805,15 @@ function drawPlan(run) {
   wrap.setAttribute("aria-label", tr("Tabla del resultado", "Result table"));
   const table = node("table");
   const header = node("tr");
-  for (const title of [tr("Pedido", "Job"), tr("Recurso", "Resource"), tr("Inicio", "Start"), tr("Fin", "End"), tr("Retraso", "Lateness"), tr("Replanificar", "Reschedule")])
+  for (const title of [tr("Pedido", "Job"), tr("Recurso", "Resource"), tr("Inicio", "Start"), tr("Fin", "End"), tr("Retraso", "Lateness"), tr("Acciones", "Actions")])
     header.append(node("th", title));
   const thead = node("thead");
   thead.append(header);
   table.append(thead);
   const tbody = node("tbody");
   const pinLabel = tr("Fijar y editar", "Pin and edit");
+  const linkStatus = node("p", undefined, "job-link-status help");
+  linkStatus.setAttribute("role", "status");
   const dueByJob = new Map(run.problem.jobs.map(job => [job.id, job.due]));
   const sequence = [];
   for (const row of [...r.schedule].sort(
@@ -819,6 +821,7 @@ function drawPlan(run) {
   )) {
     const tableRow = node("tr");
     tableRow.tabIndex = -1;
+    tableRow.dataset.job = row.job;
     const due = dueByJob.get(row.job);
     const delay = due == null ? null : Math.max(0, row.end - due);
     for (const v of [
@@ -842,7 +845,22 @@ function drawPlan(run) {
       moveTo($("jobs").tBodies[0].rows[index].querySelector("input"));
       message(tr("Pedido fijado en el borrador.", "Job fixed in the draft."));
     };
-    tableRow.appendChild(node("td")).append(pin);
+    const shareLabel = tr("Copiar dirección", "Copy address");
+    const share = node("button", shareLabel);
+    share.type = "button";
+    share.setAttribute("aria-label", shareLabel + " · " + row.job);
+    share.onclick = async () => {
+      const uri = run.uri + "#" + encodeURIComponent("job:" + row.job);
+      try {
+        await navigator.clipboard.writeText(uri);
+        linkStatus.textContent = tr("Dirección copiada: ", "Address copied: ") + row.job;
+      } catch {
+        linkStatus.textContent = uri;
+      }
+    };
+    const actions = node("div", undefined, "sequence-row-actions");
+    actions.append(pin, share);
+    tableRow.appendChild(node("td")).append(actions);
     tbody.append(tableRow);
     sequence.push({ job: row.job, element: tableRow, resource: row.resource, late: delay > 0 });
   }
@@ -850,7 +868,7 @@ function drawPlan(run) {
   wrap.append(table);
   const filters = sequenceFilters(run.problem.resources, sequence, wrap);
   for (const row of sequence) bars.get(row.job).onclick = () => filters.reveal(row);
-  section.append(filters.panel, wrap);
+  section.append(filters.panel, wrap, linkStatus);
   if (r.summary) summary.after(drawCapacity(r, filters.show));
   const csvLink = node("a", tr("Descargar secuencia completa (CSV)", "Download full schedule (CSV)"));
   csvLink.href = "/api/records/" + encodeURIComponent(run.id) + "/table.csv";
@@ -1076,16 +1094,18 @@ async function history() {
 $("history-query").oninput = drawHistory;
 
 function routeRecord() {
-  return /^#\/(record|export)\/([A-Za-z0-9-]{1,64})$/.exec(location.hash);
+  const match = /^#\/(record|export)\/([A-Za-z0-9-]{1,64})(?:\?(.*))?$/.exec(location.hash);
+  return match && { type: match[1], id: match[2], job: new URLSearchParams(match[3]).get("job") };
 }
 
 const wantedAtLoad = routeRecord();
 let current = "";
 let openRevision = 0;
 
-function setRecord(record, syncHash = true) {
+function setRecord(record, syncHash = true, job = null) {
   const kind = record?.kind;
   current = record ? `#/${kind === "export" ? "export" : "record"}/${record.id}` : "";
+  if (job && kind === "run") current += "?job=" + encodeURIComponent(job);
   if (syncHash && location.hash !== current) {
     window.history.replaceState(null, "", current || location.pathname + location.search);
   }
@@ -1105,7 +1125,7 @@ function setRecord(record, syncHash = true) {
 
 window.addEventListener("hashchange", () => {
   const route = routeRecord();
-  if (route && location.hash !== current) openRecord(route[2], route[1]);
+  if (route && location.hash !== current) openRecord(route.id, route.type, route.job);
   else if (!route && current) setRecord(null, false);
 });
 
@@ -1117,7 +1137,20 @@ function documentError(error) {
   moveTo($("record-error"));
 }
 
-async function openRecord(id, type = "record") {
+function arriveAtJob(job) {
+  const row = [...$("plans").querySelectorAll("tr[data-job]")].find(item => item.dataset.job === job);
+  if (row) {
+    arrive(row, job);
+    return true;
+  }
+  const index = problem.jobs.findIndex(item => item.id === job);
+  if (index < 0) return false;
+  showJobCard(index);
+  arrive($("jobs").tBodies[0].rows[index].querySelector("input"), job);
+  return true;
+}
+
+async function openRecord(id, type = "record", job = null) {
   const revision = ++openRevision;
   const version = epoch;
   try {
@@ -1148,8 +1181,12 @@ async function openRecord(id, type = "record") {
     if (revision !== openRevision || version !== epoch) return;
     install(clean, { keepAddress: true });
     if (kind === "run") showRuns([record]);
-    setRecord(record);
+    setRecord(record, true, job);
     message(tr("Documento recuperado. Puedes editar una nueva versión.", "Saved document opened. You can edit a new version."));
+    if (kind === "run" && job) {
+      if (arriveAtJob(job)) return;
+      message(tr("Este cálculo no tiene ese pedido.", "This run does not include that job."), true);
+    }
     arrive($(kind === "run" ? "results-heading" : "plan-heading"), record.name);
   } catch (error) {
     if (revision !== openRevision || version !== epoch) return;
@@ -1470,7 +1507,7 @@ try {
   }
   if (wantedAtLoad) {
     message(tr("Abriendo documento…", "Opening document…"));
-    await openRecord(wantedAtLoad[2], wantedAtLoad[1]);
+    await openRecord(wantedAtLoad.id, wantedAtLoad.type, wantedAtLoad.job);
   } else {
     const params = new URLSearchParams(location.search);
     const file = params.get("atlas_file");

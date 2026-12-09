@@ -80,6 +80,7 @@
   "x-family": {
     "open": [
       {"uri": "hoard://dantzig/plan/{id}", "path": "/#/record/{id}"},
+      {"uri": "hoard://dantzig/run/{id}", "locator": "job:{job}", "path": "/#/record/{id}?job={job}"},
       {"uri": "hoard://dantzig/run/{id}", "path": "/#/record/{id}"},
       {"uri": "hoard://dantzig/catalog/{id}", "path": "/configurator#/catalog/{id}"},
       {"uri": "hoard://dantzig/configuration/{id}", "path": "/configurator#/run/{id}"},

@@ -102,6 +102,13 @@ def remove_reference(key, address):
         return {"removed": cursor.rowcount > 0}
 
 
+def job_address(key: str, job: str) -> dict:
+    run = load(key)
+    if run["kind"] != "run" or not any(item["id"] == job for item in run["problem"]["jobs"]):
+        raise KeyError(key)
+    return {"job": job, "uri": run["uri"] + "#" + quote("job:" + job, safe="")}
+
+
 def record_name(key, kind):
     """Read the display name for a related-items question, without decoding the document."""
     with connect(timeout=0.5) as db:

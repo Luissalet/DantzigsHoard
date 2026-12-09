@@ -50,7 +50,7 @@ Campo opcional del problema: `unavailability: {recurso: [{start, end}]}`. Period
 
 Cada recurso admite cierres puntuales y series finitas en `recurring_unavailability` con `start`, `end`, `every` y `repetitions`. Las ocurrencias se cuentan desde el primer cierre. El editor, la API y MCP comparten el campo. Los resultados incluyen los cierres de la secuencia y descuentan su duración de la capacidad.
 
-Desde el resumen de un cálculo se puede filtrar la tabla de la secuencia por recurso o por pedidos con retraso. Cada barra del cronograma enfoca la fila de su pedido en la secuencia.
+Desde el resumen de un cálculo se puede filtrar la tabla de la secuencia por recurso o por pedidos con retraso. `dantzig_job_address` y `GET /api/records/{id}/job-address?job=...` devuelven un enlace de familia con el localizador `job:<identificador>`. Cada barra del cronograma enfoca la fila de su pedido en la secuencia.
 
 `dantzig_deadline_variant` y `POST /api/records/{id}/deadline-variant` guardan una variante de un cálculo inviable que convierte sus límites en entregas deseadas. `deadline_review` conserva la dirección original y los pedidos que rebasan el plazo.
 

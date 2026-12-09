@@ -24,6 +24,7 @@ UUID = "0b0e7c1e-5a52-4f4e-9c39-0d6c1d1f2a77"
 CASES = [
     (f"hoard://dantzig/plan/{UUID}", None, f"/#/record/{UUID}"),
     (f"hoard://dantzig/run/{UUID}", None, f"/#/record/{UUID}"),
+    (f"hoard://dantzig/run/{UUID}", "job:Bench A/#2", f"/#/record/{UUID}?job=Bench%20A%2F%232"),
     (f"hoard://dantzig/catalog/{UUID}", None, f"/configurator#/catalog/{UUID}"),
     (f"hoard://dantzig/configuration/{UUID}", None, f"/configurator#/run/{UUID}"),
     (f"hoard://dantzig/comparison/{UUID}", None, f"/#/record/{UUID}"),
@@ -110,7 +111,7 @@ def test_open_patterns_are_valid_for_the_hub(tmp_path):
     declared = _manifest()["x-family"]["open"]
     answer = _hub_resolve(tmp_path, [])
     assert answer["errors"] == [] and answer["patterns"] == len(declared) == len(CASES)
-    assert declared[0]["path"] == declared[1]["path"] == family_related.OPEN_PATH
+    assert [entry["path"] for entry in declared if not entry.get("locator")][:2] == [family_related.OPEN_PATH] * 2
 
 
 def test_each_uri_opens_the_exact_page(tmp_path):
@@ -119,6 +120,7 @@ def test_each_uri_opens_the_exact_page(tmp_path):
     for (uri, locator, path), res in zip(CASES, results):
         assert res["ok"] and res["exact"], (uri, res)
         assert res["url"] == "http://app.test" + path, (uri, locator, res["url"])
+        assert res["locator_used"] == bool(locator)
     for uri, res in zip(NOT_LINKED, results[len(CASES):]):
         assert res["exact"] is False and res["url"] == "http://app.test/", uri
 

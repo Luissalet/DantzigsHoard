@@ -403,6 +403,10 @@ tbody tr:last-child td {
 .replan-controls input { inline-size: 8rem; }
 .replan-controls [role="status"]:empty { display: none; }
 
+.sequence-row-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+.sequence-row-actions button { min-inline-size: 0; }
+.job-link-status { overflow-wrap: anywhere; }
+.job-link-status:empty { display: none; }
 .sequence-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 14px; margin-block: 12px; }
 .sequence-filters select { max-inline-size: 100%; }
 .sequence-late { display: flex; align-items: center; gap: 6px; min-block-size: 36px; }

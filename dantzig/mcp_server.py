@@ -99,6 +99,12 @@ def dantzig_record(record_id: str) -> dict:
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
+def dantzig_job_address(record_id: str, job: str) -> dict:
+    """Return the family address of a job in a saved calculation, including its exact locator."""
+    return service.job_address(record_id, job)
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
 def dantzig_references(record_id: str) -> list[dict]:
     """List references attached to a saved record, including their exact family addresses."""
     return service.list_references(record_id)

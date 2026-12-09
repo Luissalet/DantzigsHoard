@@ -55,6 +55,14 @@ def record(key: str):
     return saved
 
 
+@app.get("/api/records/{key}/job-address")
+def job_address(key: str, job: str):
+    try:
+        return service.job_address(key, job)
+    except KeyError:
+        raise HTTPException(404, "Este cálculo no tiene ese pedido")
+
+
 @app.get("/api/records/{key}/references")
 def record_references(key: str):
     try:
