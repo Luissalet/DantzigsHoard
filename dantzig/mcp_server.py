@@ -1,7 +1,7 @@
 """Static discovery; neither import nor tools/list opens the database."""
 from mcp.server.mcpserver import MCPServer
 from mcp_types import ToolAnnotations
-from . import atlas, knowledge, service
+from . import atlas, knowledge, orders, service
 from .hoard_link import family
 from .configurator.mcp_tools import register as register_configurator
 
@@ -37,6 +37,12 @@ def dantzig_save_problem(problem: dict) -> dict:
 def dantzig_solve(problem: dict, seconds: float = 10) -> dict:
     """Schedule alternative resources, release dates, deadlines, precedence, family changes and unavailability {resource:[{start,end}]}. Unavailable periods are half-open, jobs cannot cross them. Returns optimal/feasible/infeasible/unknown and persists the exact input with its result."""
     return service.solve_problem(problem, seconds)
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
+def dantzig_import_orders(text: str, name: str = "Pedidos") -> dict:
+    """Preview a planning problem from CSV rows with job/resource/duration and optional constraints."""
+    return orders.import_csv(text, name)
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))

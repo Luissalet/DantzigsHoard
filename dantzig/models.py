@@ -81,6 +81,11 @@ class SolveRequest(Record):
     seconds: float = Field(default=10, gt=0, allow_inf_nan=False)
 
 
+class ImportOrders(Record):
+    text: str
+    name: str = "Pedidos"
+
+
 class CompareRequest(Record):
     base_id: str
     variant_id: str

@@ -222,3 +222,21 @@ def test_saved_calculation_tables_download_as_csv(tmp_path, monkeypatch):
         assert table.headers["content-disposition"] == 'attachment; filename="materials.csv"'
         rows = list(csv.DictReader(table.content.decode("utf-8-sig").splitlines()))
         assert [(row["qty"], row["total"]) for row in rows] == [("3", "285"), ("6", "10")]
+
+
+def test_order_csv_import_becomes_a_solvable_problem(tmp_path, monkeypatch):
+    monkeypatch.setenv("DANTZIG_DATA", str(tmp_path))
+    sheet = (
+        "\ufeffPedido;Recurso;Duraci\u00f3n;Entrega;Despu\u00e9s\n"
+        "A;Bench 1;8;12;\n"
+        "A;Bench 2;5;;\n"
+        "B;Bench 1;3;15;A\n"
+    )
+    with TestClient(app) as client:
+        imported = client.post("/api/orders/import", json={"text": sheet, "name": "Invented order sheet"})
+        imported.raise_for_status()
+        problem = imported.json()
+        assert problem["jobs"][0]["durations"] == {"Bench 1": 8, "Bench 2": 5}
+        produced = client.post("/api/solve", json={"problem": problem}).json()["result"]["schedule"]
+        assert produced[0]["resource"] == "Bench 2"
+        assert produced[1]["start"] >= produced[0]["end"]

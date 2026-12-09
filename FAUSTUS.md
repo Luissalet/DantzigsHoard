@@ -18,6 +18,8 @@ Los pedidos admiten `fixed_resource`, `fixed_start` o ambos. La validación y el
 
 Las comparaciones de escenarios conservan los dos cálculos y los cambios por pedido. Se crean desde el planificador, con `POST /api/comparisons` o con `dantzig_compare`.
 
+`dantzig_import_orders` y `POST /api/orders/import` convierten un CSV de pedidos en un borrador de plan. La operación no guarda registros.
+
 `dantzig_record_csv` y `GET /api/records/{id}/table.csv` devuelven la secuencia de un cálculo o la lista de materiales de una configuración guardada.
 
 ## Configurador (tarea1939)

@@ -35,13 +35,14 @@
         <div class="actions">
           <button id="example" type="button"><span data-en="Load example">Cargar ejemplo</span></button
           ><label class="file"
-            ><span data-en="Import document">Importar documento</span><input
+            ><span data-en="Import CSV or JSON">Importar CSV o JSON</span><input
               id="import"
               type="file"
-              accept=".json,application/json"
+              accept=".csv,.json,text/csv,application/json"
           /></label>
         </div>
       </div>
+      <a href="/api/orders/template.csv" download data-en="Order CSV template">Plantilla CSV de pedidos</a>
       <details id="family-import">
         <summary><span data-en="Use an Atlas project">Usar un proyecto de Atlas</span></summary>
         <div class="actions">

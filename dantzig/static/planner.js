@@ -850,19 +850,30 @@ $("export-problem").onclick = () => download(problem, "dantzig-problema.json");
 $("export-run").onclick = () =>
   download(runs.length === 1 ? runs[0] : runs, "dantzig-resultados.json");
 $("refresh").onclick = () => history().catch((e) => message(e.message, true));
+async function importFile(file) {
+  if (/\.csv$/i.test(file.name)) {
+    const bytes = await file.arrayBuffer();
+    let text;
+    try {
+      text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    } catch {
+      text = new TextDecoder("windows-1252").decode(bytes);
+    }
+    return api("/api/orders/import", { text, name: file.name.slice(0, -4) });
+  }
+  const value = JSON.parse(await file.text());
+  const input = value.kind === "run" || value.result ? value.problem : value;
+  return api("/api/validate", Object.fromEntries(
+    Object.entries(input).filter(([key]) => !["id", "kind", "uri"].includes(key)),
+  ));
+}
+
 $("import").onchange = async (e) => {
   const file = e.target.files[0];
   if (!file) return;
   try {
     const version = epoch;
-    const value = JSON.parse(await file.text());
-    const input = value.kind === "run" || value.result ? value.problem : value;
-    const clean = await api(
-      "/api/validate",
-      Object.fromEntries(
-        Object.entries(input).filter(([k]) => !["id", "kind", "uri"].includes(k)),
-      ),
-    );
+    const clean = await importFile(file);
     if (version !== epoch) {
       message(
         tr("El borrador cambió durante la importación. Vuelve a importar para sustituirlo.", "The draft changed during import. Import again to replace it."),

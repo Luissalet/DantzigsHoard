@@ -4,8 +4,8 @@ from fastapi.responses import FileResponse, Response
 import json
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
-from . import atlas, family_related, knowledge, service
-from .models import CompareRequest, Problem, SolveRequest, ExportRequest
+from . import atlas, family_related, knowledge, orders, service
+from .models import CompareRequest, ExportRequest, ImportOrders, Problem, SolveRequest
 from .solver import VerificationError
 from .configurator.api import router as configurator_router
 from .hoard_link.copilot import install_copilot
@@ -52,6 +52,20 @@ def record(key: str):
         raise HTTPException(404, "No se encuentra ese documento")
     knowledge.observe(saved["uri"])
     return saved
+
+
+@app.get("/api/orders/template.csv")
+def orders_template():
+    return Response("\ufeff" + orders.TEMPLATE, media_type="text/csv",
+                    headers={"Content-Disposition": 'attachment; filename="orders.csv"'})
+
+
+@app.post("/api/orders/import")
+def import_orders(request: ImportOrders):
+    try:
+        return orders.import_csv(request.text, request.name)
+    except ValueError as error:
+        raise HTTPException(422, str(error))
 
 
 @app.post("/api/problems")
