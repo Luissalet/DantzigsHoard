@@ -147,7 +147,7 @@ def violations(cat: Catalog, asg: Assignment) -> list[str]:
         except CatalogError:
             out.append(f"__unknown__:{slot.id}")
             continue
-        if cat.stock_policy == "strict" and not opt.available():
+        if cat.stock_policy == "strict" and not opt.available(cat.batch_size):
             out.append(f"__stock__:{slot.id}:{v}")
     if out and any(x.startswith("__unknown__") for x in out):
         return out

@@ -18,6 +18,8 @@ Coordinación: dantzig1938 y1939, programa ecosystem1937. Investigación: E:/Dev
 
 Herramientas: `dantzig_config_examples`, `dantzig_config_example`, `dantzig_config_save_catalog`, `dantzig_config_catalogs`, `dantzig_config_propagate`, `dantzig_config_complete`, `dantzig_config_repair`, `dantzig_config_explain`, `dantzig_config_verify`. Aceptan `catalog_id` (guardado o de ejemplo, p. ej. `drive-kit`) o `catalog` en línea y `selections` `{hueco: opción | null}`.
 
+El catálogo admite `batch_size` para un lote de unidades idénticas. Las herramientas de propagación, completado, reparación y explicación calculan las existencias necesarias para el lote. El completado y la reparación devuelven sus cantidades y precios totales en la lista de materiales. `batch-kit` es un catálogo de ejemplo con un lote de tres unidades.
+
 Para un encargo de configurador: formular el catálogo como JSON (huecos, opciones con atributos, reglas requires/excludes/compare/sum), guardarlo, usar propagate mientras se elige, complete para cerrar, repair cuando el cliente pide algo imposible y explain para justificarlo. Con catálogos pequeños, verify demuestra el resultado por enumeración. El configurador se abre en `/configurator`.
 
 ## Integración de familia1941

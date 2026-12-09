@@ -94,7 +94,7 @@ class ConfigModel:
         self.guards: dict[str | tuple[str, str], cp_model.IntVar] = {}
         for slot in cat.slots:
             for o in slot.options:
-                if cat.stock_policy == "strict" and not o.available():
+                if cat.stock_policy == "strict" and not o.available(cat.batch_size):
                     g = self.m.NewBoolVar(f"__stock__:{slot.id}:{o.id}")
                     self.guards[slot.id, o.id] = g
                     self.m.Add(self.x[(slot.id, o.id)] == 0).OnlyEnforceIf(g)
@@ -244,7 +244,8 @@ def bom(cat: Catalog, asg: Assignment) -> dict[str, Any]:
         if v is NONE:
             continue
         o = slot.option(v)
-        line_total = o.price * o.qty
+        quantity = o.qty * cat.batch_size
+        line_total = o.price * quantity
         total += line_total
         lines.append(
             {
@@ -252,11 +253,11 @@ def bom(cat: Catalog, asg: Assignment) -> dict[str, Any]:
                 "slot_label": slot.label,
                 "option": o.id,
                 "label": o.label,
-                "qty": o.qty,
+                "qty": quantity,
                 "unit_price": _out(o.price),
                 "total": _out(line_total),
                 "stock": o.stock,
-                "available": o.available(),
+                "available": o.available(cat.batch_size),
                 "attrs": o.attrs,
             }
         )
@@ -274,7 +275,7 @@ def _explain_label(cat: Catalog, key: str | tuple[str, str]) -> dict[str, Any]:
         sid, oid = key
         o = cat.slot(sid).option(oid)
         return {"id": f"__stock__:{sid}:{oid}", "kind": "stock",
-                "label": f"Sin existencias: {o.label} ({o.stock} disponibles, necesita {o.qty})"}
+                "label": f"Sin existencias: {o.label} ({o.stock} disponibles, necesita {o.qty * cat.batch_size})"}
     r = cat.rule(key)
     return {"id": r.id, "kind": "rule", "type": r.type, "label": r.label}
 

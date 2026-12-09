@@ -45,8 +45,8 @@ class Option:
     qty: int = 1
     attrs: dict[str, Any] = field(default_factory=dict)
 
-    def available(self) -> bool:
-        return self.stock is None or self.stock >= self.qty
+    def available(self, batch_size: int = 1) -> bool:
+        return self.stock is None or self.stock >= self.qty * batch_size
 
 
 @dataclass
@@ -85,6 +85,7 @@ class Catalog:
     slots: list[Slot]
     rules: list[Rule]
     stock_policy: str = "strict"  # strict: unavailable options cannot be used
+    batch_size: int = 1
 
     def slot(self, sid: str) -> Slot:
         for s in self.slots:
@@ -109,6 +110,7 @@ class Catalog:
             "name": self.name,
             "currency": self.currency,
             "stock_policy": self.stock_policy,
+            **({"batch_size": self.batch_size} if self.batch_size != 1 else {}),
             "slots": [
                 {
                     "id": s.id,
@@ -239,6 +241,9 @@ def load_catalog(data: dict[str, Any]) -> Catalog:
     policy = data.get("stock_policy", "strict")
     if policy not in ("strict", "ignore"):
         raise CatalogError("stock_policy must be 'strict' or 'ignore'")
+    batch_size = _int(data.get("batch_size", 1), "batch_size")
+    if batch_size < 1:
+        raise CatalogError("batch_size must be >= 1")
     cat = Catalog(
         id=str(data.get("id") or "catalog"),
         name=str(data.get("name") or data.get("id") or "Catálogo"),
@@ -246,6 +251,7 @@ def load_catalog(data: dict[str, Any]) -> Catalog:
         slots=slots,
         rules=[],
         stock_policy=policy,
+        batch_size=batch_size,
     )
     rseen: set[str] = set()
     for i, r in enumerate(data.get("rules") or []):

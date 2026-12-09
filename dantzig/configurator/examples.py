@@ -89,4 +89,22 @@ def drive_kit() -> dict[str, Any]:
     }
 
 
-CATALOGS = {"drive-kit": drive_kit}
+def batch_kit() -> dict[str, Any]:
+    """Three identical assemblies with a cheaper option that cannot fill the batch."""
+    return {
+        "id": "batch-kit",
+        "name": "Delta · 3 × X1",
+        "batch_size": 3,
+        "slots": [
+            {"id": "drive", "label": "X1", "options": [
+                {"id": "d1", "label": "X1-A", "price": 80, "stock": 2},
+                {"id": "d2", "label": "X1-B", "price": 95, "stock": 3},
+            ]},
+            {"id": "mount", "label": "M2", "options": [
+                {"id": "m1", "label": "M2-A", "price": "5/3", "stock": 6, "qty": 2},
+            ]},
+        ],
+    }
+
+
+CATALOGS = {"drive-kit": drive_kit, "batch-kit": batch_kit}

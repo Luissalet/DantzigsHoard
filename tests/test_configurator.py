@@ -369,3 +369,25 @@ def test_verify_completion_rejects_replaced_fixed_selections(status):
 
     assert not verify_result(cat, result, "complete")["agrees"]
     assert verify_result(cat, dict(result, configuration={"frame": "short"}), "complete")["agrees"]
+
+
+def test_batch_uses_stock_and_material_totals_through_saved_catalog(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from dantzig.app import app
+
+    monkeypatch.setenv("DANTZIG_DATA", str(tmp_path))
+    with TestClient(app) as client:
+        sample = client.get("/api/configurator/examples/batch-kit").json()
+        saved = client.post("/api/configurator/catalogs", json=sample)
+        saved.raise_for_status()
+        request = {"catalog_id": saved.json()["id"]}
+        run = client.post("/api/configurator/complete", json=request)
+        run.raise_for_status()
+        result = run.json()
+        assert result["status"] == "optimal"
+        assert result["configuration"] == {"drive": "d2", "mount": "m1"}
+        assert [line["qty"] for line in result["bom"]["lines"]] == [3, 6]
+        assert result["bom"]["total"] == 295
+        check = client.post("/api/configurator/verify", json=request)
+        assert check.json()["agrees"] is True
