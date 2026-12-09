@@ -5,8 +5,8 @@ import json
 from typing import Literal
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
-from . import atlas, family_related, knowledge, orders, service
-from .models import CompareRequest, DuplicateJobs, ExportRequest, ImportOrders, Problem, RecordReference, SolveRequest
+from . import atlas, family_related, knowledge, lots, orders, service
+from .models import CompareRequest, DuplicateJobs, ExportRequest, ImportOrders, LotComparison, Problem, RecordReference, SolveRequest
 from .solver import VerificationError
 from .configurator.api import router as configurator_router
 from .hoard_link.copilot import install_copilot
@@ -242,6 +242,14 @@ def table_download(key: str):
         raise HTTPException(404, "Este documento no tiene una tabla exportable")
     return Response("﻿" + table["csv"], media_type="text/csv",
                     headers={"Content-Disposition": f'attachment; filename="{table["filename"]}"'})
+
+
+@app.post("/api/lots/compare")
+def compare_lot(request: LotComparison):
+    try:
+        return lots.compare(request)
+    except ValueError as error:
+        raise HTTPException(422, str(error))
 
 
 @app.post("/api/comparisons")

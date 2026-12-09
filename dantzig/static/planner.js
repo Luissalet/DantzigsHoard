@@ -276,7 +276,57 @@ function recurringControls(resource, periods) {
   return panel;
 }
 
+let visibleLot;
+const lotCompare = $("lot-compare");
+
+function renderLot() {
+  const lot = problem?.lot;
+  $("lot-panel").hidden = !lot;
+  if (visibleLot === lot) return;
+  visibleLot = lot;
+  if (!lot) return;
+  $("lot-summary").textContent = tr("Unidades del lote: ", "Batch quantity: ") + lot.quantity +
+    (lot.requested_by ? tr(" · Fecha solicitada: ", " · Requested date: ") + lot.requested_by : "");
+  $("lot-quantities").replaceChildren(...lot.parts.map(part => {
+    const required = part.quantity * lot.quantity;
+    const label = node("label", tr("Disponible para ", "Available for ") + part.line_id + " (" + required + " " + part.unit + ")");
+    const input = node("input");
+    input.type = "number";
+    input.min = "0";
+    input.step = "any";
+    input.required = true;
+    input.value = required;
+    input.dataset.line = part.line_id;
+    label.append(input);
+    return label;
+  }));
+  $("lot-state").textContent = "";
+}
+
+lotCompare.onsubmit = async event => {
+  event.preventDefault();
+  if (!formValid()) return;
+  const version = epoch;
+  const button = lotCompare.querySelector("button");
+  const state = $("lot-state");
+  button.disabled = true;
+  state.textContent = tr("Calculando los dos escenarios…", "Calculating both scenarios…");
+  try {
+    const available = Object.fromEntries([...$("lot-quantities").querySelectorAll("input")]
+      .map(input => [input.dataset.line, input.valueAsNumber]));
+    const comparison = await api("/api/lots/compare", { problem, available,
+      available_at: $("lot-available-at").valueAsNumber, seconds: Number($("seconds").value) });
+    if (version === epoch) await openRecord(comparison.id);
+    await history();
+  } catch (error) {
+    if (version === epoch) state.textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+};
+
 function render() {
+  renderLot();
   problem.unavailability ??= {};
   problem.recurring_unavailability ??= {};
   $("name").value = problem.name;
@@ -905,6 +955,14 @@ let comparisonBase = null;
 function drawComparison(record) {
   const section = node("div");
   section.append(node("h3", tr("Cambios entre escenarios", "Changes between scenarios")));
+  const lot = record.lot_review;
+  if (lot) {
+    section.append(node("h4", tr("Material completo y reserva parcial", "Full supply and partial reservation")));
+    const delta = value => value == null ? tr("sin diferencia medible", "no measurable difference")
+      : (value > 0 ? "+" : "") + value + " " + lot.unit;
+    section.append(node("p", tr("Finalización: ", "Completion: ") + delta(lot.finish_delta) +
+      tr(" · Retraso ponderado: ", " · Weighted lateness: ") + delta(lot.tardiness_delta)));
+  }
   if (!record.changes.length) {
     section.append(node("p", tr("Las asignaciones coinciden.", "The assignments match.")));
     return section;
@@ -1131,6 +1189,7 @@ function setRecord(record, syncHash = true, job = null) {
   }
   $("record-error").hidden = true;
   $("export-detail").hidden = kind !== "export";
+  $("lot-panel").hidden = kind === "export" || !problem?.lot;
   const editor = $("planner");
   const results = $("results");
   editor.hidden = !problem || kind === "export";

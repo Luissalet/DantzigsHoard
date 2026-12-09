@@ -361,3 +361,27 @@ def test_duplicate_jobs_shifts_times_and_remaps_only_the_selected_dependencies(t
         assert (pack["release"], pack["due"], pack["deadline"], pack["after"]) == (10, 16, 18, ["Cut (2)", "Setup"])
         assert updated["unavailability"] == draft["unavailability"]
         assert client.post("/api/solve", json={"problem": updated}).json()["result"]["status"] == "optimal"
+
+
+def test_lot_comparison_delays_only_material_shortages_and_respects_capacity(tmp_path, monkeypatch):
+    monkeypatch.setenv("DANTZIG_DATA", str(tmp_path))
+    problem = {
+        "name": "Fictional bench lot", "resources": ["Bench"],
+        "jobs": [{"id": "Frame", "material_line": "frame", "durations": {"Bench": 2}, "due": 5},
+                 {"id": "Pack", "durations": {"Bench": 1}, "after": ["Frame"]}],
+        "unavailability": {"Bench": [{"start": 4, "end": 7}]},
+        "lot": {"quantity": 3, "parts": [{"line_id": "frame", "quantity": 2, "unit": "unit",
+                                         "part_ref": {"uri": "hoard://shannon/design/fixture", "revision": "2"}}]},
+    }
+    with TestClient(app) as client:
+        response = client.post("/api/lots/compare", json={
+            "problem": problem, "available": {"frame": 4}, "available_at": 4,
+        })
+        response.raise_for_status()
+        result = response.json()
+        assert result["lot_review"]["finish_delta"] == 7
+        assert result["lot_review"]["tardiness_delta"] == 4
+        affected, = result["lot_review"]["affected"]
+        assert (affected["job"], affected["missing"]) == ("Frame", 2)
+        variant = client.get("/api/records/" + result["variant_id"]).json()
+        assert variant["result"]["schedule"][0]["start"] == 7

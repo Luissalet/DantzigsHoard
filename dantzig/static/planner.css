@@ -216,6 +216,13 @@ section {
   font-size: 13px;
   max-width: 100ch;
 }
+.lot-panel { margin-block: 18px; padding-block-start: 10px; border-block-start: 1px solid var(--line); }
+.lot-panel h2 { margin-block: 0 6px; }
+.lot-panel details { margin-block: 8px; }
+.lot-panel .actions { align-items: end; }
+.lot-quantities { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 8px; margin-block: 10px; }
+.lot-quantities input, #lot-available-at { max-inline-size: 10rem; }
+#lot-state:empty { display: none; }
 .duplicate-jobs { margin-block: 10px 12px; }
 .duplicate-options { margin-block: 8px; }
 .duplicate-jobs label:has(input[type="checkbox"]) { display: flex; align-items: center; gap: 8px; min-height: 34px; }

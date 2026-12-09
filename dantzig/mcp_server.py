@@ -3,9 +3,9 @@ from typing import Literal
 
 from mcp.server.mcpserver import MCPServer
 from mcp_types import ToolAnnotations
-from . import atlas, knowledge, orders, service
+from . import atlas, knowledge, lots, orders, service
 from .hoard_link import family
-from .models import Nonnegative
+from .models import LotComparison, Nonnegative
 from .configurator.mcp_tools import register as register_configurator
 
 mcp = MCPServer("Dantzig's Hoard")
@@ -76,6 +76,13 @@ def dantzig_configuration_draft(record_id: str, resource: str = "Preparation") -
 def dantzig_record_csv(record_id: str) -> dict:
     """Get the CSV and relative download URL for a saved schedule or bill of materials."""
     return service.record_csv(record_id)
+
+
+@mcp.tool()
+def dantzig_compare_lot(problem: dict, available: dict[str, float], available_at: Nonnegative = 0,
+                        seconds: float = 10) -> dict:
+    """Save a comparison of full material supply and a partial supply that becomes complete at a given instant."""
+    return lots.compare(LotComparison(problem=problem, available=available, available_at=available_at, seconds=seconds))
 
 
 @mcp.tool()

@@ -215,11 +215,16 @@ def configuration_draft(key: str, resource: str = "Preparation") -> dict:
     if not bom or not bom["lines"]:
         raise KeyError(key)
     jobs = [
-        {"id": f"{number} \u00b7 {line['label']} \u00d7 {line['qty']}", "durations": {},
+        {"material_line": line["slot"], "id": f"{number} \u00b7 {line['label']} \u00d7 {line['qty']}", "durations": {},
          "family": "", "release": 0, "weight": 1, "after": []}
         for number, line in enumerate(bom["lines"], 1)
     ]
-    return {"name": record["catalog"]["name"], "source_uri": record["uri"], "unit": "min",
+    reference = {"uri": record["uri"], "revision": "1"}
+    lot = {"quantity": 1, "origin": reference, "parts": [
+        {"line_id": line["slot"], "part_ref": reference, "quantity": line["qty"], "unit": "unit"}
+        for line in bom["lines"]
+    ]}
+    return {"name": record["catalog"]["name"], "source_uri": record["uri"], "unit": "min", "lot": lot,
             "resources": [resource], "jobs": jobs, "unavailability": {}, "family_change": 0, "horizon": None,
             "objective": "tardiness_then_makespan"}
 
@@ -251,7 +256,7 @@ def record_csv(key: str):
     return {"filename": filename, "csv": buffer.getvalue(), "url": f"/api/records/{key}/table.csv"}
 
 
-def compare_runs(base_id: str, variant_id: str, name: str | None = None):
+def compare_runs(base_id: str, variant_id: str, name: str | None = None, *, lot_review: dict | None = None):
     """Persist the differences between two immutable calculations."""
     base, variant = load(base_id), load(variant_id)
     for run in (base, variant):
@@ -275,7 +280,10 @@ def compare_runs(base_id: str, variant_id: str, name: str | None = None):
         if before.get(job) != after.get(job)
     ]
     title = name or f"{base['name']} → {variant['name']}"
-    return save("comparison", {"name": title, "base_id": base_id, "variant_id": variant_id, "changes": changes})
+    body = {"name": title, "base_id": base_id, "variant_id": variant_id, "changes": changes}
+    if lot_review is not None:
+        body["lot_review"] = lot_review
+    return save("comparison", body)
 
 
 def example():

@@ -1,0 +1,45 @@
+"""Material requirements and capacity scenarios for workshop lots."""
+from decimal import Decimal
+
+from . import service
+from .models import LotComparison
+
+
+def demand(part, count):
+    return float(Decimal(str(part.quantity)) * count)
+
+
+def compare(request: LotComparison) -> dict:
+    lot = request.problem.lot
+    if lot is None:
+        raise ValueError("El plan no tiene una lista de materiales")
+
+    original = request.problem.model_dump()
+    missing = {}
+    for part in lot.parts:
+        required = demand(part, lot.quantity)
+        available = request.available.get(part.line_id, required)
+        shortfall = Decimal(str(required)) - Decimal(str(available))
+        if shortfall > 0:
+            missing[part.line_id] = {"line_id": part.line_id, "required": required, "available": available,
+                                     "missing": float(shortfall), "unit": part.unit,
+                                     "part_ref": part.part_ref.model_dump(exclude_none=True)}
+
+    variant_jobs, affected = [], []
+    for job in original["jobs"]:
+        shortage = missing.get(job["material_line"])
+        if shortage is not None:
+            affected.append({"job": job["id"], **shortage})
+            job = {**job, "release": max(job["release"], request.available_at)}
+        variant_jobs.append(job)
+
+    before = service.run_problem(original, request.seconds)
+    after = service.run_problem({**original, "jobs": variant_jobs}, request.seconds)
+    baseline, partial = before["result"], after["result"]
+    measurable = bool(baseline["schedule"] and partial["schedule"])
+    review = {"unit": request.problem.unit, "available_at": request.available_at, "shortages": list(missing.values()), "affected": affected,
+              "finish_delta": partial["makespan"] - baseline["makespan"] if measurable else None,
+              "tardiness_delta": partial["weighted_tardiness"] - baseline["weighted_tardiness"] if measurable else None}
+    left = service.save("run", before)
+    right = service.save("run", after)
+    return service.compare_runs(left["id"], right["id"], original["name"], lot_review=review)

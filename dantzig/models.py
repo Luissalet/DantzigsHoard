@@ -9,9 +9,33 @@ class Record(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class FamilyRef(BaseModel):
+    uri: str
+    revision: str
+    locator: str | None = None
+
+
+class Part(BaseModel):
+    line_id: str
+    part_ref: FamilyRef
+    quantity: float
+    unit: str
+
+
+class Lot(Record):
+    parts: list[Part]
+    quantity: int
+    requested_by: str | None = None
+    origin: FamilyRef | None = None
+    project: FamilyRef | None = None
+    scope: dict = Field(default_factory=lambda: {"sphere": "personal"})
+    flow_id: str | None = None
+
+
 class Job(Record):
     id: str = Field(min_length=1)
     durations: dict[str, Positive] = Field(min_length=1)
+    material_line: str | None = None
     release: Nonnegative = 0
     due: Nonnegative | None = None
     deadline: Nonnegative | None = None
@@ -41,6 +65,7 @@ class RecurringUnavailable(Unavailable):
 class Problem(Record):
     name: str = Field(min_length=1)
     source_uri: str | None = None
+    lot: Lot | None = None
     additional_sources: list[str] = Field(default_factory=list)
     unit: str = "minutos"
     resources: list[str] = Field(min_length=1)
@@ -86,6 +111,11 @@ class Problem(Record):
 class SolveRequest(Record):
     problem: Problem
     seconds: float = Field(default=10, gt=0, allow_inf_nan=False)
+
+
+class LotComparison(SolveRequest):
+    available: dict[str, Annotated[float, Field(allow_inf_nan=False)]]
+    available_at: Nonnegative = 0
 
 
 class ImportOrders(Record):
