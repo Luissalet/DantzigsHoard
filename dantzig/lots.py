@@ -52,10 +52,7 @@ def job_shortages(job, missing):
     return [missing[line] for line in lines if line in missing]
 
 
-def readiness(request: LotDraft) -> dict:
-    problem = Problem.model_validate(request.problem, context={"editable_lot": True})
-    missing, _ = material_shortages(problem.lot, request.available)
-    jobs = problem.model_dump()["jobs"]
+def blocked_orders(jobs, missing):
     direct = {job["id"]: job_shortages(job, missing) for job in jobs}
     dependents = defaultdict(list)
     for job in jobs:
@@ -68,10 +65,17 @@ def readiness(request: LotDraft) -> dict:
             if successor not in blocked:
                 blocked.add(successor)
                 queue.append(successor)
-    return {"job_count": len(jobs), "blocked": [
+    return [
         {"job": job["id"], "parts": direct[job["id"]], "waiting_for": [name for name in job["after"] if name in blocked]}
         for job in jobs if job["id"] in blocked
-    ]}
+    ]
+
+
+def readiness(request: LotDraft) -> dict:
+    problem = Problem.model_validate(request.problem, context={"editable_lot": True})
+    missing, _ = material_shortages(problem.lot, request.available)
+    jobs = problem.model_dump()["jobs"]
+    return {"job_count": len(jobs), "blocked": blocked_orders(jobs, missing)}
 
 
 def compare(request: LotComparison) -> dict:
@@ -80,23 +84,31 @@ def compare(request: LotComparison) -> dict:
     for line, shortage in missing.items():
         shortage["available_at"] = request.arrival_by_line.get(line, request.available_at)
 
+    deferred = blocked_orders(original["jobs"], missing) if request.only_available else []
+    deferred_ids = {row["job"] for row in deferred}
     variant_jobs, affected = [], []
     for job in original["jobs"]:
         shortages = job_shortages(job, missing)
+        affected.extend({"job": job["id"], **line} for line in shortages)
+        if job["id"] in deferred_ids:
+            continue
         if shortages:
-            affected.extend({"job": job["id"], **line} for line in shortages)
             release = max(job["release"], *(line["available_at"] for line in shortages))
             job = {**job, "release": release}
         variant_jobs.append(job)
+    if not variant_jobs:
+        return {"status": "blocked", "deferred": deferred}
 
     before = service.run_problem(original, request.seconds)
     after = service.run_problem({**original, "jobs": variant_jobs}, request.seconds)
     baseline, partial = before["result"], after["result"]
-    measurable = bool(baseline["schedule"] and partial["schedule"])
+    measurable = bool(not deferred and baseline["schedule"] and partial["schedule"])
     review = {"unit": request.problem.unit, "available_at": request.available_at, "available": available_by_line,
               "arrival_by_line": request.arrival_by_line, "shortages": list(missing.values()), "affected": affected,
               "finish_delta": partial["makespan"] - baseline["makespan"] if measurable else None,
               "tardiness_delta": partial["weighted_tardiness"] - baseline["weighted_tardiness"] if measurable else None}
+    if request.only_available:
+        review.update(only_available=True, deferred=deferred)
     left = service.save("run", before)
     right = service.save("run", after)
     return service.compare_runs(left["id"], right["id"], original["name"], lot_review=review)

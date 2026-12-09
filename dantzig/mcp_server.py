@@ -148,10 +148,11 @@ def dantzig_lot_readiness(draft: LotDraft) -> dict:
 
 @mcp.tool()
 def dantzig_compare_lot(problem: dict, available: dict[str, float], available_at: Nonnegative = 0,
-                        seconds: float = 10, arrival_by_line: dict[str, Nonnegative] | None = None) -> dict:
-    """Save a full-supply and partial-supply comparison, with optional arrival times for individual lines."""
+                        seconds: float = 10, arrival_by_line: dict[str, Nonnegative] | None = None,
+                        only_available: bool = False) -> dict:
+    """Compare full supply against delayed materials or schedule only orders covered by available parts."""
     return lots.compare(LotComparison(problem=problem, available=available, available_at=available_at, seconds=seconds,
-                                      arrival_by_line=arrival_by_line or {}))
+                                      arrival_by_line=arrival_by_line or {}, only_available=only_available))
 
 
 @mcp.tool()

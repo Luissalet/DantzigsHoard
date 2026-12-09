@@ -429,6 +429,31 @@ def test_lot_readiness_reports_direct_and_inherited_material_shortages(tmp_path,
         assert client.post("/api/lots/readiness", json={"problem": problem, "available": {"frame": 2}}).json()["blocked"] == []
 
 
+def test_available_material_scenario_schedules_only_covered_orders(tmp_path, monkeypatch):
+    monkeypatch.setenv("DANTZIG_DATA", str(tmp_path))
+    part = {"line_id": "frame", "part_ref": {"uri": "hoard://shannon/design/fixture", "revision": "1"},
+            "quantity": 2, "unit": "unit"}
+    problem = {"name": "Fixture", "resources": ["Bench"], "lot": {"quantity": 1, "parts": [part]},
+               "unavailability": {"Bench": [{"start": 0, "end": 2}]},
+               "jobs": [{"id": name, "durations": {"Bench": 1}, **fields} for name, fields in [
+                   ("cut", {"material_line": "frame"}), ("pack", {"after": ["cut"]}), ("inspect", {}),
+               ]]}
+    options = {"problem": problem, "available": {"frame": 1}, "only_available": True, "available_at": 12}
+    with TestClient(app) as client:
+        response = client.post("/api/lots/compare", json=options)
+        response.raise_for_status()
+        result = response.json()
+        review = result["lot_review"]
+        assert review["only_available"]
+        assert review["finish_delta"] is review["tardiness_delta"] is None
+        assert [(row["job"], row["waiting_for"]) for row in review["deferred"]] == [("cut", []), ("pack", ["cut"])]
+        run = client.get("/api/records/" + result["variant_id"]).json()
+        assert [(row["job"], row["start"]) for row in run["result"]["schedule"]] == [("inspect", 2)]
+        problem["jobs"].pop()
+        blocked = client.post("/api/lots/compare", json=options).json()
+        assert blocked == {"status": "blocked", "deferred": review["deferred"]}
+
+
 def test_lot_job_waits_for_all_its_required_parts_and_capacity(tmp_path, monkeypatch):
     monkeypatch.setenv("DANTZIG_DATA", str(tmp_path))
     parts = [{"line_id": name, "part_ref": {"uri": f"hoard://shannon/design/{name}", "revision": "1"},

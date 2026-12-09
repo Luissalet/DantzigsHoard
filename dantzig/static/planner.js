@@ -355,8 +355,18 @@ function lotInputs() {
   const values = field => Object.fromEntries([...$("lot-quantities").querySelectorAll("[data-" + field + "]")]
     .filter(input => input.value !== "").map(input => [input.dataset[field], input.valueAsNumber]));
   return { available: values("line"), arrival_by_line: values("arrival"),
-    available_at: $("lot-available-at").valueAsNumber || 0 };
+    available_at: $("lot-available-at").valueAsNumber || 0, only_available: $("lot-only-available").checked };
 }
+
+function syncLotArrivalFields() {
+  const hide = $("lot-only-available").checked;
+  for (const input of lotCompare.querySelectorAll("[data-arrival], #lot-available-at")) {
+    input.disabled = hide;
+    input.closest("label").hidden = hide;
+  }
+}
+
+$("lot-only-available").onchange = syncLotArrivalFields;
 
 const lotJobPanel = $("lot-job-readiness");
 let lotJobRequest = 0;
@@ -641,6 +651,7 @@ function renderLot(review) {
     " · " + tr("Revisión ", "Revision ") + lot.origin.revision);
   const available = review?.available || Object.fromEntries((review?.shortages || [])
     .map(line => [line.line_id, line.available]));
+  $("lot-only-available").checked = Boolean(review?.only_available);
   $("lot-available-at").value = review?.available_at ?? 0;
   const number = new Intl.NumberFormat(lang);
   $("lot-quantities").replaceChildren(...lot.parts.map(part => {
@@ -669,6 +680,7 @@ function renderLot(review) {
     line.append(label, timing, source);
     return line;
   }));
+  syncLotArrivalFields();
   updateLotReadiness();
   refreshLotJobReadiness();
   $("lot-state").textContent = "";
@@ -705,7 +717,14 @@ lotCompare.onsubmit = async event => {
   state.textContent = tr("Calculando los dos escenarios…", "Calculating both scenarios…");
   try {
     const comparison = await api("/api/lots/compare", { problem, ...lotInputs(), seconds: Number($("seconds").value) });
-    if (version === epoch) await openRecord(comparison.id);
+    if (version !== epoch) return;
+    if (comparison.status === "blocked") {
+      state.textContent = tr("Ningún pedido se puede planificar con el material disponible.",
+        "No orders can be scheduled with the available materials.");
+      lotJobPanel.open = true;
+      return;
+    }
+    await openRecord(comparison.id);
     await history();
   } catch (error) {
     if (version === epoch) state.textContent = error.message;
@@ -1380,6 +1399,8 @@ function materialImpact(record, review, runs) {
     if (!affected.has(piece.job)) affected.set(piece.job, []);
     affected.get(piece.job).push(piece);
   }
+  const deferred = new Map((review.deferred || []).map(item => [item.job, item.waiting_for]));
+  for (const name of deferred.keys()) if (!affected.has(name)) affected.set(name, []);
   if (!affected.size) {
     section.append(node("p", review.shortages?.length
       ? tr("Hay material pendiente sin un pedido asociado.", "Some outstanding materials have no linked job.")
@@ -1395,10 +1416,14 @@ function materialImpact(record, review, runs) {
   const list = node("ul", undefined, "lot-impact-jobs");
   for (const [job, pieces] of affected) {
     const row = node("li", undefined, "lot-impact-job");
-    row.append(jobLink(record.variant_id, job, job));
+    row.append(jobLink(deferred.has(job) ? record.base_id : record.variant_id, job, job));
     const timings = node("div", undefined, "lot-impact-times");
     const scenarios = [[record.base_id, tr("Base", "Baseline")], [record.variant_id, tr("Variante", "Variant")]];
     for (const [index, [runId, title]] of scenarios.entries()) {
+      if (index === 1 && deferred.has(job)) {
+        timings.append(node("span", title + " " + tr("aplazado", "deferred")));
+        continue;
+      }
       const allocation = allocations[index].get(job);
       const time = allocation ? allocation.start + "–" + allocation.end + " " + review.unit
         : tr("Sin asignar", "Unscheduled");
@@ -1411,12 +1436,22 @@ function materialImpact(record, review, runs) {
       const shortage = node("li");
       const source = referenceLink(part.part_ref, tr("Abrir pieza ", "Open part ") + part.line_id);
       const arrival = part.available_at ?? review.available_at;
-      shortage.append(source, tr(" · Faltan ", " · Missing ") + part.missing + " " + part.unit +
-        tr(". Llegada en ", ". Arrives at ") + arrival + " " + review.unit +
-        " (" + tr("revisión ", "revision ") + part.part_ref.revision + ")");
+      shortage.append(source, tr(" · Faltan ", " · Missing ") + part.missing + " " + part.unit);
+      if (!review.only_available) shortage.append(tr(". Llegada en ", ". Arrives at ") + arrival + " " + review.unit);
+      shortage.append(" (" + tr("revisión ", "revision ") + part.part_ref.revision + ")");
       shortages.append(shortage);
     }
-    row.append(timings, shortages);
+    row.append(timings);
+    const predecessors = deferred.get(job) || [];
+    if (predecessors.length) {
+      const waiting = node("p", tr("Espera a ", "Waiting for "));
+      predecessors.forEach((name, index) => {
+        if (index) waiting.append(", ");
+        waiting.append(jobLink(record.base_id, name, name));
+      });
+      row.append(waiting);
+    }
+    if (shortages.childElementCount) row.append(shortages);
     list.append(row);
   }
   section.append(list);
@@ -1428,11 +1463,19 @@ function drawComparison(record, runs) {
   section.append(node("h3", tr("Cambios entre escenarios", "Changes between scenarios")));
   const lot = record.lot_review;
   if (lot) {
-    section.append(node("h4", tr("Material completo y reserva parcial", "Full supply and partial reservation")));
-    const delta = value => value == null ? tr("sin diferencia medible", "no measurable difference")
-      : (value > 0 ? "+" : "") + value + " " + lot.unit;
-    section.append(node("p", tr("Finalización: ", "Completion: ") + delta(lot.finish_delta) +
-      tr(" · Retraso ponderado: ", " · Weighted lateness: ") + delta(lot.tardiness_delta)));
+    section.append(node("h4", lot.only_available
+      ? tr("Material completo y disponible", "Full supply and available materials")
+      : tr("Material completo y reserva parcial", "Full supply and partial reservation")));
+    if (lot.deferred?.length) {
+      const count = runs[1].problem.jobs.length;
+      section.append(node("p", tr(count + " pedidos en la variante · " + lot.deferred.length + " aplazados",
+        count + " orders in the variant · " + lot.deferred.length + " deferred")));
+    } else {
+      const delta = value => value == null ? tr("sin diferencia medible", "no measurable difference")
+        : (value > 0 ? "+" : "") + value + " " + lot.unit;
+      section.append(node("p", tr("Finalización: ", "Completion: ") + delta(lot.finish_delta) +
+        tr(" · Retraso ponderado: ", " · Weighted lateness: ") + delta(lot.tardiness_delta)));
+    }
     section.append(materialImpact(record, lot, runs));
   }
   if (!record.changes.length) {
@@ -1504,7 +1547,8 @@ function showRuns(value, comparison = null) {
   runs = value;
   $("results").hidden = false;
   const headings = comparison?.lot_review
-    ? [tr("Material completo", "Full material supply"), tr("Reserva parcial", "Partial reservation")]
+    ? [tr("Material completo", "Full material supply"), comparison.lot_review.only_available
+      ? tr("Material disponible", "Available materials") : tr("Reserva parcial", "Partial reservation")]
     : [];
   $("plans").replaceChildren(...runs.map((run, index) => drawPlan(run, headings[index])));
   $("comparison").replaceChildren();
@@ -1513,7 +1557,7 @@ function showRuns(value, comparison = null) {
   if (comparison) $("comparison").append(drawComparison(comparison, runs));
   const [a, b] = runs;
   if (a && !b) $("comparison").append(comparisonControls(a));
-  if (a?.result.schedule.length && b?.result.schedule.length) {
+  if (a?.result.schedule.length && b?.result.schedule.length && !comparison?.lot_review?.deferred?.length) {
     $("comparison").append(
       node(
         "p",
