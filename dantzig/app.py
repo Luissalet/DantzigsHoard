@@ -100,6 +100,14 @@ def atlas_project_draft(project_id: str):
     return atlas.project_draft(project_id)
 
 
+@app.get("/api/atlas/files/{file_id}/draft")
+def atlas_file_draft(file_id: str):
+    try:
+        return atlas.file_draft(file_id)
+    except ValueError as error:
+        raise HTTPException(422, str(error))
+
+
 @app.post("/api/records/{key}/project")
 def atlas_publish_project(key: str):
     try:

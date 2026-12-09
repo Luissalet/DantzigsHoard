@@ -138,7 +138,10 @@ function render() {
   $("objective").value = problem.objective;
   const source = $("project-source");
   source.hidden = !problem.source_uri;
-  source.textContent = problem.source_uri ? tr("Proyecto de origen: ", "Source project: ") + problem.source_uri : "";
+  const sourceLabel = problem.source_uri?.startsWith("hoard://atlas/file/")
+    ? tr("Archivo de origen: ", "Source file: ")
+    : tr("Proyecto de origen: ", "Source project: ");
+  source.textContent = problem.source_uri ? sourceLabel + problem.source_uri : "";
   $("resources").replaceChildren();
   for (const resource of problem.resources) {
     const group = node("div", undefined, "resource");
@@ -890,22 +893,24 @@ $("import").onchange = async (e) => {
     e.target.value = "";
   }
 };
-async function importProject(address) {
-  const match = /^hoard:\/\/atlas\/project\/([^/?#]+)$/.exec(address.trim());
+async function importAtlas(address) {
+  const match = /^hoard:\/\/atlas\/(project|file)\/([^/?#]+)$/.exec(address.trim());
   if (!match) {
-    message(tr("Introduce la dirección de un proyecto de Atlas.", "Enter an Atlas project address."), true);
+    message(tr("Introduce la dirección de un proyecto o archivo CSV de Atlas.", "Enter an Atlas project or CSV file address."), true);
     return;
   }
   $("project-import").disabled = true;
   const version = epoch;
-  message(tr("Cargando proyecto…", "Loading project…"));
+  message(tr("Importando desde Atlas…", "Importing from Atlas…"));
   try {
-    const data = await api("/api/atlas/projects/" + encodeURIComponent(match[1]) + "/draft");
+    const data = await api("/api/atlas/" + match[1] + "s/" + encodeURIComponent(decodeURIComponent(match[2])) + "/draft");
     if (version !== epoch) return;
-    if (!data.ok) throw Error(tr("No se pudo leer el proyecto de Atlas.", "The Atlas project could not be loaded."));
+    if (!data.ok) throw Error(tr("No se pudo leer el elemento de Atlas.", "The Atlas item could not be loaded."));
     install(data.draft);
     $("family-import").open = false;
-    message(tr("Borrador vinculado. Añade los recursos y pedidos.", "Draft linked. Add resources and jobs."));
+    message(match[1] === "file"
+      ? tr("Pedidos importados. Revisa el borrador y calcula el plan.", "Orders imported. Check the draft and calculate the plan.")
+      : tr("Borrador vinculado. Añade los recursos y pedidos.", "Draft linked. Add resources and jobs."));
     moveTo($("name"));
   } catch (error) {
     if (version === epoch) message(error.message, true);
@@ -913,7 +918,7 @@ async function importProject(address) {
     $("project-import").disabled = false;
   }
 }
-$("project-import").onclick = () => importProject($("project-address").value);
+$("project-import").onclick = () => importAtlas($("project-address").value);
 try {
   let restored;
   try {
@@ -937,8 +942,11 @@ try {
     message(tr("Abriendo documento…", "Opening document…"));
     await openRecord(wantedAtLoad[2], wantedAtLoad[1]);
   } else {
-    const project = new URLSearchParams(location.search).get("project");
-    if (project) await importProject("hoard://atlas/project/" + project);
+    const params = new URLSearchParams(location.search);
+    const file = params.get("atlas_file");
+    const project = params.get("project");
+    if (file) await importAtlas("hoard://atlas/file/" + encodeURIComponent(file));
+    else if (project) await importAtlas("hoard://atlas/project/" + encodeURIComponent(project));
     else install(restored || await api("/api/example"), { keepAddress: true });
   }
 } catch (error) {

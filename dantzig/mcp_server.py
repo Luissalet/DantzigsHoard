@@ -77,6 +77,12 @@ def dantzig_atlas_draft(project_id: str) -> dict:
     return atlas.project_draft(project_id)
 
 
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=True))
+def dantzig_atlas_file_draft(file_id: str) -> dict:
+    """Import an Atlas CSV into an editable planning draft with a link to the original."""
+    return atlas.file_draft(file_id)
+
+
 @mcp.tool()
 def dantzig_atlas_publish(record_id: str) -> dict:
     """Create or reuse a shared project and attach the saved record's address."""

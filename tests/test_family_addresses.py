@@ -199,3 +199,30 @@ def test_project_draft_and_reference_round_trip(client, monkeypatch):
     assert client.post("/api/records/" + new["id"] + "/project").json()["ok"]
     assert calls[-2][0] == "atlas_project_create"
     assert calls[-2][1]["request_id"] == "dantzig:record:" + new["id"]
+
+
+def test_atlas_csv_import_keeps_file_and_project_reference(client, monkeypatch, tmp_path):
+    from dantzig import atlas
+
+    path = tmp_path / "orders.csv"
+    path.write_text("job,resource,duration\nA,Bench,6\n", encoding="utf-8")
+    links = []
+
+    def call(app, tool, args, *, timeout):
+        if tool == "atlas_file_resolve":
+            assert args == {"file_id": "f1"}
+            data = {"file": {"id": "f1", "project_id": "p1", "path": str(path),
+                             "title": "Invented orders", "exists": True}}
+        else:
+            assert tool == "atlas_family_reference_save"
+            links.append(args)
+            data = {}
+        return {"ok": True, "result": {"ok": True, **data}}
+
+    monkeypatch.setattr(atlas.family, "call", call)
+    draft = client.get("/api/atlas/files/f1/draft").json()["draft"]
+    assert draft["source_uri"] == "hoard://atlas/file/f1"
+    assert draft["jobs"][0]["durations"] == {"Bench": 6}
+    saved = client.post("/api/problems", json=draft).json()
+    assert client.post("/api/records/" + saved["id"] + "/project").json()["uri"] == "hoard://atlas/project/p1"
+    assert links == [{"project_id": "p1", "uri": saved["uri"], "title": "Invented orders"}]
