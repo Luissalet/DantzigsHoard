@@ -454,6 +454,33 @@ def test_received_parts_persist_one_native_editable_plan(client):
     assert len(client.get("/api/records?kind=problem").json()) == 1
 
 
+def test_repeat_lot_creates_independent_batch_from_workshop_draft(client):
+    part = {"uri": "hoard://shannon/design/fixture", "revision": "2"}
+    delivery = client.post("/api/family/plan_from_parts", json={
+        "v": 1, "request_id": "repeat-intake", "flow_id": "fixture", "origin": part, "scope": {},
+        "project": {"uri": "hoard://atlas/project/fixture", "revision": "1"},
+        "payload": {"parts": [{"line_id": "Frame", "part_ref": part, "quantity": 2, "unit": "unit"}],
+                    "quantity": 3, "requested_by": "2027-01-15"},
+    }).json()
+    key = delivery["result"]["uri"].rsplit("/", 1)[-1]
+    path = "/api/records/" + key
+    original = client.get(path).json()
+    problem = {field: value for field, value in original.items() if field not in {"id", "kind", "uri"}}
+    problem["jobs"][0]["durations"] = {"Preparation": 8}
+    client.post(path + "/lot/draft", json={"problem": problem, "available": {"Frame": 2}}).raise_for_status()
+    repeated = client.post(path + "/lot/repeat", json={
+        "quantity": 5, "name": "Second series", "requested_by": "2027-02-01",
+    }).json()
+    assert repeated["id"] != key and repeated["lot"]["plan"]["uri"] == repeated["uri"]
+    assert repeated["lot"]["origin"] == original["lot"]["plan"]
+    assert repeated["lot"]["parts"] == original["lot"]["parts"]
+    assert (repeated["lot"]["quantity"], repeated["lot"]["requested_by"]) == (5, "2027-02-01")
+    assert repeated["jobs"][0]["durations"] == {"Preparation": 8}
+    assert repeated["name"] == "Second series"
+    assert client.get(f"/api/records/{repeated['id']}/lot/draft").json() is None
+    assert client.get(path).json()["lot"]["quantity"] == 3
+
+
 def test_list_received_lots_excludes_copies_with_the_same_title(client):
     part = {"uri": "hoard://shannon/design/fixture", "revision": "2"}
     delivery = client.post("/api/family/plan_from_parts", json={

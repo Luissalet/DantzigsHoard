@@ -93,6 +93,16 @@
         <h2 data-en="Lot materials">Materiales del lote</h2>
         <p id="lot-summary"></p>
         <p id="lot-origin" hidden></p>
+        <details id="lot-repeat" hidden>
+          <summary data-en="Repeat lot">Repetir lote</summary>
+          <form id="lot-repeat-form" class="actions">
+            <label><span data-en="Name of the new lot">Nombre del nuevo lote</span><input name="name"></label>
+            <label><span data-en="Units in the new lot">Unidades del nuevo lote</span><input name="quantity" type="number" min="1" step="1" required></label>
+            <label><span data-en="Requested date">Fecha solicitada</span><input name="requested_by" type="date"></label>
+            <button type="submit" data-en="Create lot">Crear lote</button>
+          </form>
+          <p id="lot-repeat-status" class="help" role="status"></p>
+        </details>
         <details id="lot-scenarios">
           <summary data-en="Compare material availability">Comparar disponibilidad de material</summary>
           <form id="lot-compare">

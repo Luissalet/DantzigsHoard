@@ -279,6 +279,8 @@ function recurringControls(resource, periods) {
 
 let visibleLot;
 const lotCompare = $("lot-compare");
+const repeatLotPanel = $("lot-repeat");
+const repeatLotForm = $("lot-repeat-form");
 const lotDeliveries = $("lot-deliveries");
 const deliveryState = $("lot-delivery-status");
 const deliveryLinks = $("lot-delivery-links");
@@ -638,10 +640,16 @@ function renderLot(review) {
     $("lot-job-readiness-list").replaceChildren();
   }
   visibleLot = lot;
+  repeatLotPanel.open = false;
+  repeatLotPanel.hidden = !lotRecordId(lot);
   if (!lot) {
     refreshLotJobReadiness();
     return;
   }
+  repeatLotForm.elements.name.value = problem.name;
+  repeatLotForm.elements.quantity.value = lot.quantity;
+  repeatLotForm.elements.requested_by.value = lot.requested_by || "";
+  $("lot-repeat-status").textContent = "";
   $("lot-summary").textContent = tr("Unidades del lote: ", "Batch quantity: ") + lot.quantity +
     (lot.requested_by ? tr(" · Fecha solicitada: ", " · Requested date: ") + lot.requested_by : "");
   const origin = $("lot-origin");
@@ -706,6 +714,27 @@ function renderLot(review) {
     });
   }
 }
+
+repeatLotForm.onsubmit = async event => {
+  event.preventDefault();
+  const version = epoch;
+  const button = repeatLotForm.querySelector("button");
+  const status = $("lot-repeat-status");
+  const fields = repeatLotForm.elements;
+  button.disabled = true;
+  status.textContent = tr("Creando el lote…", "Creating the lot…");
+  try {
+    const saved = await api(lotEndpoint(visibleLot) + "repeat", {
+      name: fields.name.value, quantity: fields.quantity.valueAsNumber, requested_by: fields.requested_by.value || null,
+    });
+    if (version === epoch) await openRecord(saved.id);
+    await history();
+  } catch (error) {
+    if (version === epoch) status.textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+};
 
 lotCompare.onsubmit = async event => {
   event.preventDefault();

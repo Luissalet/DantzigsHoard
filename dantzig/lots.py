@@ -2,20 +2,26 @@
 from collections import defaultdict, deque
 from decimal import Decimal
 import json
+from uuid import uuid4
 
 from . import service
-from .models import LotComparison, LotDraft, Problem
+from .models import LotComparison, LotDraft, LotRepeat, Problem
 
 
 def demand(quantity, count):
     return float(Decimal(str(quantity)) * count)
 
 
-def working_draft(key: str, request: LotDraft | None = None) -> dict | None:
+def original_plan(key: str) -> dict:
     plan = service.load(key)
     lot = plan.get("lot") or {}
     if plan["kind"] != "problem" or (lot.get("plan") or {}).get("uri") != plan["uri"]:
         raise KeyError(key)
+    return plan
+
+
+def working_draft(key: str, request: LotDraft | None = None) -> dict | None:
+    plan = original_plan(key)
     with service.connect() as db:
         db.execute("""CREATE TABLE IF NOT EXISTS lot_drafts (
             plan_id TEXT PRIMARY KEY, body TEXT NOT NULL
@@ -23,12 +29,30 @@ def working_draft(key: str, request: LotDraft | None = None) -> dict | None:
         if request is None:
             row = db.execute("SELECT body FROM lot_drafts WHERE plan_id=?", (key,)).fetchone()
             return json.loads(row[0]) if row else None
-        problem = Problem.model_validate({**request.problem, "lot": lot}, context={"editable_lot": True})
+        problem = Problem.model_validate({**request.problem, "lot": plan["lot"]}, context={"editable_lot": True})
         draft = {**request.model_dump(), "problem": problem.model_dump()}
         db.execute("""INSERT INTO lot_drafts(plan_id, body) VALUES(?, ?)
                       ON CONFLICT(plan_id) DO UPDATE SET body=excluded.body""",
                    (key, json.dumps(draft, ensure_ascii=False)))
         return draft
+
+
+def repeat_lot(key: str, request: LotRepeat) -> dict:
+    plan = original_plan(key)
+    draft = working_draft(key)
+    template = draft["problem"] if draft else {name: value for name, value in plan.items() if name not in ("id", "kind", "uri")}
+    new_key = str(uuid4())
+    reference = {"uri": service.record_uri("problem", new_key), "revision": "1"}
+    lot = plan["lot"]
+    original_origin = (lot.get("origin") or {}).get("uri")
+    sources = [*template.get("additional_sources", []), original_origin]
+    repeated = {**template, "name": (request.name or "").strip() or template["name"],
+                "additional_sources": list(dict.fromkeys(source for source in sources if source)),
+                "lot": {**lot, "plan": reference, "origin": lot["plan"], "flow_id": new_key,
+                        "quantity": request.quantity,
+                        "requested_by": request.requested_by.isoformat() if request.requested_by else None}}
+    with service.connect() as db:
+        return service.insert_record(db, "problem", repeated, key=new_key)
 
 
 def material_shortages(lot, available_by_line):

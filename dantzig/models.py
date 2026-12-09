@@ -156,6 +156,12 @@ class LotDraft(LotAvailability):
     problem: dict
 
 
+class LotRepeat(Record):
+    quantity: Positive
+    requested_by: date | None = None
+    name: str | None = None
+
+
 class ImportOrders(Record):
     text: str
     name: str = "Pedidos"

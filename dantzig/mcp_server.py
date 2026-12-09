@@ -5,7 +5,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp_types import ToolAnnotations
 from . import atlas, handoffs, knowledge, lots, orders, service
 from .hoard_link import family
-from .models import FamilyRef, LotComparison, LotDraft, Nonnegative, PartsDelivery, PartsPayload
+from .models import FamilyRef, LotComparison, LotDraft, LotRepeat, Nonnegative, PartsDelivery, PartsPayload
 from .configurator.mcp_tools import register as register_configurator
 
 mcp = MCPServer("Dantzig's Hoard")
@@ -144,6 +144,12 @@ def dantzig_save_lot_draft(record_id: str, draft: LotDraft) -> dict:
 def dantzig_lot_readiness(draft: LotDraft) -> dict:
     """Find jobs held by material shortages, directly or through their predecessors, without running the solver."""
     return lots.readiness(draft)
+
+
+@mcp.tool()
+def dantzig_repeat_lot(record_id: str, batch: LotRepeat) -> dict:
+    """Create a new production batch from the saved workshop setup of an existing lot."""
+    return lots.repeat_lot(record_id, batch)
 
 
 @mcp.tool()

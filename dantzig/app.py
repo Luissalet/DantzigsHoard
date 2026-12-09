@@ -6,7 +6,7 @@ from typing import Literal
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 from . import atlas, family_related, handoffs, knowledge, lots, orders, service
-from .models import CompareRequest, DuplicateJobs, ExportRequest, FamilyRef, ImportOrders, LotComparison, LotDraft, PartsDelivery, Problem, PurchaseTracking, RecordReference, SolveRequest
+from .models import CompareRequest, DuplicateJobs, ExportRequest, FamilyRef, ImportOrders, LotComparison, LotDraft, LotRepeat, PartsDelivery, Problem, PurchaseTracking, RecordReference, SolveRequest
 from .solver import VerificationError
 from .configurator.api import router as configurator_router
 from .hoard_link.copilot import install_copilot
@@ -120,6 +120,14 @@ def lot_working_draft(key: str, request: LotDraft | None = None):
         raise HTTPException(404, "Este plan no es el lote recibido")
     except ValueError as error:
         raise HTTPException(422, str(error))
+
+
+@app.post("/api/records/{key}/lot/repeat")
+def repeat_lot(key: str, request: LotRepeat):
+    try:
+        return lots.repeat_lot(key, request)
+    except KeyError:
+        raise HTTPException(404, "Este plan no es el lote original")
 
 
 @app.get("/api/records/{key}/lot/handoffs")
