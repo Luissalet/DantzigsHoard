@@ -181,6 +181,8 @@ export function relatedPanel() {
   const element = document.getElementById("related");
   const section = document.getElementById("related-section");
   const shortcut = document.getElementById("related-shortcut");
+  const shortcutLabel = tr("Relacionado", "Related");
+  shortcut.textContent = shortcutLabel;
   const waiting = document.getElementById("related-waiting");
   const shadow = element.shadowRoot;
   const opener = enhance(shadow, { lang, describe: false });
@@ -206,7 +208,7 @@ export function relatedPanel() {
     for (const link of links) {
       link.dataset.hoardUri = link.dataset.uri;
     }
-    shortcut.textContent = tr("Relacionado", "Related") + (links.length ? ` (${links.length})` : "");
+    shortcut.textContent = shortcutLabel + (links.length ? ` (${links.length})` : "");
     if (event.detail.state === "loading") {
       timer = setTimeout(() => { waiting.textContent = tr("Sigue buscando…", "Still looking…"); }, 1200);
     }
@@ -214,6 +216,7 @@ export function relatedPanel() {
   return (uri, title) => {
     const visible = Boolean(uri);
     section.hidden = shortcut.hidden = !visible;
+    if (element.getAttribute("uri") !== (uri || null)) shortcut.textContent = shortcutLabel;
     if (visible) {
       element.setAttribute("item-title", title || "");
       element.setAttribute("uri", uri);
