@@ -5,7 +5,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp_types import ToolAnnotations
 from . import atlas, handoffs, knowledge, lots, orders, service
 from .hoard_link import family
-from .models import FamilyRef, LotComparison, Nonnegative, PartsDelivery, PartsPayload
+from .models import FamilyRef, LotComparison, LotDraft, Nonnegative, PartsDelivery, PartsPayload
 from .configurator.mcp_tools import register as register_configurator
 
 mcp = MCPServer("Dantzig's Hoard")
@@ -126,6 +126,18 @@ def dantzig_resume_lot_handoff(record_id: str, request_id: str) -> dict:
 def dantzig_lot_purchase_receipts(record_id: str) -> dict:
     """Read confirmed purchase receipts from linked shipments and combine quantities with inventory reservations."""
     return handoffs.purchase_receipts(record_id)
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
+def dantzig_lot_draft(record_id: str) -> dict | None:
+    """Read the saved working draft of a received lot, if it has one."""
+    return lots.working_draft(record_id)
+
+
+@mcp.tool()
+def dantzig_save_lot_draft(record_id: str, draft: LotDraft) -> dict:
+    """Save workshop edits and material assumptions at the original received lot address."""
+    return lots.working_draft(record_id, draft)
 
 
 @mcp.tool()

@@ -6,7 +6,7 @@ from typing import Literal
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 from . import atlas, family_related, handoffs, knowledge, lots, orders, service
-from .models import CompareRequest, DuplicateJobs, ExportRequest, FamilyRef, ImportOrders, LotComparison, PartsDelivery, Problem, PurchaseTracking, RecordReference, SolveRequest
+from .models import CompareRequest, DuplicateJobs, ExportRequest, FamilyRef, ImportOrders, LotComparison, LotDraft, PartsDelivery, Problem, PurchaseTracking, RecordReference, SolveRequest
 from .solver import VerificationError
 from .configurator.api import router as configurator_router
 from .hoard_link.copilot import install_copilot
@@ -109,6 +109,17 @@ def plan_from_parts(request: PartsDelivery):
 @app.get("/api/family/deliveries/{request_id}")
 def family_delivery_get(request_id: str):
     return handoffs.delivery_get(request_id)
+
+
+@app.get("/api/records/{key}/lot/draft")
+@app.post("/api/records/{key}/lot/draft")
+def lot_working_draft(key: str, request: LotDraft | None = None):
+    try:
+        return lots.working_draft(key, request)
+    except KeyError:
+        raise HTTPException(404, "Este plan no es el lote recibido")
+    except ValueError as error:
+        raise HTTPException(422, str(error))
 
 
 @app.get("/api/records/{key}/lot/handoffs")

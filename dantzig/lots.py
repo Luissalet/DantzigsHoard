@@ -1,12 +1,33 @@
 """Material requirements and capacity scenarios for workshop lots."""
 from decimal import Decimal
+import json
 
 from . import service
-from .models import LotComparison
+from .models import LotComparison, LotDraft, Problem
 
 
 def demand(quantity, count):
     return float(Decimal(str(quantity)) * count)
+
+
+def working_draft(key: str, request: LotDraft | None = None) -> dict | None:
+    plan = service.load(key)
+    lot = plan.get("lot") or {}
+    if plan["kind"] != "problem" or (lot.get("plan") or {}).get("uri") != plan["uri"]:
+        raise KeyError(key)
+    with service.connect() as db:
+        db.execute("""CREATE TABLE IF NOT EXISTS lot_drafts (
+            plan_id TEXT PRIMARY KEY, body TEXT NOT NULL
+        )""")
+        if request is None:
+            row = db.execute("SELECT body FROM lot_drafts WHERE plan_id=?", (key,)).fetchone()
+            return json.loads(row[0]) if row else None
+        problem = Problem.model_validate({**request.problem, "lot": lot}, context={"editable_lot": True})
+        draft = {**request.model_dump(), "problem": problem.model_dump()}
+        db.execute("""INSERT INTO lot_drafts(plan_id, body) VALUES(?, ?)
+                      ON CONFLICT(plan_id) DO UPDATE SET body=excluded.body""",
+                   (key, json.dumps(draft, ensure_ascii=False)))
+        return draft
 
 
 def compare(request: LotComparison) -> dict:

@@ -410,6 +410,31 @@ def test_received_parts_persist_one_native_editable_plan(client):
     assert len(client.get("/api/records?kind=problem").json()) == 1
 
 
+def test_saved_workshop_draft_reopens_at_the_received_lot(client):
+    part = {"uri": "hoard://shannon/design/fixture", "revision": "2"}
+    delivery = client.post("/api/family/plan_from_parts", json={
+        "v": 1, "request_id": "draft-intake", "flow_id": "draft-flow", "origin": part, "scope": {},
+        "project": {"uri": "hoard://atlas/project/fixture", "revision": "1"},
+        "payload": {"parts": [{"line_id": "Frame", "part_ref": part, "quantity": 2, "unit": "unit"}],
+                    "quantity": 3, "requested_by": "2027-01-15"},
+    }).json()
+    key = delivery["result"]["uri"].rsplit("/", 1)[-1]
+    record_path = f"/api/records/{key}"
+    draft_path = record_path + "/lot/draft"
+    original = client.get(record_path).json()
+    assert client.get(draft_path).json() is None
+    problem = {field: value for field, value in original.items() if field not in {"id", "kind", "uri"}}
+    problem["jobs"] = [*problem["jobs"], {"id": "Assembly", "material_lines": ["Frame"], "durations": {}}]
+    draft = {"problem": problem, "available": {"Frame": 4}, "available_at": 6, "arrival_by_line": {"Frame": 10}}
+    assert client.post(draft_path, json=draft).status_code == 200
+    draft["available"]["Frame"] = 5
+    saved = client.post(draft_path, json=draft).json()
+    assert client.get(draft_path).json() == saved
+    assert saved["available"] == {"Frame": 5} and saved["arrival_by_line"] == {"Frame": 10}
+    assert [job["id"] for job in saved["problem"]["jobs"]] == ["Frame", "Assembly"]
+    assert client.get(record_path).json() == original
+
+
 def test_lot_handoffs_recover_reservation_and_track_only_outstanding_parts(client, monkeypatch):
     delivered = {}
     calls = []

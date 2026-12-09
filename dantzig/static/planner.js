@@ -339,8 +339,19 @@ function referenceLink(ref, title) {
   return link;
 }
 
+function lotRecordId(lot) {
+  return lot?.plan?.uri.split("/").at(-1);
+}
+
 function lotEndpoint(lot) {
-  return "/api/records/" + encodeURIComponent(lot.plan.uri.split("/").at(-1)) + "/lot/";
+  return "/api/records/" + encodeURIComponent(lotRecordId(lot)) + "/lot/";
+}
+
+function lotInputs() {
+  const values = field => Object.fromEntries([...$("lot-quantities").querySelectorAll("[data-" + field + "]")]
+    .filter(input => input.value !== "").map(input => [input.dataset[field], input.valueAsNumber]));
+  return { available: values("line"), arrival_by_line: values("arrival"),
+    available_at: $("lot-available-at").valueAsNumber || 0 };
 }
 
 async function refreshLotDeliveries(lot, applyReservation = true, revealPending = false) {
@@ -463,6 +474,7 @@ for (const [operation, form] of [["reserve", $("lot-reserve")], ["purchases", $(
 function renderLot(review) {
   const lot = problem?.lot;
   $("lot-panel").hidden = !lot;
+  $("save-lot-draft").hidden = !lotRecordId(lot);
   if (visibleLot === lot) return;
   visibleLot = lot;
   if (!lot) return;
@@ -532,12 +544,7 @@ lotCompare.onsubmit = async event => {
   button.disabled = true;
   state.textContent = tr("Calculando los dos escenarios…", "Calculating both scenarios…");
   try {
-    const available = Object.fromEntries([...$("lot-quantities").querySelectorAll("[data-line]")]
-      .map(input => [input.dataset.line, input.valueAsNumber]));
-    const arrival_by_line = Object.fromEntries([...$("lot-quantities").querySelectorAll("[data-arrival]")]
-      .filter(input => input.value !== "").map(input => [input.dataset.arrival, input.valueAsNumber]));
-    const comparison = await api("/api/lots/compare", { problem, available, arrival_by_line,
-      available_at: $("lot-available-at").valueAsNumber, seconds: Number($("seconds").value) });
+    const comparison = await api("/api/lots/compare", { problem, ...lotInputs(), seconds: Number($("seconds").value) });
     if (version === epoch) await openRecord(comparison.id);
     await history();
   } catch (error) {
@@ -1567,16 +1574,27 @@ async function openRecord(id, type = "record", job = null) {
       return;
     }
     const { id: _id, kind, uri, ...input } = record;
+    let draft, draftUnavailable;
+    if (kind === "problem" && lotRecordId(input.lot) === id) {
+      draft = await api(lotEndpoint(input.lot) + "draft").catch(() => { draftUnavailable = true; });
+    }
     const received = kind === "problem" && input.lot && input.jobs.some(job => !Object.keys(job.durations).length);
-    const clean = received ? input : await api("/api/validate", kind === "run" ? record.problem : input);
+    const clean = draft?.problem ?? (received ? input : await api("/api/validate", kind === "run" ? record.problem : input));
     if (revision !== openRevision || version !== epoch) return;
-    install(clean, { keepAddress: true });
+    install(clean, { keepAddress: true, lotReview: draft });
     if (kind === "run") showRuns([record]);
     setRecord(record, true, job);
-    message(received
-      ? tr("Lote recibido. Indica los tiempos por recurso de cada pedido para calcular.",
-        "Lot received. Enter each job's resource times to calculate.")
-      : tr("Documento recuperado. Puedes editar una nueva versión.", "Saved document opened. You can edit a new version."));
+    if (draftUnavailable) {
+      message(tr("Se ha abierto el lote recibido. No se pudo recuperar el borrador.",
+        "The received lot is open. The working draft could not be loaded."), true);
+    } else if (draft) {
+      message(tr("Borrador del lote recuperado.", "Lot draft restored."));
+    } else {
+      message(received
+        ? tr("Lote recibido. Indica los tiempos por recurso de cada pedido para calcular.",
+          "Lot received. Enter each job's resource times to calculate.")
+        : tr("Documento recuperado. Puedes editar una nueva versión.", "Saved document opened. You can edit a new version."));
+    }
     if (kind === "run" && job) {
       if (arriveAtJob(job)) return;
       message(tr("Este cálculo no tiene ese pedido.", "This run does not include that job."), true);
@@ -1650,6 +1668,24 @@ $("save").onclick = async () => {
     message(e.message, true);
   } finally {
     setBusy(false);
+  }
+};
+$("save-lot-draft").onclick = async event => {
+  const lot = problem?.lot;
+  if (!lotRecordId(lot) || !formValid()) return;
+  const version = epoch;
+  const button = event.currentTarget;
+  button.disabled = true;
+  message(tr("Guardando borrador del lote…", "Saving lot draft…"));
+  try {
+    await api(lotEndpoint(lot) + "draft", { problem, ...lotInputs() });
+    if (version !== epoch) return;
+    if (!current) setRecord({ id: lotRecordId(lot), kind: "problem", uri: lot.plan.uri, name: problem.name });
+    message(tr("Borrador guardado en el lote recibido.", "Draft saved to the received lot."));
+  } catch (error) {
+    if (version === epoch) message(error.message, true);
+  } finally {
+    button.disabled = false;
   }
 };
 $("example").onclick = async () => {
