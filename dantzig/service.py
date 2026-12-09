@@ -130,8 +130,10 @@ def _search_text(text):
     return "".join(char for char in unicodedata.normalize("NFD", text.casefold()) if not unicodedata.combining(char))
 
 
-def catalog(kind=None, query=None):
-    sql = "SELECT id,kind,json_extract(body,'$.name'),created FROM records"
+def catalog(kind=None, query=None, received_lots=False):
+    sql = """SELECT id,kind,json_extract(body,'$.name'),created,
+                    json_extract(body,'$.lot.plan.uri'),json_extract(body,'$.lot.requested_by')
+             FROM records"""
     params = ()
     if kind:
         sql += " WHERE kind=?"
@@ -139,8 +141,16 @@ def catalog(kind=None, query=None):
     sql += " ORDER BY rowid DESC"
     terms = _search_text(query or "").split()
     with connect() as db:
-        records = [{"id": key, "kind": kind, "name": name or "Plan", "created": created, "uri": record_uri(kind, key)}
-                   for key, kind, name, created in db.execute(sql, params)]
+        records = []
+        for key, record_kind, name, created, lot_uri, requested_by in db.execute(sql, params):
+            uri = record_uri(record_kind, key)
+            received_lot = record_kind == "problem" and lot_uri == uri
+            if received_lots and not received_lot:
+                continue
+            record = {"id": key, "kind": record_kind, "name": name or "Plan", "created": created, "uri": uri}
+            if received_lot:
+                record.update(received_lot=True, requested_by=requested_by)
+            records.append(record)
     if not terms:
         return records
     return [record for record in records if all(term in _search_text(record["name"]) for term in terms)]

@@ -1595,7 +1595,9 @@ function drawHistory() {
   if (!savedDocuments) return;
   const target = $("history");
   const terms = searchText($("history-query").value).trim().split(/\s+/).filter(Boolean);
+  const lotsOnly = $("history-lots-only").checked;
   const items = savedDocuments.filter(item => {
+    if (lotsOnly && !item.received_lot) return false;
     const name = searchText(item.name);
     return terms.every(term => name.includes(term));
   });
@@ -1603,9 +1605,12 @@ function drawHistory() {
     const reason = savedDocuments.length
       ? tr("Ningún documento coincide con la búsqueda.", "No documents match the search.")
       : tr("Todavía no hay documentos guardados.", "There are no saved documents yet.");
-    target.replaceChildren(node("p", reason, "help"));
+    const lotReason = terms.length ? tr("Ningún lote recibido coincide con la búsqueda.", "No received lots match the search.")
+      : tr("Todavía no hay lotes recibidos.", "There are no received lots yet.");
+    target.replaceChildren(node("p", lotsOnly ? lotReason : reason, "help"));
     return;
   }
+  if (lotsOnly) items.sort((a, b) => (a.requested_by || "9999").localeCompare(b.requested_by || "9999"));
   const labels = {
     problem: tr("Problema", "Problem"), run: tr("Cálculo", "Run"),
     export: tr("Exportación", "Export"), comparison: tr("Comparación", "Comparison"),
@@ -1613,7 +1618,9 @@ function drawHistory() {
   target.replaceChildren(...items.map(item => {
     const row = node("div", undefined, "history-row");
     const label = node("div", item.name);
-    label.append(node("small", labels[item.kind] + " · " + item.created + " UTC"));
+    const detail = item.received_lot ? tr("Lote recibido", "Received lot") : labels[item.kind];
+    const date = item.requested_by ? tr("Fecha solicitada: ", "Requested date: ") + item.requested_by : item.created + " UTC";
+    label.append(node("small", detail + " · " + date));
     const open = node("button", tr("Abrir", "Open"));
     open.type = "button";
     open.setAttribute("aria-label", open.textContent + " · " + item.name);
@@ -1647,6 +1654,7 @@ async function history() {
 }
 
 $("history-query").oninput = drawHistory;
+$("history-lots-only").onchange = drawHistory;
 
 function routeRecord() {
   const match = /^#\/(record|export)\/([A-Za-z0-9-]{1,64})(?:\?(.*))?$/.exec(location.hash);

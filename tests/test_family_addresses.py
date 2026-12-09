@@ -410,6 +410,24 @@ def test_received_parts_persist_one_native_editable_plan(client):
     assert len(client.get("/api/records?kind=problem").json()) == 1
 
 
+def test_list_received_lots_excludes_copies_with_the_same_title(client):
+    part = {"uri": "hoard://shannon/design/fixture", "revision": "2"}
+    delivery = client.post("/api/family/plan_from_parts", json={
+        "v": 1, "request_id": "history-intake", "flow_id": "fixture", "origin": part, "scope": {},
+        "project": {"uri": "hoard://atlas/project/fixture", "revision": "1"},
+        "payload": {"parts": [{"line_id": "Frame", "part_ref": part, "quantity": 2, "unit": "unit"}],
+                    "quantity": 3, "requested_by": "2027-01-15"},
+    }).json()
+    key = delivery["result"]["uri"].rsplit("/", 1)[-1]
+    original = client.get("/api/records/" + key).json()
+    draft = {field: value for field, value in original.items() if field not in {"id", "kind", "uri"}}
+    draft["jobs"][0]["durations"] = {"Preparation": 2}
+    client.post("/api/problems", json=draft).raise_for_status()
+    results = client.get("/api/records", params={"query": "frame", "received_lots": True}).json()
+    assert len(results) == 1
+    assert (results[0]["id"], results[0]["requested_by"], results[0]["received_lot"]) == (key, "2027-01-15", True)
+
+
 def test_saved_workshop_draft_reopens_at_the_received_lot(client):
     part = {"uri": "hoard://shannon/design/fixture", "revision": "2"}
     delivery = client.post("/api/family/plan_from_parts", json={

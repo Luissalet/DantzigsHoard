@@ -80,6 +80,8 @@ p {
   line-height: 1.6;
 }
 #history-search { max-inline-size: 30rem; margin-block: 12px 4px; }
+#history-lot-filter { display: flex; align-items: center; gap: 6px; min-block-size: 32px; width: fit-content; }
+#history-lot-filter input { inline-size: auto; margin: 0; }
 
 .atlas-picker { display: grid; gap: 8px; max-inline-size: 34rem; margin-block: 12px; }
 .atlas-picker [role="status"] { margin: 0; }

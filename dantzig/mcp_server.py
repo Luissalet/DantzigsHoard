@@ -161,9 +161,9 @@ def dantzig_compare(base_id: str, variant_id: str, name: str | None = None) -> d
 
 
 @mcp.tool()
-def dantzig_records(query: str | None = None) -> list[dict]:
-    """List persisted plans, runs, catalogs, configurations and exports with their family addresses."""
-    return service.catalog(query=query)
+def dantzig_records(query: str | None = None, received_lots: bool = False) -> list[dict]:
+    """List persisted records with their addresses, or only original received workshop lots."""
+    return service.catalog(query=query, received_lots=received_lots)
 
 
 @mcp.tool()
