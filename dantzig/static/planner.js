@@ -496,6 +496,35 @@ lotCompare.onsubmit = async event => {
   }
 };
 
+function jobMaterials(job, parts) {
+  const panel = node("details", undefined, "job-materials");
+  const title = node("summary");
+  const selected = new Set([job.material_line, ...(job.material_lines || [])].filter(Boolean));
+  const updateTitle = () => {
+    title.textContent = tr("Piezas", "Parts") + " (" + selected.size + ")";
+    title.setAttribute("aria-label", tr("Piezas requeridas para ", "Parts required for ") + job.id + " (" + selected.size + ")");
+  };
+  panel.append(title);
+  updateTitle();
+  for (const part of parts) {
+    const label = node("label");
+    const box = node("input");
+    box.type = "checkbox";
+    box.checked = selected.has(part.line_id);
+    box.onchange = () => {
+      if (box.checked) selected.add(part.line_id);
+      else selected.delete(part.line_id);
+      job.material_line = null;
+      job.material_lines = [...selected];
+      updateTitle();
+      changed();
+    };
+    label.append(box, node("span", part.line_id));
+    panel.append(label);
+  }
+  return panel;
+}
+
 function render(lotReview = null) {
   renderLot(lotReview);
   problem.unavailability ??= {};
@@ -634,6 +663,7 @@ function render(lotReview = null) {
     tr("Recurso fijado", "Fixed resource"),
     tr("Inicio fijado", "Fixed start"),
     tr("Después de (IDs separados por comas)", "After (comma-separated IDs)"),
+    ...(problem.lot?.parts.length ? [tr("Materiales", "Materials")] : []),
     tr("Acciones", "Actions"),
   ]) {
     const th = node("th", title);
@@ -729,6 +759,7 @@ function render(lotReview = null) {
           .map((x) => x.trim())
           .filter(Boolean)),
     ).className = "after";
+    if (problem.lot?.parts.length) row.appendChild(node("td")).append(jobMaterials(j, problem.lot.parts));
     const td = node("td");
     const remove = node("button", tr("Retirar", "Remove"));
     remove.type = "button";

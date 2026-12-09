@@ -30,10 +30,12 @@ def compare(request: LotComparison) -> dict:
 
     variant_jobs, affected = [], []
     for job in original["jobs"]:
-        shortage = missing.get(job["material_line"])
-        if shortage is not None:
-            affected.append({"job": job["id"], **shortage})
-            job = {**job, "release": max(job["release"], shortage["available_at"])}
+        lines = dict.fromkeys([job["material_line"], *job["material_lines"]])
+        shortages = [missing[line] for line in lines if line in missing]
+        if shortages:
+            affected.extend({"job": job["id"], **line} for line in shortages)
+            release = max(job["release"], *(line["available_at"] for line in shortages))
+            job = {**job, "release": release}
         variant_jobs.append(job)
 
     before = service.run_problem(original, request.seconds)

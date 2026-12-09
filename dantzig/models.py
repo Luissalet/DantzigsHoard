@@ -59,6 +59,7 @@ class Job(Record):
     id: str = Field(min_length=1)
     durations: dict[str, Positive]
     material_line: str | None = None
+    material_lines: list[str] = Field(default_factory=list)
     release: Nonnegative = 0
     due: Nonnegative | None = None
     deadline: Nonnegative | None = None

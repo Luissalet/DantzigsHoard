@@ -407,3 +407,26 @@ def test_lot_comparison_keeps_individual_arrivals_and_reproducible_inputs(tmp_pa
         baseline = client.get("/api/records/" + comparison["base_id"]).json()
         reopened = client.post("/api/lots/compare", json={"problem": baseline["problem"], **assumptions}).json()
         assert reopened["lot_review"] == review
+
+
+def test_lot_job_waits_for_all_its_required_parts_and_capacity(tmp_path, monkeypatch):
+    monkeypatch.setenv("DANTZIG_DATA", str(tmp_path))
+    parts = [{"line_id": name, "part_ref": {"uri": f"hoard://shannon/design/{name}", "revision": "1"},
+              "quantity": 2, "unit": "unit"} for name in ("frame", "cover")]
+    problem = {"name": "Fixture", "resources": ["Bench"], "lot": {"quantity": 1, "parts": parts},
+               "jobs": [{"id": "assemble", "material_line": "frame", "material_lines": ["frame", "cover"],
+                         "durations": {"Bench": 2}}],
+               "unavailability": {"Bench": [{"start": 7, "end": 10}]}}
+    with TestClient(app) as client:
+        response = client.post("/api/lots/compare", json={
+            "problem": problem, "available": {"frame": 1, "cover": 0.5},
+            "available_at": 3, "arrival_by_line": {"cover": 8},
+        })
+        response.raise_for_status()
+        saved = response.json()
+        assert [(row["job"], row["line_id"]) for row in saved["lot_review"]["affected"]] == [
+            ("assemble", "frame"), ("assemble", "cover"),
+        ]
+        run = client.get("/api/records/" + saved["variant_id"]).json()
+        assert run["problem"]["jobs"][0]["release"] == 8
+        assert run["result"]["schedule"][0]["start"] == 10

@@ -223,6 +223,9 @@ section {
 .lot-quantities { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 8px; margin-block: 10px; }
 .lot-material-line, .lot-impact { min-inline-size: 0; overflow-wrap: anywhere; }
 .lot-material-line label + label { margin-block-start: 4px; }
+.job-materials { min-inline-size: 7rem; }
+.job-materials label { display: flex; align-items: center; gap: 6px; min-block-size: 32px; overflow-wrap: anywhere; }
+#jobs .job-materials input { inline-size: auto; margin: 0; }
 .lot-material-line a { display: inline-block; margin-block-start: 4px; }
 .lot-impact li { margin-block: 6px; }
 .lot-quantities input, #lot-available-at { max-inline-size: 10rem; }

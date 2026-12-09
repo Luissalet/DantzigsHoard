@@ -64,7 +64,7 @@ El configurador filtra las posiciones por nombre o por elecciones pendientes y c
 
 `plan_from_parts` recibe las piezas de la familia y devuelve la referencia del plan editable que se ha guardado. `family_delivery_get` recupera esa entrega por clave. Ambas operaciones también existen en `/api/family`.
 
-`dantzig_compare_lot` y `POST /api/lots/compare` comparan capacidad con material completo y parcial. Guardan los dos cálculos y su comparación, con diferencias de tiempos y líneas que faltan. La comparación conserva el pedido afectado y la referencia de la pieza con su localizador y revisión.
+Cada pedido puede indicar varias piezas del lote en `material_lines`. El escenario aplaza el inicio hasta la última llegada necesaria. `dantzig_compare_lot` y `POST /api/lots/compare` comparan capacidad con material completo y parcial. Guardan los dos cálculos y su comparación, con diferencias de tiempos y líneas que faltan. La comparación conserva el pedido afectado y la referencia de la pieza con su localizador y revisión.
 
 `dantzig_duplicate_jobs` y `POST /api/orders/duplicate` añaden al borrador copias de una selección de pedidos, con un desplazamiento opcional de tiempos y las precedencias internas entre las copias.
 
