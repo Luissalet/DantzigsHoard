@@ -156,7 +156,11 @@ export function projectCsvAction(recordId) {
       const response = await fetch("/api/records/" + encodeURIComponent(recordId) + "/project/csv", { method: "POST" });
       const result = response.ok && await response.json();
       if (result?.ok) {
-        status.textContent = tr(" Guardado en Atlas. ", " Saved in Atlas. ") + result.uri;
+        const link = document.createElement("a");
+        link.href = result.uri;
+        link.textContent = tr("Abrir archivo", "Open file");
+        status.textContent = tr(" Guardado en Atlas. ", " Saved in Atlas. ");
+        status.append(link);
       } else if (result?.reason === "registration_pending") {
         status.textContent = tr(" CSV escrito. Pulsa de nuevo para registrarlo.", " CSV written. Select Save again to register it.");
       } else {
