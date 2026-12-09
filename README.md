@@ -77,7 +77,7 @@ API del planificador: `GET /api/health`, `GET /api/example`, `POST /api/validate
 
 La app lleva además procedimientos de la biblioteca de skills de la familia para los agentes que se conectan (`constraint-scheduling`, `spec-driven-development`, `verification-loop`): aparecen en lo que el agente lee al conectarse, se leen con `skills_list` y `skill_read`, se buscan y asignan con `skills_library` y `skills_assign`, y se ofrecen como prompts. Se eligen en `/api/agent/skills/page` o en la pestaña Skills del Hub.
 
-El planificador muestra primero el resultado al abrir un cálculo guardado. En pantallas estrechas, la columna del pedido permanece visible al desplazar la tabla.
+El planificador muestra primero el resultado al abrir un cálculo guardado y permite filtrar el historial por nombre. En pantallas estrechas, la columna del pedido permanece visible al desplazar la tabla.
 
 ## Estructura del proyecto
 

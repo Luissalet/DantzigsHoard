@@ -40,8 +40,8 @@ def example():
 
 
 @app.get("/api/records")
-def records(kind: str | None = None):
-    return service.catalog(kind)
+def records(kind: str | None = None, query: str | None = None):
+    return service.catalog(kind, query)
 
 
 @app.get("/api/records/{key}")

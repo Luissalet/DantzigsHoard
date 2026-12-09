@@ -79,6 +79,8 @@ h2 {
 p {
   line-height: 1.6;
 }
+#history-search { max-inline-size: 30rem; margin-block: 12px 4px; }
+
 #family-import {
   margin-top: 12px;
 }

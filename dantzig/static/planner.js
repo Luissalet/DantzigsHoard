@@ -655,6 +655,42 @@ async function download(value, name) {
 }
 
 let historyRevision = 0;
+let savedDocuments = null;
+
+const historyText = text => text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase(lang);
+
+function drawHistory() {
+  if (!savedDocuments) return;
+  const target = $("history");
+  const terms = historyText($("history-query").value).trim().split(/\s+/).filter(Boolean);
+  const items = savedDocuments.filter(item => {
+    const name = historyText(item.name);
+    return terms.every(term => name.includes(term));
+  });
+  if (!items.length) {
+    const reason = savedDocuments.length
+      ? tr("Ningún documento coincide con la búsqueda.", "No documents match the search.")
+      : tr("Todavía no hay documentos guardados.", "There are no saved documents yet.");
+    target.replaceChildren(node("p", reason, "help"));
+    return;
+  }
+  const labels = {
+    problem: tr("Problema", "Problem"), run: tr("Cálculo", "Run"),
+    export: tr("Exportación", "Export"), comparison: tr("Comparación", "Comparison"),
+  };
+  target.replaceChildren(...items.map(item => {
+    const row = node("div", undefined, "history-row");
+    const label = node("div", item.name);
+    label.append(node("small", labels[item.kind] + " · " + item.created + " UTC"));
+    const open = node("button", tr("Abrir", "Open"));
+    open.type = "button";
+    open.setAttribute("aria-label", open.textContent + " · " + item.name);
+    open.onclick = () => openRecord(item.id, item.kind === "export" ? "export" : "record");
+    row.append(label, open);
+    return row;
+  }));
+}
+
 async function history() {
   const revision = ++historyRevision;
   const target = $("history");
@@ -662,37 +698,23 @@ async function history() {
     target.append(node("p", tr("Cargando documentos guardados…", "Loading saved documents…"), "help"));
   }
   try {
-    const items = (await api("/api/records")).filter((item) =>
+    const items = (await api("/api/records")).filter(item =>
       ["problem", "run", "comparison", "export"].includes(item.kind),
     );
     if (revision !== historyRevision) return;
-    if (!items.length) {
-      target.replaceChildren(node("p", tr("Todavía no hay documentos guardados.", "There are no saved documents yet."), "help"));
-      return;
-    }
-    const labels = {
-      problem: tr("Problema", "Problem"), run: tr("Cálculo", "Run"),
-      export: tr("Exportación", "Export"), comparison: tr("Comparación", "Comparison"),
-    };
-    target.replaceChildren(...items.map((item) => {
-      const row = node("div", undefined, "history-row");
-      const label = node("div", item.name);
-      label.append(node("small", `${labels[item.kind]} · ${item.created} UTC`));
-      const open = node("button", tr("Abrir", "Open"));
-      open.type = "button";
-      open.setAttribute("aria-label", `${open.textContent} · ${item.name}`);
-      open.onclick = () => openRecord(item.id, item.kind === "export" ? "export" : "record");
-      row.append(label, open);
-      return row;
-    }));
+    savedDocuments = items;
+    drawHistory();
   } catch {
     if (revision !== historyRevision) return;
+    savedDocuments = null;
     target.replaceChildren(node("p", tr(
       "No se pudo cargar el historial. Pulsa Actualizar historial para reintentar.",
       "Could not load history. Select Refresh history to try again.",
     ), "help"));
   }
 }
+
+$("history-query").oninput = drawHistory;
 
 function routeRecord() {
   return /^#\/(record|export)\/([A-Za-z0-9-]{1,64})$/.exec(location.hash);

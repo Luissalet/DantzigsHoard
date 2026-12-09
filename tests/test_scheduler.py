@@ -240,3 +240,12 @@ def test_order_csv_import_becomes_a_solvable_problem(tmp_path, monkeypatch):
         produced = client.post("/api/solve", json={"problem": problem}).json()["result"]["schedule"]
         assert produced[0]["resource"] == "Bench 2"
         assert produced[1]["start"] >= produced[0]["end"]
+
+
+def test_filter_saved_document_names_without_accents(tmp_path, monkeypatch):
+    monkeypatch.setenv("DANTZIG_DATA", str(tmp_path))
+    with TestClient(app) as client:
+        saved = client.post("/api/problems", json={**example(), "name": "Montaje rápido"}).json()
+        client.post("/api/problems", json={**example(), "name": "Montaje largo"})
+        results = client.get("/api/records", params={"kind": "problem", "query": "RAPIDO montaje"}).json()
+        assert [item["uri"] for item in results] == [saved["uri"]]

@@ -5,6 +5,7 @@ import io
 import json
 import os
 import sqlite3
+import unicodedata
 import uuid
 from contextlib import contextmanager
 from urllib.parse import quote
@@ -66,16 +67,24 @@ def record_name(key, kind):
     return row[0]
 
 
-def catalog(kind=None):
-    query = "SELECT id,kind,json_extract(body,'$.name'),created FROM records"
+def _search_text(text):
+    return "".join(char for char in unicodedata.normalize("NFD", text.casefold()) if not unicodedata.combining(char))
+
+
+def catalog(kind=None, query=None):
+    sql = "SELECT id,kind,json_extract(body,'$.name'),created FROM records"
     params = ()
     if kind:
-        query += " WHERE kind=?"
+        sql += " WHERE kind=?"
         params = (kind,)
-    query += " ORDER BY rowid DESC"
+    sql += " ORDER BY rowid DESC"
+    terms = _search_text(query or "").split()
     with connect() as db:
-        return [{"id": key, "kind": kind, "name": name or "Plan", "created": created, "uri": record_uri(kind, key)}
-                for key, kind, name, created in db.execute(query, params)]
+        records = [{"id": key, "kind": kind, "name": name or "Plan", "created": created, "uri": record_uri(kind, key)}
+                   for key, kind, name, created in db.execute(sql, params)]
+    if not terms:
+        return records
+    return [record for record in records if all(term in _search_text(record["name"]) for term in terms)]
 
 
 def save_problem(problem: dict):
