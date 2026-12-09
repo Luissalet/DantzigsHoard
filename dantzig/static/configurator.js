@@ -298,6 +298,13 @@ function materialsDownload(result, id) {
   link.href = "/api/records/" + encodeURIComponent(id) + "/table.csv";
   link.download = "";
   $("#out").append(link, projectCsvAction(id));
+  if (result.bom.lines.length) {
+    const plan = document.createElement("a");
+    const params = new URLSearchParams({ lang, configuration: id });
+    plan.href = "/?" + params;
+    plan.textContent = tr("Planificar preparación", "Plan preparation");
+    $("#out").append(plan);
+  }
 }
 
 async function act(operation) {

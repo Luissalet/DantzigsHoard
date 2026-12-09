@@ -138,10 +138,19 @@ function render() {
   $("objective").value = problem.objective;
   const source = $("project-source");
   source.hidden = !problem.source_uri;
-  const sourceLabel = problem.source_uri?.startsWith("hoard://atlas/file/")
-    ? tr("Archivo de origen: ", "Source file: ")
-    : tr("Proyecto de origen: ", "Source project: ");
-  source.textContent = problem.source_uri ? sourceLabel + problem.source_uri : "";
+  source.replaceChildren();
+  if (problem.source_uri) {
+    const sourceLabel = problem.source_uri.startsWith("hoard://dantzig/configuration/")
+      ? tr("Configuración de origen", "Source configuration")
+      : problem.source_uri.startsWith("hoard://atlas/file/")
+        ? tr("Archivo de origen", "Source file")
+        : tr("Proyecto de origen", "Source project");
+    if (problem.source_uri.startsWith("hoard://")) {
+      const link = node("a", sourceLabel);
+      link.href = problem.source_uri;
+      source.append(link);
+    } else source.textContent = problem.source_uri;
+  }
   $("resources").replaceChildren();
   for (const resource of problem.resources) {
     const group = node("div", undefined, "resource");
@@ -941,6 +950,27 @@ async function importAtlas(address) {
   }
 }
 $("project-import").onclick = () => importAtlas($("project-address").value);
+
+async function prepareConfiguration(id, restored) {
+  const resource = encodeURIComponent(tr("Preparación", "Preparation"));
+  const version = epoch;
+  message(tr("Cargando materiales…", "Loading materials…"));
+  try {
+    const draft = await api("/api/records/" + encodeURIComponent(id) + "/preparation?resource=" + resource);
+    if (version !== epoch) return;
+    install(draft);
+    const url = new URL(location.href);
+    url.searchParams.delete("configuration");
+    window.history.replaceState(null, "", url);
+    message(tr("Pedidos preparados. Indica el tiempo total de cada uno para calcular el plan.",
+      "Jobs ready. Enter the total time for each job to calculate the plan."));
+    moveTo($("jobs-heading"));
+  } catch (error) {
+    if (version !== epoch) return;
+    if (restored) install(restored);
+    message(tr("No se pudo abrir la lista de materiales.", "Could not open the bill of materials."), true);
+  }
+}
 try {
   let restored;
   try {
@@ -967,7 +997,9 @@ try {
     const params = new URLSearchParams(location.search);
     const file = params.get("atlas_file");
     const project = params.get("project");
-    if (file) await importAtlas("hoard://atlas/file/" + encodeURIComponent(file));
+    const configuration = params.get("configuration");
+    if (configuration) await prepareConfiguration(configuration, restored);
+    else if (file) await importAtlas("hoard://atlas/file/" + encodeURIComponent(file));
     else if (project) await importAtlas("hoard://atlas/project/" + encodeURIComponent(project));
     else install(restored || await api("/api/example"), { keepAddress: true });
   }

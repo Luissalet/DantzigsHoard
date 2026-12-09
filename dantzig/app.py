@@ -140,6 +140,14 @@ def publish_memory(key: str):
         raise HTTPException(404, "Este documento no se puede publicar")
 
 
+@app.get("/api/records/{key}/preparation")
+def configuration_draft(key: str, resource: str = "Preparation"):
+    try:
+        return service.configuration_draft(key, resource)
+    except KeyError:
+        raise HTTPException(404, "Este documento no tiene una lista de materiales")
+
+
 @app.get("/api/records/{key}/table.csv")
 def table_download(key: str):
     try:

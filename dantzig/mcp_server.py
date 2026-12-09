@@ -46,6 +46,12 @@ def dantzig_import_orders(text: str, name: str = "Pedidos") -> dict:
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
+def dantzig_configuration_draft(record_id: str, resource: str = "Preparation") -> dict:
+    """Create an editable planning draft from a saved bill of materials, without estimated times."""
+    return service.configuration_draft(record_id, resource)
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
 def dantzig_record_csv(record_id: str) -> dict:
     """Get the CSV and relative download URL for a saved schedule or bill of materials."""
     return service.record_csv(record_id)

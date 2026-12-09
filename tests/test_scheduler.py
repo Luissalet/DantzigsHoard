@@ -249,3 +249,20 @@ def test_filter_saved_document_names_without_accents(tmp_path, monkeypatch):
         client.post("/api/problems", json={**example(), "name": "Montaje largo"})
         results = client.get("/api/records", params={"kind": "problem", "query": "RAPIDO montaje"}).json()
         assert [item["uri"] for item in results] == [saved["uri"]]
+
+
+def test_configuration_preparation_draft_keeps_quantities_and_source(tmp_path, monkeypatch):
+    monkeypatch.setenv("DANTZIG_DATA", str(tmp_path))
+    with TestClient(app) as client:
+        configured = client.post("/api/configurator/complete", json={"catalog_id": "batch-kit", "save": True}).json()
+        response = client.get("/api/records/" + configured["record_id"] + "/preparation", params={"resource": "Bench"})
+        response.raise_for_status()
+        draft = response.json()
+        assert draft["source_uri"] == configured["uri"]
+        assert [job["id"].split(" \u00d7 ")[-1] for job in draft["jobs"]] == ["3", "6"]
+        assert all(not job["durations"] for job in draft["jobs"])
+        for job in draft["jobs"]:
+            job["durations"]["Bench"] = 4
+        plan = client.post("/api/solve", json={"problem": draft}).json()
+        assert plan["result"]["status"] == "optimal"
+        assert plan["result"]["makespan"] == 8

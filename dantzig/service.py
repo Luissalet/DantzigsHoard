@@ -104,6 +104,22 @@ def solve_problem(problem: dict, seconds: float = 10):
     return save("run", {"name": request.problem.name, "problem": request.problem.model_dump(), "result": result})
 
 
+def configuration_draft(key: str, resource: str = "Preparation") -> dict:
+    """Prepare an editable job per material line, with no estimated durations."""
+    record = load(key)
+    bom = record["result"].get("bom") if record["kind"] == "config_run" else None
+    if not bom or not bom["lines"]:
+        raise KeyError(key)
+    jobs = [
+        {"id": f"{number} \u00b7 {line['label']} \u00d7 {line['qty']}", "durations": {},
+         "family": "", "release": 0, "weight": 1, "after": []}
+        for number, line in enumerate(bom["lines"], 1)
+    ]
+    return {"name": record["catalog"]["name"], "source_uri": record["uri"], "unit": "min",
+            "resources": [resource], "jobs": jobs, "unavailability": {}, "family_change": 0, "horizon": None,
+            "objective": "tardiness_then_makespan"}
+
+
 def record_csv(key: str):
     """Export a saved schedule or bill of materials with stable column names."""
     record = load(key)
