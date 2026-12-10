@@ -585,7 +585,8 @@ def test_shared_workshop_links_only_existing_source_projects(client, monkeypatch
     assert service.list_references(run["id"]) == [{"address": projects[0], "title": "Lot A"}]
 
 
-def test_saved_lots_compete_for_capacity_after_material_arrival(client):
+@pytest.mark.parametrize("dated", [False, True])
+def test_saved_lots_compete_for_capacity_after_material_arrival(client, dated):
     ref = {"uri": "hoard://shannon/design/fixture", "revision": "1"}
 
     def prepare(name, duration, available):
@@ -606,7 +607,10 @@ def test_saved_lots_compete_for_capacity_after_material_arrival(client):
         return key
 
     first, second = prepare("Fixture lot A", 6, 2), prepare("Fixture lot B", 4, 1)
-    result = client.post(f"/api/records/{first}/lot/shared-workshop", json={"other_id": second})
+    request = {"other_id": second}
+    if dated:
+        request["planning_start"] = "2027-01-15T23:51:00"
+    result = client.post(f"/api/records/{first}/lot/shared-workshop", json=request)
     result.raise_for_status()
     run = client.get("/api/records/" + result.json()["id"]).json()
     schedule = sorted(run["result"]["schedule"], key=lambda row: row["start"])
@@ -618,6 +622,15 @@ def test_saved_lots_compete_for_capacity_after_material_arrival(client):
     assert run["shared_workshop"]["jobs"]["2 · Panel"] == {
         "lot_uri": service.record_uri("problem", second), "job": "Panel", "locator": "job:Panel",
     }
+    if dated:
+        assert run["shared_workshop"]["planning_start"] == request["planning_start"]
+        assert run["result"]["weighted_tardiness"] == 1
+        assert run["shared_workshop"]["lots"][1]["calendar"] == {
+            "alone": {"finish_at": "2027-01-15T23:59:00", "on_time": True},
+            "shared": {"finish_at": "2027-01-16T00:01:00", "on_time": False},
+        }
+    else:
+        assert "calendar" not in run["shared_workshop"]["lots"][1]
 
 
 def test_lot_comparison_keeps_extra_resource_closures_out_of_the_baseline(client):

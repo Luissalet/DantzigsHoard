@@ -170,6 +170,7 @@ class SharedWorkshop(Record):
     other_id: str
     seconds: float = Field(default=10, gt=0, allow_inf_nan=False)
     name: str | None = None
+    planning_start: NaiveDatetime | None = None
 
 
 class PreparationLot(Record):

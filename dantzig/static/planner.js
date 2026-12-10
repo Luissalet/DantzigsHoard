@@ -738,7 +738,8 @@ sharedForm.onsubmit = async event => {
   sharedStatus.textContent = tr("Calculando los lotes…", "Scheduling the lots…");
   try {
     const saved = await api(lotEndpoint(visibleLot) + "shared-workshop",
-      { other_id: otherLot.value, seconds: Number($("seconds").value) });
+      { other_id: otherLot.value, seconds: Number($("seconds").value),
+        planning_start: sharedForm.elements.planning_start.value || null });
     if (version === epoch) await openRecord(saved.id);
     await history();
   } catch (error) {
@@ -765,6 +766,7 @@ function renderLot(review) {
   sharedPanel.open = false;
   sharedPanel.hidden = true;
   otherLot.replaceChildren();
+  sharedForm.elements.planning_start.value = review?.planning_start || "";
   sharedStatus.textContent = "";
   repeatLotPanel.open = false;
   repeatLotPanel.hidden = !lotRecordId(lot);
@@ -1448,11 +1450,27 @@ function deadlineReview(run) {
 
 function sharedWorkshopSummary(run) {
   const panel = node("section", undefined, "shared-workshop");
+  const { lots, planning_start, unit_seconds } = run.shared_workshop;
   panel.append(node("h4", tr("Capacidad compartida", "Shared capacity")));
+  const clock = new Intl.DateTimeFormat(lang, { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
+  const date = new Intl.DateTimeFormat(lang, { dateStyle: "medium", timeZone: "UTC" });
+  const localClock = value => clock.format(new Date(value + "Z"));
+  if (planning_start) {
+    panel.append(node("p", unit_seconds
+      ? tr("Comienzo del taller: ", "Workshop start: ") + localClock(planning_start)
+      : tr("La unidad de tiempo del plan no permite mostrar fechas.", "This plan’s time unit cannot be converted to dates.")));
+  }
+  function finishStatus({ finish_at, on_time }) {
+    if (!finish_at) return tr("Sin asignar", "Unscheduled");
+    const status = on_time === null ? "" : on_time
+      ? tr(" · En plazo", " · On time")
+      : tr(" · Fuera de plazo", " · Late");
+    return localClock(finish_at) + status;
+  }
   const list = node("ul", undefined, "shared-workshop-lots");
   const unit = run.result.unit;
   const time = value => value == null ? tr("Sin asignar", "Unscheduled") : value + " " + unit;
-  for (const lot of run.shared_workshop.lots) {
+  for (const lot of lots) {
     const row = node("li");
     const link = node("a", lot.name);
     link.href = "#/record/" + lot.uri.split("/").at(-1);
@@ -1460,6 +1478,16 @@ function sharedWorkshopSummary(run) {
       tr(" · En conjunto: ", " · Shared: ") + time(lot.shared_finish));
     if (lot.delta != null) {
       row.append(" (" + (lot.delta > 0 ? "+" : "") + lot.delta + " " + unit + ")");
+    }
+    if (lot.calendar) {
+      const calendar = node("ul", undefined, "shared-workshop-dates");
+      if (lot.requested_by) {
+        calendar.append(node("li", tr("Día solicitado: ", "Requested day: ") +
+          date.format(new Date(lot.requested_by + "T00:00:00Z"))));
+      }
+      calendar.append(node("li", tr("Por separado: ", "Separate: ") + finishStatus(lot.calendar.alone)),
+        node("li", tr("En conjunto: ", "Shared: ") + finishStatus(lot.calendar.shared)));
+      row.append(calendar);
     }
     if (lot.shortages.length) {
       const shortages = node("ul");

@@ -99,6 +99,7 @@
           <p class="help" data-en="Resources with the same name share capacity. The calculation uses the saved workshop preparations.">Los recursos con el mismo nombre comparten capacidad. El cálculo usa las preparaciones guardadas.</p>
           <form id="lot-shared-form" class="actions">
             <label><span data-en="Other lot">Otro lote</span><select name="other_id" required></select></label>
+            <label><span data-en="Workshop start (optional)">Comienzo del taller (opcional)</span><input name="planning_start" type="datetime-local" step="1"></label>
             <button type="submit" data-en="Compare shared capacity">Comparar capacidad compartida</button>
           </form>
           <p id="lot-shared-status" class="help" role="status"></p>

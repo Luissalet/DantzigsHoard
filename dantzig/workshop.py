@@ -1,5 +1,6 @@
 """Compare two saved lots with independent and shared workshop capacity."""
 from collections import defaultdict
+from datetime import date, datetime, time, timedelta
 from math import gcd
 
 from . import handoffs, lots, service
@@ -44,6 +45,15 @@ def convert_times(problem, factor, unit):
     problem["unit"] = unit
 
 
+def dated_finish(origin, ticks, unit_seconds, requested_by):
+    finish = lots.projected_time(origin, ticks, unit_seconds) if ticks is not None else None
+    if finish is None:
+        return {"finish_at": None, "on_time": None}
+    target = datetime.combine(date.fromisoformat(requested_by), time.min) if requested_by else None
+    on_time = finish - target <= timedelta(days=1) if target else None
+    return {"finish_at": finish.isoformat(), "on_time": on_time}
+
+
 def schedule(first_id: str, request: SharedWorkshop) -> dict:
     if first_id == request.other_id:
         raise ValueError("Elige dos lotes distintos.")
@@ -65,9 +75,16 @@ def schedule(first_id: str, request: SharedWorkshop) -> dict:
         "objective": prepared[0][1]["objective"], "jobs": [],
         "additional_sources": [uri for uri, _, _ in prepared],
     }
+    origin = request.planning_start
+    if origin is not None:
+        origin = origin.replace(microsecond=0)
+    unit_seconds = lots.UNIT_SECONDS.get(unit.strip().casefold())
     groups, origins = [], {}
     for index, ((uri, problem, shortages), factor) in enumerate(zip(prepared, factors), 1):
         convert_times(problem, factor, unit)
+        requested_by = None
+        if origin is not None and unit_seconds:
+            _, requested_by = lots.apply_requested_date(problem, origin, unit_seconds)
         independent = service.run_problem(problem, request.seconds)["result"]
         for field in ("unavailability", "recurring_unavailability"):
             for resource, periods in problem[field].items():
@@ -81,6 +98,7 @@ def schedule(first_id: str, request: SharedWorkshop) -> dict:
             origins[names[job["id"]]] = {"lot_uri": uri, "job": job["id"], "locator": "job:" + job["id"]}
         groups.append({"uri": uri, "name": problem["name"], "project": problem["lot"]["project"],
                        "alone_status": independent["status"], "alone_finish": independent.get("makespan"),
+                       "requested_by": requested_by,
                        "shortages": [{**row, "available_at": row["available_at"] * factor} for row in shortages]})
     combined["family_change"] = max(problem["family_change"] for _, problem, _ in prepared)
     run = service.run_problem(combined, request.seconds)
@@ -91,4 +109,13 @@ def schedule(first_id: str, request: SharedWorkshop) -> dict:
         group["shared_finish"] = max(finish[group["uri"]], default=None)
         shared, alone = group["shared_finish"], group["alone_finish"]
         group["delta"] = shared - alone if shared is not None and alone is not None else None
-    return service.save("run", {**run, "shared_workshop": {"lots": groups, "jobs": origins}})
+        if origin is not None and unit_seconds:
+            group["calendar"] = {
+                "alone": dated_finish(origin, alone, unit_seconds, group["requested_by"]),
+                "shared": dated_finish(origin, shared, unit_seconds, group["requested_by"]),
+            }
+    review = {"lots": groups, "jobs": origins}
+    if origin is not None:
+        review["planning_start"] = origin.isoformat()
+        review["unit_seconds"] = unit_seconds
+    return service.save("run", {**run, "shared_workshop": review})
