@@ -564,6 +564,25 @@ def test_latest_material_comparison_belongs_to_the_original_lot(client):
     assert client.get(f"/api/records/{repeated['id']}/lot/latest-comparison").json()["uri"] == other["uri"]
 
 
+def test_other_lot_picker_uses_editable_preparation_name_and_durations(client):
+    ref = {"uri": "hoard://shannon/design/fixture", "revision": "1"}
+    incoming = {"v": 1, "request_id": "picker-first", "flow_id": "picker", "origin": ref, "scope": {},
+                "project": {"uri": "hoard://atlas/project/fixture", "revision": "1"},
+                "payload": {"quantity": 3, "requested_by": "2027-01-15",
+                            "parts": [{"line_id": "Panel", "part_ref": ref, "quantity": 1, "unit": "unit"}]}}
+    first = client.post("/api/family/plan_from_parts", json=incoming).json()["result"]["uri"].rsplit("/", 1)[-1]
+    second = client.post("/api/family/plan_from_parts", json={**incoming, "request_id": "picker-next"}).json()["result"]
+    key = second["uri"].rsplit("/", 1)[-1]
+    saved = client.get("/api/records/" + key).json()
+    problem = {field: value for field, value in saved.items() if field not in ("id", "kind", "uri")}
+    problem["name"] = "Prepared fixture"
+    problem["jobs"].append({"id": "Pack", "durations": {"Preparation": 2}})
+    client.post(f"/api/records/{key}/lot/draft", json={"problem": problem, "available": {}}).raise_for_status()
+    choices = client.get(f"/api/records/{first}/lot/shared-candidates").json()
+    assert choices == [{"id": key, "uri": second["uri"], "name": "Prepared fixture", "quantity": 3,
+                        "requested_by": "2027-01-15", "jobs": 2, "without_duration": 1}]
+
+
 def test_shared_calendar_exports_each_projects_own_orders(client, monkeypatch, tmp_path):
     projects = ["p1", "p2"]
     uris = [service.record_uri("problem", f"fixture-{key}") for key in projects]

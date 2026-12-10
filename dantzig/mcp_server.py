@@ -180,6 +180,12 @@ def dantzig_publish_shared_workshop_projects(record_id: str) -> dict:
     return atlas.publish_shared_projects(record_id)
 
 
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
+def dantzig_shared_workshop_candidates(record_id: str) -> list[dict]:
+    """List other original lots with saved preparation titles and counts of orders missing durations."""
+    return lots.preparation_choices(record_id)
+
+
 @mcp.tool()
 def dantzig_schedule_shared_workshop(record_id: str, request: SharedWorkshop) -> dict:
     """Save a shared workshop schedule with independent finishes and an optional common local start."""

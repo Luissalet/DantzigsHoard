@@ -102,6 +102,10 @@
             <label><span data-en="Workshop start (optional)">Comienzo del taller (opcional)</span><input name="planning_start" type="datetime-local" step="1"></label>
             <button type="submit" data-en="Compare shared capacity">Comparar capacidad compartida</button>
           </form>
+          <div id="lot-shared-preview" hidden>
+            <p id="lot-shared-preview-text" class="help" aria-live="polite"></p>
+            <a id="lot-shared-preview-open" data-en="Open selected lot">Abrir lote seleccionado</a>
+          </div>
           <p id="lot-shared-status" class="help" role="status"></p>
         </details>
         <details id="lot-repeat" hidden>

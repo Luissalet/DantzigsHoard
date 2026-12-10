@@ -708,22 +708,46 @@ const sharedForm = $("lot-shared-form");
 const sharedStatus = $("lot-shared-status");
 const sharedSubmit = sharedForm.querySelector("button");
 const otherLot = sharedForm.elements.other_id;
+const sharedPreview = $("lot-shared-preview");
+let workshopChoices = [];
+
+function previewWorkshopChoice() {
+  const choice = workshopChoices.find(item => item.id === otherLot.value);
+  sharedPreview.hidden = !choice;
+  if (!choice) return;
+  const text = [tr("Unidades: ", "Units: ") + choice.quantity, tr("Pedidos: ", "Orders: ") + choice.jobs];
+  if (choice.requested_by) text.push(tr("Día solicitado: ", "Requested day: ") + choice.requested_by);
+  text.push(choice.without_duration
+    ? tr("Sin duración: ", "Missing duration: ") + choice.without_duration
+    : tr("Duraciones completas", "All durations entered"));
+  $("lot-shared-preview-text").textContent = text.join(" · ");
+  $("lot-shared-preview-open").href = "#/record/" + encodeURIComponent(choice.id);
+}
+
+otherLot.onchange = previewWorkshopChoice;
 
 sharedPanel.ontoggle = async () => {
   if (!sharedPanel.open) return;
   const lot = visibleLot;
   const previous = otherLot.value;
+  sharedPreview.hidden = true;
   sharedSubmit.disabled = otherLot.disabled = true;
   sharedStatus.textContent = tr("Buscando lotes guardados…", "Finding saved lots…");
   try {
-    const saved = await api("/api/records?received_lots=true");
+    const choices = await api(lotEndpoint(lot) + "shared-candidates");
     if (lot !== visibleLot) return;
-    const alternatives = saved.filter(item => item.id !== lotRecordId(lot));
-    otherLot.replaceChildren(...alternatives.map(item =>
-      new Option([item.name, item.requested_by].filter(Boolean).join(" · "), item.id)));
-    if (alternatives.some(item => item.id === previous)) otherLot.value = previous;
-    sharedSubmit.disabled = otherLot.disabled = alternatives.length === 0;
-    sharedStatus.textContent = alternatives.length ? "" : tr("Guarda otro lote para compartir los recursos.",
+    workshopChoices = choices.sort((a, b) => a.name.localeCompare(b.name, lang));
+    const label = item => [item.name, item.requested_by].filter(Boolean).join(" · ");
+    const counts = new Map();
+    for (const item of choices) counts.set(label(item), (counts.get(label(item)) || 0) + 1);
+    otherLot.replaceChildren(...choices.map(item => {
+      const title = label(item);
+      return new Option(counts.get(title) > 1 ? title + " · " + item.id.slice(0, 8) : title, item.id);
+    }));
+    if (choices.some(item => item.id === previous)) otherLot.value = previous;
+    previewWorkshopChoice();
+    sharedSubmit.disabled = otherLot.disabled = choices.length === 0;
+    sharedStatus.textContent = choices.length ? "" : tr("Guarda otro lote para compartir los recursos.",
       "Save another lot to share the resources.");
   } catch {
     if (lot === visibleLot) sharedStatus.textContent = tr("No se pudieron leer los lotes. Vuelve a abrir la sección.",
@@ -765,7 +789,9 @@ function renderLot(review) {
   visibleLot = lot;
   sharedPanel.open = false;
   sharedPanel.hidden = true;
+  workshopChoices = [];
   otherLot.replaceChildren();
+  previewWorkshopChoice();
   sharedForm.elements.planning_start.value = review?.planning_start || "";
   sharedStatus.textContent = "";
   repeatLotPanel.open = false;

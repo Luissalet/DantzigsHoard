@@ -225,6 +225,7 @@ section {
 #lot-shared-form label { min-inline-size: 0; }
 #lot-shared-form select { max-inline-size: 100%; }
 #lot-shared-status:empty { display: none; }
+#lot-shared-preview p { margin-block: 4px; }
 .shared-workshop-lots { padding-inline-start: 20px; overflow-wrap: anywhere; }
 .shared-workshop-lots li { margin-block: 4px; }
 .shared-workshop-dates { padding-inline-start: 18px; }

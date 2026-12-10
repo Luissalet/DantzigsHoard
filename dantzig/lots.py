@@ -22,12 +22,37 @@ def original_plan(key: str) -> dict:
     return plan
 
 
+def create_draft_table(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS lot_drafts (
+        plan_id TEXT PRIMARY KEY, body TEXT NOT NULL
+    )""")
+
+
+def preparation_choices(exclude: str) -> list[dict]:
+    with service.connect() as db:
+        create_draft_table(db)
+        rows = db.execute("""
+            SELECT records.id, COALESCE(json_extract(lot_drafts.body, '$.problem'), records.body)
+            FROM records LEFT JOIN lot_drafts ON lot_drafts.plan_id = records.id
+            WHERE records.kind = 'problem' AND records.id != ?
+              AND json_extract(records.body, '$.lot.plan.uri') = 'hoard://dantzig/plan/' || records.id
+            ORDER BY records.rowid DESC
+        """, (exclude,)).fetchall()
+    choices = []
+    for key, body in rows:
+        problem = json.loads(body)
+        lot = problem["lot"]
+        jobs = problem["jobs"]
+        choices.append({"id": key, "uri": lot["plan"]["uri"], "name": problem["name"],
+                        "quantity": lot["quantity"], "requested_by": lot.get("requested_by"), "jobs": len(jobs),
+                        "without_duration": sum(not job["durations"] for job in jobs)})
+    return choices
+
+
 def working_draft(key: str, request: LotDraft | None = None) -> dict | None:
     plan = original_plan(key)
     with service.connect() as db:
-        db.execute("""CREATE TABLE IF NOT EXISTS lot_drafts (
-            plan_id TEXT PRIMARY KEY, body TEXT NOT NULL
-        )""")
+        create_draft_table(db)
         if request is None:
             row = db.execute("SELECT body FROM lot_drafts WHERE plan_id=?", (key,)).fetchone()
             return json.loads(row[0]) if row else None

@@ -130,6 +130,11 @@ def latest_lot_comparison(key: str):
         raise HTTPException(404, "Este plan no es el lote original")
 
 
+@app.get("/api/records/{key}/lot/shared-candidates")
+def shared_workshop_candidates(key: str):
+    return lots.preparation_choices(key)
+
+
 @app.post("/api/records/{key}/lot/shared-workshop")
 def shared_workshop(key: str, request: SharedWorkshop):
     try:
