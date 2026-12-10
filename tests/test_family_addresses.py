@@ -27,6 +27,7 @@ CASES = [
     (f"hoard://dantzig/plan/{UUID}", "job:Bench A/#2", f"/#/record/{UUID}?job=Bench%20A%2F%232"),
     (f"hoard://dantzig/run/{UUID}", None, f"/#/record/{UUID}"),
     (f"hoard://dantzig/run/{UUID}", "job:Bench A/#2", f"/#/record/{UUID}?job=Bench%20A%2F%232"),
+    (f"hoard://dantzig/run/{UUID}", "job:3 · Bench A/#2", f"/#/record/{UUID}?job=3%20%C2%B7%20Bench%20A%2F%232"),
     (f"hoard://dantzig/catalog/{UUID}", None, f"/configurator#/catalog/{UUID}"),
     (f"hoard://dantzig/configuration/{UUID}", None, f"/configurator#/run/{UUID}"),
     (f"hoard://dantzig/configuration/{UUID}/part/2", None, f"/configurator#/run/{UUID}?part=2"),
@@ -113,7 +114,7 @@ def memory(monkeypatch):
 def test_open_patterns_are_valid_for_the_hub(tmp_path):
     declared = _manifest()["x-family"]["open"]
     answer = _hub_resolve(tmp_path, [])
-    assert answer["errors"] == [] and answer["patterns"] == len(declared) == len(CASES)
+    assert answer["errors"] == [] and answer["patterns"] == len(declared)
     assert [entry["path"] for entry in declared if not entry.get("locator")][:2] == [family_related.OPEN_PATH] * 2
 
 

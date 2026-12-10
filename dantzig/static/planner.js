@@ -1534,7 +1534,16 @@ function deadlineReview(run) {
 
 function sharedWorkshopSummary(run) {
   const panel = node("section", undefined, "shared-workshop");
-  const { lots, planning_start, unit_seconds, comparison } = run.shared_workshop;
+  const { lots, jobs, planning_start, unit_seconds, comparison } = run.shared_workshop;
+  const finishTimes = new Map(lots.map(lot => [lot.uri, lot.shared_finish]));
+  const finishingOrders = new Map();
+  for (const assignment of run.result.schedule) {
+    const source = jobs[assignment.job];
+    if (source && assignment.end === finishTimes.get(source.lot_uri)) {
+      if (!finishingOrders.has(source.lot_uri)) finishingOrders.set(source.lot_uri, []);
+      finishingOrders.get(source.lot_uri).push(assignment.job);
+    }
+  }
   panel.append(node("h4", tr("Capacidad compartida", "Shared capacity")));
   const clock = new Intl.DateTimeFormat(lang, { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
   const date = new Intl.DateTimeFormat(lang, { dateStyle: "medium", timeZone: "UTC" });
@@ -1588,6 +1597,16 @@ function sharedWorkshopSummary(run) {
       calendar.append(node("li", tr("Por separado: ", "Separate: ") + finishStatus(lot.calendar.alone)),
         node("li", tr("En conjunto: ", "Shared: ") + finishStatus(lot.calendar.shared)));
       row.append(calendar);
+    }
+    const orders = finishingOrders.get(lot.uri) || [];
+    if (orders.length) {
+      const links = node("div", undefined, "shared-workshop-finish-links");
+      for (const job of orders) {
+        const link = node("a", tr("Último pedido", "Finishing order") + " · " + jobs[job].job);
+        link.href = "#/record/" + encodeURIComponent(run.id) + "?job=" + encodeURIComponent(job);
+        links.append(link);
+      }
+      row.append(links);
     }
     if (lot.material_update) row.append(sharedWorkshopMaterials(lot.material_update));
     if (lot.shortages.length) {

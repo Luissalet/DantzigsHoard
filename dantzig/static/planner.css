@@ -234,6 +234,7 @@ section {
 .shared-workshop-lots { padding-inline-start: 20px; overflow-wrap: anywhere; }
 .shared-workshop-lots li { margin-block: 4px; }
 .shared-workshop-change { margin-block: 4px; }
+.shared-workshop-finish-links { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-block: 4px; }
 .shared-workshop-closure input { inline-size: 7rem; }
 .shared-workshop-closure p:empty, .shared-workshop-purchases p:empty { display: none; }
 .shared-workshop-purchases input { max-inline-size: 100%; }
