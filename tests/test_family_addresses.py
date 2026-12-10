@@ -562,6 +562,27 @@ def test_latest_material_comparison_belongs_to_the_original_lot(client):
     assert client.get(f"/api/records/{repeated['id']}/lot/latest-comparison").json()["uri"] == other["uri"]
 
 
+def test_lot_comparison_keeps_extra_resource_closures_out_of_the_baseline(client):
+    ref = {"uri": "hoard://shannon/design/fixture", "revision": "1"}
+    problem = {"name": "Fixture workshop", "unit": "min", "resources": ["Bench"],
+               "lot": {"quantity": 3, "parts": [{"line_id": "Frame", "part_ref": ref, "quantity": 2, "unit": "unit"}]},
+               "jobs": [{"id": "Frame", "material_line": "Frame", "durations": {"Bench": 2}}],
+               "unavailability": {"Bench": [{"start": 2, "end": 4}]}}
+    closures = [{"resource": "Bench", "start": 4, "end": 9}, {"resource": "Bench", "start": 10, "end": 11}]
+    response = client.post("/api/lots/compare", json={
+        "problem": problem, "available": {"Frame": 4}, "available_at": 5, "variant_closures": closures,
+    })
+    response.raise_for_status()
+    record = client.get("/api/records/" + response.json()["id"]).json()
+    base = client.get("/api/records/" + record["base_id"]).json()
+    variant = client.get("/api/records/" + record["variant_id"]).json()
+    assert record["lot_review"]["variant_closures"] == closures
+    assert base["problem"]["unavailability"] == problem["unavailability"]
+    assert base["result"]["schedule"][0]["start"] == 0
+    assert variant["result"]["schedule"][0]["start"] == 11
+    assert record["lot_review"]["finish_delta"] == 11
+
+
 def test_repeat_lot_creates_independent_batch_from_workshop_draft(client):
     part = {"uri": "hoard://shannon/design/fixture", "revision": "2"}
     delivery = client.post("/api/family/plan_from_parts", json={

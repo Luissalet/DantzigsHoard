@@ -145,12 +145,17 @@ class SolveRequest(Record):
     seconds: float = Field(default=10, gt=0, allow_inf_nan=False)
 
 
+class ScenarioClosure(Unavailable):
+    resource: str
+
+
 class LotAvailability(Record):
     available: dict[str, Annotated[float, Field(allow_inf_nan=False)]]
     available_at: Nonnegative = 0
     arrival_by_line: dict[str, Nonnegative] = Field(default_factory=dict)
     only_available: bool = False
     planning_start: NaiveDatetime | None = None
+    variant_closures: list[ScenarioClosure] = Field(default_factory=list)
 
 
 class LotComparison(SolveRequest, LotAvailability):

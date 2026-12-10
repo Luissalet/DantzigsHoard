@@ -358,8 +358,57 @@ function lotInputs() {
     .filter(input => input.value !== "").map(input => [input.dataset[field], input.valueAsNumber]));
   return { available: values("line"), arrival_by_line: values("arrival"),
     available_at: $("lot-available-at").valueAsNumber || 0, only_available: $("lot-only-available").checked,
-    planning_start: $("lot-planning-start").value || null };
+    planning_start: $("lot-planning-start").value || null, variant_closures: lotClosures() };
 }
+
+function lotClosures() {
+  return [...$("lot-closure-rows").children].map(row => ({
+    resource: row.querySelector("select").value,
+    start: row.querySelector("[data-start]").valueAsNumber,
+    end: row.querySelector("[data-end]").valueAsNumber,
+  }));
+}
+
+function addLotClosure({ resource = problem.resources[0], start = 0, end = 1 } = {}) {
+  const row = node("div", undefined, "actions");
+  const resourceLabel = node("label", tr("Recurso", "Resource"));
+  const select = node("select");
+  select.replaceChildren(...problem.resources.map(name => new Option(name, name)));
+  select.value = resource;
+  resourceLabel.append(select);
+  row.append(resourceLabel);
+  for (const [name, title, value, min] of [
+    ["start", tr("Inicio", "Start"), start, 0],
+    ["end", tr("Fin", "End"), end, 1],
+  ]) {
+    const label = node("label", title);
+    const input = node("input");
+    input.type = "number";
+    input.min = min;
+    input.step = "1";
+    input.value = Number.isFinite(value) ? value : "";
+    input.required = true;
+    input.dataset[name] = "";
+    label.append(input);
+    row.append(label);
+  }
+  const remove = node("button", tr("Retirar cierre", "Remove closure"));
+  remove.type = "button";
+  remove.onclick = () => {
+    row.remove();
+    $("lot-add-closure").focus();
+  };
+  row.append(remove);
+  $("lot-closure-rows").append(row);
+  return select;
+}
+
+function restoreLotClosures(closures) {
+  $("lot-closure-rows").replaceChildren();
+  closures.forEach(addLotClosure);
+}
+
+$("lot-add-closure").onclick = () => addLotClosure().focus();
 
 function syncLotArrivalFields() {
   const hide = $("lot-only-available").checked;
@@ -674,6 +723,8 @@ function renderLot(review) {
   $("lot-only-available").checked = Boolean(review?.only_available);
   $("lot-planning-start").value = review?.planning_start || "";
   $("lot-available-at").value = review?.available_at ?? 0;
+  restoreLotClosures(review?.variant_closures || []);
+  $("lot-variant-closures").open = Boolean(review?.variant_closures?.length);
   const number = new Intl.NumberFormat(lang);
   $("lot-quantities").replaceChildren(...lot.parts.map(part => {
     const required = part.quantity * lot.quantity;
@@ -753,7 +804,7 @@ lotCompare.onsubmit = async event => {
   event.preventDefault();
   if (!formValid()) return;
   const version = epoch;
-  const button = lotCompare.querySelector("button");
+  const button = lotCompare.querySelector("button[type=submit]");
   const state = $("lot-state");
   button.disabled = true;
   state.textContent = tr("Calculando los dos escenarios…", "Calculating both scenarios…");
@@ -879,6 +930,8 @@ function render(lotReview = null) {
           delete j.durations[resource];
         }
       }
+      restoreLotClosures(lotClosures().map(closure =>
+        closure.resource === resource ? { ...closure, resource: next } : closure));
       for (const map of [problem.unavailability, problem.recurring_unavailability]) {
         if (Object.hasOwn(map, resource)) {
           setWindows(next, map[resource], map);
@@ -900,6 +953,7 @@ function render(lotReview = null) {
       }
       delete problem.unavailability[resource];
       delete problem.recurring_unavailability[resource];
+      restoreLotClosures(lotClosures().filter(closure => closure.resource !== resource));
       changed();
       render();
     };
@@ -1577,9 +1631,17 @@ function drawComparison(record, runs) {
   section.append(node("h3", tr("Cambios entre escenarios", "Changes between scenarios")));
   const lot = record.lot_review;
   if (lot) {
-    section.append(node("h4", lot.only_available
+    const hasClosures = Boolean(lot.variant_closures?.length);
+    section.append(node("h4", hasClosures ? tr("Material y capacidad", "Materials and capacity") : lot.only_available
       ? tr("Material completo y disponible", "Full supply and available materials")
       : tr("Material completo y reserva parcial", "Full supply and partial reservation")));
+    if (hasClosures) {
+      section.append(node("p", tr("Cierres adicionales en la variante", "Extra closures in the variant")));
+      const periods = node("ul");
+      periods.append(...lot.variant_closures.map(({ resource, start, end }) =>
+        node("li", resource + " · " + start + "–" + end + " " + lot.unit)));
+      section.append(periods);
+    }
     if (lot.deferred?.length) {
       const count = runs[1].problem.jobs.length;
       const included = count === 1 ? tr("1 pedido en la variante", "1 order in the variant")
@@ -1682,9 +1744,11 @@ function comparisonControls(run) {
 function showRuns(value, comparison = null) {
   runs = value;
   $("results").hidden = false;
-  const headings = comparison?.lot_review
-    ? [tr("Material completo", "Full material supply"), comparison.lot_review.only_available
-      ? tr("Material disponible", "Available materials") : tr("Reserva parcial", "Partial reservation")]
+  const lot = comparison?.lot_review;
+  const headings = lot
+    ? [tr("Material completo", "Full material supply"), lot.variant_closures?.length
+      ? tr("Variante de taller", "Workshop variant")
+      : lot.only_available ? tr("Material disponible", "Available materials") : tr("Reserva parcial", "Partial reservation")]
     : [];
   $("plans").replaceChildren(...runs.map((run, index) => drawPlan(run, headings[index])));
   $("comparison").replaceChildren();
@@ -2015,6 +2079,7 @@ $("add-resource").onclick = () => {
   let i = problem.resources.length + 1;
   while (problem.resources.includes(tr(`Recurso ${i}`, `Resource ${i}`))) i++;
   problem.resources.push(tr(`Recurso ${i}`, `Resource ${i}`));
+  restoreLotClosures(lotClosures());
   changed();
   render();
 };

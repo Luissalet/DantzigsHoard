@@ -229,6 +229,10 @@ section {
 .lot-quantities { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 8px; margin-block: 10px; }
 .lot-material-line, .lot-impact { min-inline-size: 0; overflow-wrap: anywhere; }
 .lot-material-line label + label { margin-block-start: 4px; }
+#lot-closure-rows .actions { margin-block: 4px 10px; }
+#lot-closure-rows label { min-inline-size: 0; }
+#lot-closure-rows select { max-inline-size: 100%; }
+#lot-closure-rows input { inline-size: 7rem; }
 .job-materials { min-inline-size: 7rem; }
 .job-material-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-block: 4px; }
 .job-material-actions button { min-block-size: 32px; }

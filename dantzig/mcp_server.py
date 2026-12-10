@@ -6,7 +6,10 @@ from mcp_types import ToolAnnotations
 from pydantic import NaiveDatetime
 from . import atlas, handoffs, knowledge, lots, orders, service
 from .hoard_link import family
-from .models import FamilyRef, LotComparison, LotDraft, LotRepeat, Nonnegative, PartsDelivery, PartsPayload, PreparationLot
+from .models import (
+    FamilyRef, LotComparison, LotDraft, LotRepeat, Nonnegative, PartsDelivery, PartsPayload,
+    PreparationLot, ScenarioClosure,
+)
 from .configurator.mcp_tools import register as register_configurator
 
 mcp = MCPServer("Dantzig's Hoard")
@@ -180,11 +183,12 @@ def dantzig_atlas_publish_lot_calendar(record_id: str) -> dict:
 @mcp.tool()
 def dantzig_compare_lot(problem: dict, available: dict[str, float], available_at: Nonnegative = 0,
                         seconds: float = 10, arrival_by_line: dict[str, Nonnegative] | None = None,
-                        only_available: bool = False, planning_start: NaiveDatetime | None = None) -> dict:
-    """Compare material scenarios and optionally project them from a local workshop start time."""
+                        only_available: bool = False, planning_start: NaiveDatetime | None = None,
+                        variant_closures: list[ScenarioClosure] | None = None) -> dict:
+    """Compare material scenarios with optional variant resource closures and a local workshop start time."""
     return lots.compare(LotComparison(problem=problem, available=available, available_at=available_at, seconds=seconds,
                                       arrival_by_line=arrival_by_line or {}, only_available=only_available,
-                                      planning_start=planning_start))
+                                      planning_start=planning_start, variant_closures=variant_closures or []))
 
 
 @mcp.tool()

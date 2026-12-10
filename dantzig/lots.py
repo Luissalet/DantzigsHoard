@@ -238,14 +238,22 @@ def compare(request: LotComparison) -> dict:
     if not variant_jobs:
         return {"status": "blocked", "deferred": deferred}
 
+    closures = {name: list(periods) for name, periods in original["unavailability"].items()}
+    for closure in request.variant_closures:
+        if closure.resource not in original["resources"]:
+            raise ValueError(f"Recurso desconocido en el cierre de la variante: {closure.resource}")
+        closures.setdefault(closure.resource, []).append(closure.model_dump(exclude={"resource"}))
+
     before = service.run_problem(original, request.seconds)
-    after = service.run_problem({**original, "jobs": variant_jobs}, request.seconds)
+    after = service.run_problem({**original, "jobs": variant_jobs, "unavailability": closures}, request.seconds)
     baseline, partial = before["result"], after["result"]
     measurable = bool(not deferred and baseline["schedule"] and partial["schedule"])
     review = {"unit": request.problem.unit, "available_at": request.available_at, "available": available_by_line,
               "arrival_by_line": request.arrival_by_line, "shortages": list(missing.values()), "affected": affected,
               "finish_delta": partial["makespan"] - baseline["makespan"] if measurable else None,
               "tardiness_delta": partial["weighted_tardiness"] - baseline["weighted_tardiness"] if measurable else None}
+    if request.variant_closures:
+        review["variant_closures"] = [closure.model_dump() for closure in request.variant_closures]
     if origin:
         review["planning_start"] = origin.isoformat()
     if calendar is not None:
