@@ -175,6 +175,12 @@ def dantzig_track_shared_workshop_purchases(record_id: str, lot_id: str, request
 
 
 @mcp.tool()
+def dantzig_recalculate_shared_workshop(record_id: str, seconds: float = 10) -> dict:
+    """Compare a saved queue with a new run from its current source preparations and confirmed materials."""
+    return workshop.recalculate(record_id, seconds)
+
+
+@mcp.tool()
 def dantzig_simulate_shared_workshop_closure(record_id: str, request: SharedWorkshopVariant) -> dict:
     """Save a resource closure variant, optionally preserving assignments that started before a cutoff."""
     return workshop.simulate_closure(record_id, request)

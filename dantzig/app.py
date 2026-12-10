@@ -275,6 +275,16 @@ def atlas_publish_project(key: str):
         raise HTTPException(404, "Este documento no se encuentra")
 
 
+@app.post("/api/records/{key}/shared-workshop/recalculate")
+def shared_workshop_recalculate(key: str, seconds: float = 10):
+    try:
+        return workshop.recalculate(key, seconds)
+    except KeyError:
+        raise HTTPException(404, "Este cálculo no contiene una cola de taller disponible")
+    except ValueError as error:
+        raise HTTPException(422, str(error))
+
+
 @app.post("/api/records/{key}/shared-workshop/variant")
 def shared_workshop_variant(key: str, request: SharedWorkshopVariant):
     try:

@@ -1567,8 +1567,10 @@ function sharedWorkshopSummary(run) {
     const { closure } = comparison;
     const base = node("a", tr("Abrir cálculo base", "Open reference schedule"));
     base.href = "#/record/" + encodeURIComponent(comparison.base_id);
-    const description = node("p", tr("Cierre simulado: ", "Simulated closure: ") + closure.resource +
-      " · " + closure.start + "–" + closure.end + " " + unit + " · ");
+    const description = node("p", closure
+      ? tr("Cierre simulado: ", "Simulated closure: ") + closure.resource +
+        " · " + closure.start + "–" + closure.end + " " + unit + " · "
+      : tr("Cola recalculada desde los lotes. ", "Queue recalculated from source lots. "));
     description.append(base);
     panel.append(description);
     if (comparison.cutoff != null) {
@@ -1589,7 +1591,8 @@ function sharedWorkshopSummary(run) {
       const delta = lot.reference_delta;
       const change = delta == null ? tr("Sin diferencia medible", "No measurable change") :
         (delta > 0 ? "+" : "") + delta + " " + unit;
-      row.append(node("p", tr("Base: ", "Reference: ") + time(lot.reference_finish) +
+      const reference = lot.reference_finish == null ? time(null) : lot.reference_finish + " " + (comparison.reference_unit || unit);
+      row.append(node("p", tr("Base: ", "Reference: ") + reference +
         tr(" · Cambio: ", " · Change: ") + change, "shared-workshop-change"));
     }
     if (lot.calendar) {
@@ -1626,7 +1629,7 @@ function sharedWorkshopSummary(run) {
     }
     list.append(row);
   }
-  panel.append(sharedWorkshopFilters(list, lots, comparison), list, sharedWorkshopClosure(run));
+  panel.append(sharedWorkshopFilters(list, lots, comparison), list, sharedWorkshopRefresh(run), sharedWorkshopClosure(run));
   const hasProjects = lots.some(lot => lot.project?.uri.startsWith("hoard://atlas/project/"));
   if (hasProjects) panel.append(sharedWorkshopProjects(run));
   if (run.result.schedule.length && lots.every(lot => lot.calendar?.shared.finish_at)) {
@@ -1636,6 +1639,33 @@ function sharedWorkshopSummary(run) {
     panel.append(download);
     if (hasProjects) panel.append(sharedWorkshopProjects(run, true));
   }
+  return panel;
+}
+
+function sharedWorkshopRefresh(run) {
+  const panel = node("div", undefined, "shared-workshop-refresh");
+  const button = node("button", tr("Recalcular desde los lotes", "Recalculate from source lots"));
+  button.type = "button";
+  const status = node("p", undefined, "help");
+  status.setAttribute("role", "status");
+  panel.append(button, status);
+  button.onclick = async () => {
+    const version = epoch;
+    button.disabled = true;
+    status.textContent = tr("Consultando entregas y recalculando…", "Checking deliveries and recalculating…");
+    try {
+      const path = "/api/records/" + encodeURIComponent(run.id) + "/shared-workshop/recalculate";
+      const refreshed = await api(path + "?seconds=" + encodeURIComponent($("seconds").value), {});
+      if (epoch === version && panel.isConnected) await openRecord(refreshed.id);
+      await history();
+    } catch (error) {
+      status.textContent = error.status === 422
+        ? tr("Revisa las preparaciones guardadas de los lotes.", "Check the saved lot preparations.")
+        : tr("No se pudo recalcular la cola. Puedes reintentar.", "Could not recalculate the queue. You can retry.");
+    } finally {
+      button.disabled = false;
+    }
+  };
   return panel;
 }
 

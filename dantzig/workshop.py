@@ -80,7 +80,7 @@ def dated_finish(origin, ticks, unit_seconds, requested_by):
     return {"finish_at": finish.isoformat(), "on_time": on_time}
 
 
-def schedule(first_id: str, request: SharedWorkshop) -> dict:
+def schedule(first_id: str, request: SharedWorkshop, *, reference: dict | None = None) -> dict:
     keys = list(dict.fromkeys(key for key in (first_id, request.other_id, *request.other_ids) if key))
     if len(keys) < 2:
         raise ValueError("Elige al menos dos lotes distintos.")
@@ -139,7 +139,24 @@ def schedule(first_id: str, request: SharedWorkshop) -> dict:
     if origin is not None:
         review["planning_start"] = origin.isoformat()
         review["unit_seconds"] = unit_seconds
+    if reference is not None:
+        previous_finishes = {group["uri"]: group["shared_finish"] for group in reference["shared_workshop"]["lots"]}
+        for group in groups:
+            group["reference_finish"] = previous_finishes.get(group["uri"])
+        review["comparison"] = {"base_id": reference["id"], "base_uri": reference["uri"], "reason": "refresh",
+                                "reference_unit": reference["result"]["unit"]}
     return save_shared_run(run, review)
+
+
+def recalculate(record_id: str, seconds: float = 10) -> dict:
+    reference = service.load(record_id)
+    review = reference.get("shared_workshop")
+    if reference["kind"] != "run" or not review:
+        raise KeyError(record_id)
+    first, *others = (group["uri"].rsplit("/", 1)[-1] for group in review["lots"])
+    request = SharedWorkshop(other_ids=others, planning_start=review.get("planning_start"), seconds=seconds,
+                             refresh_materials=True)
+    return schedule(first, request, reference=reference)
 
 
 def save_shared_run(run, review):
@@ -155,7 +172,8 @@ def save_shared_run(run, review):
         group["delta"] = shared - alone if shared is not None and alone is not None else None
         if "comparison" in review:
             reference = group["reference_finish"]
-            group["reference_delta"] = shared - reference if shared is not None and reference is not None else None
+            same_unit = review["comparison"].get("reference_unit", run["result"]["unit"]) == run["result"]["unit"]
+            group["reference_delta"] = shared - reference if same_unit and shared is not None and reference is not None else None
         if origin is not None:
             group["calendar"] = {
                 "alone": dated_finish(origin, alone, unit_seconds, group["requested_by"]),

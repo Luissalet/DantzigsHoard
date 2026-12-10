@@ -565,6 +565,37 @@ def test_latest_material_comparison_belongs_to_the_original_lot(client):
     assert client.get(f"/api/records/{repeated['id']}/lot/latest-comparison").json()["uri"] == other["uri"]
 
 
+def test_recalculate_uses_source_lots_and_preserves_the_reference(client, monkeypatch):
+    from dantzig import workshop
+
+    keys = ("fixture-a", "fixture-b")
+    uris = [service.record_uri("problem", key) for key in keys]
+    start = "2027-01-15T23:51:00"
+    reference = service.save("run", {"name": "Fixture", "result": {"schedule": [], "unit": "min"},
+                                     "shared_workshop": {"lots": [{"uri": uri, "shared_finish": 8 + index * 6}
+                                                                  for index, uri in enumerate(uris)],
+                                                         "planning_start": start}})
+    seen = []
+
+    def prepare(key, refresh):
+        seen.append((key, refresh))
+        problem = {"name": key, "unit": "min", "resources": ["Bench"], "objective": "makespan_then_tardiness",
+                   "family_change": 0, "horizon": None, "unavailability": {}, "recurring_unavailability": {},
+                   "jobs": [{"id": "Frame", "durations": {"Bench": 2}, "release": 0 if key == keys[0] else 4,
+                             "due": None, "deadline": None, "fixed_start": None, "after": []}],
+                   "lot": {"requested_by": None, "project": None, "quantity": 1, "parts": []}}
+        return service.record_uri("problem", key), problem, [], {"lines": [], "unread": []}
+
+    monkeypatch.setattr(workshop, "load_preparation", prepare)
+    response = client.post(f"/api/records/{reference['id']}/shared-workshop/recalculate", json={})
+    assert response.status_code == 200, response.json()
+    review = response.json()["shared_workshop"]
+    assert sorted(seen) == [(key, True) for key in keys]
+    assert review["comparison"]["base_uri"] == reference["uri"] and review["planning_start"] == start
+    assert [(lot["uri"], lot["reference_delta"]) for lot in review["lots"]] == [(uris[0], -6), (uris[1], -8)]
+    assert service.load(reference["id"])["shared_workshop"]["lots"][1]["shared_finish"] == 14
+
+
 def test_shared_workshop_reserve_uses_the_participating_lot_and_only_unreserved_amounts(client, monkeypatch):
     lot = "fixture-lot"
     run = service.save("run", {"name": "Fixture", "result": {"schedule": []},
