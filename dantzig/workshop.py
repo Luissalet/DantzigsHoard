@@ -1,7 +1,9 @@
 """Compare saved lots with independent and shared workshop capacity."""
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
+import csv
 from datetime import date, datetime, time, timedelta
+import io
 from math import gcd
 from urllib.parse import quote
 
@@ -242,6 +244,28 @@ def latest_for_lot(record_id: str) -> dict | None:
         return None
     key, name, created = row
     return {"id": key, "uri": service.record_uri("run", key), "name": name, "created": created}
+
+
+def project_schedule_csv(run: dict, lot_uris: set[str]) -> str:
+    review = run["shared_workshop"]
+    names = {group["uri"]: group["name"] for group in review["lots"]}
+    unit = run["result"]["unit"]
+    unit_seconds = review.get("unit_seconds")
+    origin = datetime.fromisoformat(review["planning_start"]) if unit_seconds else None
+    buffer = io.StringIO(newline="")
+    writer = csv.writer(buffer)
+    writer.writerow(["lot", "job", "resource", "start", "end", "unit", "start_at", "end_at", "source_uri", "schedule_uri"])
+    for row in sorted(run["result"]["schedule"], key=lambda item: (item["resource"], item["start"], item["job"])):
+        source = review["jobs"][row["job"]]
+        if source["lot_uri"] not in lot_uris:
+            continue
+        start = lots.projected_time(origin, row["start"], unit_seconds) if origin is not None else None
+        end = lots.projected_time(origin, row["end"], unit_seconds) if origin is not None else None
+        writer.writerow([names[source["lot_uri"]], source["job"], row["resource"], row["start"], row["end"], unit,
+                         start.isoformat() if start else None, end.isoformat() if end else None,
+                         source["lot_uri"] + "#" + quote(source["locator"], safe=""),
+                         run["uri"] + "#" + quote("job:" + row["job"], safe="")])
+    return buffer.getvalue()
 
 
 def calendar_data(record_id, record=None, lot_uris=None):

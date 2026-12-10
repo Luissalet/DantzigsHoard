@@ -199,6 +199,12 @@ def dantzig_shared_workshop_calendar(record_id: str) -> dict:
 
 
 @mcp.tool()
+def dantzig_publish_shared_workshop_tables(record_id: str) -> dict:
+    """Register a CSV in each source Atlas project with only that project's workshop assignments."""
+    return atlas.publish_shared_tables(record_id)
+
+
+@mcp.tool()
 def dantzig_publish_shared_workshop_calendars(record_id: str) -> dict:
     """Register one calendar in each source Atlas project with its own orders."""
     return atlas.publish_shared_calendars(record_id)

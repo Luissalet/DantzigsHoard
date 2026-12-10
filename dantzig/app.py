@@ -319,6 +319,14 @@ def atlas_publish_shared_projects(key: str):
         raise HTTPException(404, "Este cálculo no tiene lotes de origen")
 
 
+@app.post("/api/records/{key}/shared-workshop/tables")
+def atlas_publish_shared_tables(key: str):
+    try:
+        return atlas.publish_shared_tables(key)
+    except KeyError:
+        raise HTTPException(404, "Este cálculo conjunto no contiene una secuencia exportable")
+
+
 @app.post("/api/records/{key}/shared-workshop/calendars")
 def atlas_publish_shared_calendars(key: str):
     try:

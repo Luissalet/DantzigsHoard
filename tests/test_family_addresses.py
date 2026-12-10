@@ -720,7 +720,9 @@ def test_other_lot_picker_uses_editable_preparation_name_and_durations(client):
                         "requested_by": "2027-01-15", "jobs": 2, "without_duration": 1}]
 
 
-def test_shared_calendar_exports_each_projects_own_orders(client, monkeypatch, tmp_path):
+@pytest.mark.parametrize("artifact", ["calendars", "tables"])
+def test_shared_calendar_exports_each_projects_own_orders(client, monkeypatch, tmp_path, artifact):
+    import csv
     projects = ["p1", "p2"]
     uris = [service.record_uri("problem", f"fixture-{key}") for key in projects]
     groups = [{"uri": uri, "name": label, "project": {"uri": "hoard://atlas/project/" + project},
@@ -730,7 +732,7 @@ def test_shared_calendar_exports_each_projects_own_orders(client, monkeypatch, t
             "2 · Panel": {"lot_uri": uris[1], "job": "Panel", "locator": "job:Panel"}}
     schedule = [{"job": job, "resource": "Bench", "start": index * 5, "end": (index + 1) * 5}
                 for index, job in enumerate(jobs)]
-    run = service.save("run", {"name": "Fixture", "result": {"schedule": schedule, "summary": {}},
+    run = service.save("run", {"name": "Fixture", "result": {"schedule": schedule, "summary": {}, "unit": "min"},
                                "shared_workshop": {"lots": groups, "jobs": jobs,
                                                    "planning_start": "2027-01-15T23:51:00", "unit_seconds": 60}})
 
@@ -750,9 +752,19 @@ def test_shared_calendar_exports_each_projects_own_orders(client, monkeypatch, t
     full.raise_for_status()
     assert full.content.count(b"BEGIN:VEVENT") == 2
     assert b"DTEND:20270116T000100" in full.content
-    published = client.post(path + "calendars").json()["projects"]
+    published = client.post(path + artifact).json()["projects"]
     assert [entry["uri"] for entry in published] == ["hoard://atlas/file/p1-calendar", "hoard://atlas/file/p2-calendar"]
     for index, (project, uri) in enumerate(zip(projects, uris)):
+        if artifact == "tables":
+            table, = (tmp_path / project).glob("*.csv")
+            with table.open(encoding="utf-8-sig", newline="") as stream:
+                row, = csv.DictReader(stream)
+            assert row["lot"] == groups[index]["name"] and row["job"] == "Panel"
+            assert row["source_uri"] == uri + "#job%3APanel"
+            assert row["schedule_uri"] == run["uri"] + f"#job%3A{index + 1}%20%C2%B7%20Panel"
+            start = "2027-01-15T23:51:00" if index == 0 else "2027-01-15T23:56:00"
+            assert row["start_at"] == start and row["resource"] == "Bench"
+            continue
         calendar, = (tmp_path / project).glob("*.ics")
         data = calendar.read_bytes()
         assert data.count(b"BEGIN:VEVENT") == 1

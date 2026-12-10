@@ -1631,13 +1631,16 @@ function sharedWorkshopSummary(run) {
   }
   panel.append(sharedWorkshopFilters(list, lots, comparison), list, sharedWorkshopRefresh(run), sharedWorkshopClosure(run));
   const hasProjects = lots.some(lot => lot.project?.uri.startsWith("hoard://atlas/project/"));
-  if (hasProjects) panel.append(sharedWorkshopProjects(run));
+  if (hasProjects) {
+    panel.append(sharedWorkshopProjects(run));
+    if (run.result.schedule.length) panel.append(sharedWorkshopProjects(run, "tables"));
+  }
   if (run.result.schedule.length && lots.every(lot => lot.calendar?.shared.finish_at)) {
     const download = node("a", tr("Descargar agenda conjunta (ICS)", "Download shared schedule (ICS)"));
     download.href = "/api/records/" + encodeURIComponent(run.id) + "/shared-workshop/calendar.ics";
     download.download = "";
     panel.append(download);
-    if (hasProjects) panel.append(sharedWorkshopProjects(run, true));
+    if (hasProjects) panel.append(sharedWorkshopProjects(run, "calendars"));
   }
   return panel;
 }
@@ -1915,34 +1918,50 @@ function sharedWorkshopMaterials(update) {
   return panel;
 }
 
-function sharedWorkshopProjects(run, calendar = false) {
+function sharedWorkshopProjects(run, endpoint = "projects") {
   const panel = node("div", undefined, "shared-workshop-projects");
-  const button = node("button", calendar ? tr("Guardar calendarios en Atlas", "Save calendars in Atlas")
-    : tr("Vincular cálculo en los proyectos de origen", "Link schedule in source projects"));
+  const actions = {
+    projects: [
+      tr("Vincular cálculo en los proyectos de origen", "Link schedule in source projects"),
+      tr("Vinculando en Atlas…", "Linking in Atlas…"),
+      tr("Cálculo vinculado en Atlas.", "Schedule linked in Atlas."),
+      tr("Abrir proyecto de ", "Open project for "),
+    ],
+    tables: [
+      tr("Guardar CSV por proyecto", "Save CSV per project"),
+      tr("Guardando secuencias…", "Saving sequences…"),
+      tr("Secuencias guardadas en Atlas.", "Sequences saved in Atlas."),
+      tr("Abrir CSV de ", "Open CSV for "),
+    ],
+    calendars: [
+      tr("Guardar calendarios en Atlas", "Save calendars in Atlas"),
+      tr("Guardando calendarios…", "Saving calendars…"),
+      tr("Calendarios guardados en Atlas.", "Calendars saved in Atlas."),
+      tr("Abrir calendario de ", "Open calendar for "),
+    ],
+  };
+  const [title, pending, complete, linkLabel] = actions[endpoint];
+  const button = node("button", title);
   button.type = "button";
   const status = node("p", undefined, "help");
   status.setAttribute("role", "status");
   const list = node("ul", undefined, "shared-workshop-lots");
   button.onclick = async () => {
     button.disabled = true;
-    status.textContent = calendar ? tr("Guardando calendarios…", "Saving calendars…")
-      : tr("Vinculando en Atlas…", "Linking in Atlas…");
+    status.textContent = pending;
     try {
-      const endpoint = calendar ? "calendars" : "projects";
       const { projects } = await api("/api/records/" + encodeURIComponent(run.id) + "/shared-workshop/" + endpoint, {});
       list.replaceChildren(...projects.map(project => {
         const row = node("li");
         if (project.ok) {
-          const label = calendar ? tr("Abrir calendario de ", "Open calendar for ") : tr("Abrir proyecto de ", "Open project for ");
-          row.append(referenceLink(project, label + project.title));
+          row.append(referenceLink(project, linkLabel + project.title));
         } else {
           row.textContent = project.title + tr(" · Pendiente de reintento", " · Retry needed");
         }
         return row;
       }));
       if (projects.every(project => project.ok)) {
-        status.textContent = calendar ? tr("Calendarios guardados en Atlas.", "Calendars saved in Atlas.")
-          : tr("Cálculo vinculado en Atlas.", "Schedule linked in Atlas.");
+        status.textContent = complete;
       } else {
         status.textContent = tr("Hay proyectos pendientes. Puedes reintentar.", "Some projects are pending. You can retry.");
       }

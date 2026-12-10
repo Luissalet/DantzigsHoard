@@ -197,6 +197,19 @@ def publish_shared_calendars(record_id: str) -> dict:
     return {"projects": links}
 
 
+def publish_shared_tables(record_id: str) -> dict:
+    run = service.load(record_id)
+    review = run.get("shared_workshop")
+    if run["kind"] != "run" or not review or not run["result"]["schedule"]:
+        raise KeyError(record_id)
+    links = []
+    for uri, source_lots in shared_project_lots(review).items():
+        contents = workshop.project_schedule_csv(run, {lot["uri"] for lot in source_lots})
+        file = _register_project_file(record_id, uri, "shared-sequence", "csv", contents.encode("utf-8-sig"))
+        links.append({**file, "project_uri": uri, "title": " / ".join(lot["name"] for lot in source_lots)})
+    return {"projects": links}
+
+
 def publish_csv(record_id: str) -> dict:
     table = service.record_csv(record_id)
     return _publish_file(record_id, Path(table["filename"]).stem, "csv", table["csv"].encode("utf-8-sig"))
