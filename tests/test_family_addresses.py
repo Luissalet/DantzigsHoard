@@ -24,6 +24,7 @@ UUID = "0b0e7c1e-5a52-4f4e-9c39-0d6c1d1f2a77"
 CASES = [
     (f"hoard://dantzig/plan/{UUID}", None, f"/#/record/{UUID}"),
     (f"hoard://dantzig/plan/{UUID}", "material:Panel A/2#B", f"/#/record/{UUID}?material=Panel%20A%2F2%23B"),
+    (f"hoard://dantzig/plan/{UUID}", "job:Bench A/#2", f"/#/record/{UUID}?job=Bench%20A%2F%232"),
     (f"hoard://dantzig/run/{UUID}", None, f"/#/record/{UUID}"),
     (f"hoard://dantzig/run/{UUID}", "job:Bench A/#2", f"/#/record/{UUID}?job=Bench%20A%2F%232"),
     (f"hoard://dantzig/catalog/{UUID}", None, f"/configurator#/catalog/{UUID}"),
@@ -615,7 +616,7 @@ def test_saved_lots_compete_for_capacity_after_material_arrival(client):
     ]
     assert run["shared_workshop"]["lots"][1]["shortages"][0]["available_at"] == 4
     assert run["shared_workshop"]["jobs"]["2 · Panel"] == {
-        "lot_uri": service.record_uri("problem", second), "job": "Panel",
+        "lot_uri": service.record_uri("problem", second), "job": "Panel", "locator": "job:Panel",
     }
 
 

@@ -78,7 +78,7 @@ def schedule(first_id: str, request: SharedWorkshop) -> dict:
             combined["jobs"].append({**job, "id": names[job["id"]], "material_lines": [], "material_line": None,
                                      "after": [names[parent] for parent in job["after"]],
                                      "deadline": min(deadlines) if deadlines else None})
-            origins[names[job["id"]]] = {"lot_uri": uri, "job": job["id"]}
+            origins[names[job["id"]]] = {"lot_uri": uri, "job": job["id"], "locator": "job:" + job["id"]}
         groups.append({"uri": uri, "name": problem["name"], "project": problem["lot"]["project"],
                        "alone_status": independent["status"], "alone_finish": independent.get("makespan"),
                        "shortages": [{**row, "available_at": row["available_at"] * factor} for row in shortages]})

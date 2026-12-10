@@ -1647,6 +1647,12 @@ function drawPlan(run, heading) {
     };
     const actions = node("div", undefined, "sequence-row-actions");
     actions.append(pin, share);
+    const origin = run.shared_workshop?.jobs[row.job];
+    if (origin) {
+      const link = node("a", tr("Abrir pedido de origen", "Open original order"));
+      link.href = "#/record/" + origin.lot_uri.split("/").at(-1) + "?job=" + encodeURIComponent(origin.job);
+      actions.append(link);
+    }
     tableRow.appendChild(node("td")).append(actions);
     tbody.append(tableRow);
     sequence.push({ job: row.job, element: tableRow, resource: row.resource, late: delay > 0 });
@@ -2105,8 +2111,11 @@ async function showLatestLotComparison(record) {
 function setRecord(record, syncHash = true, { job, material } = {}) {
   const kind = record?.kind;
   current = record ? `#/${kind === "export" ? "export" : "record"}/${record.id}` : "";
-  if (job && kind === "run") current += "?job=" + encodeURIComponent(job);
-  if (material && kind === "problem" && lotRecordId(problem?.lot) === record.id) current += "?material=" + encodeURIComponent(material);
+  if (material && kind === "problem" && lotRecordId(problem?.lot) === record.id) {
+    current += "?material=" + encodeURIComponent(material);
+  } else if (job && (kind === "run" || kind === "problem")) {
+    current += "?job=" + encodeURIComponent(job);
+  }
   if (syncHash && location.hash !== current) {
     window.history.replaceState(null, "", current || location.pathname + location.search);
   }
@@ -2210,13 +2219,12 @@ async function openRecord(id, type = "record", { job, material } = {}) {
           "Lot received. Enter each job's resource times to calculate.")
         : tr("Documento recuperado. Puedes editar una nueva versión.", "Saved document opened. You can edit a new version."));
     }
-    if (kind === "run" && job) {
-      if (arriveAtJob(job)) return;
-      message(tr("Este cálculo no tiene ese pedido.", "This run does not include that job."), true);
-    }
     if (kind === "problem" && material) {
       if (adjustLotQuantity(material, true)) return;
       message(tr("El lote no contiene ese material.", "This lot does not include that material."), true);
+    } else if (job && (kind === "run" || kind === "problem")) {
+      if (kind === "run" ? arriveAtJob(job) : arriveAtEditableJob(job)) return;
+      message(tr("Este documento no contiene ese pedido.", "This document does not include that job."), true);
     }
     arrive($(kind === "run" ? "results-heading" : "plan-heading"), record.name);
   } catch (error) {
