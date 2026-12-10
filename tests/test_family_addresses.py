@@ -564,6 +564,24 @@ def test_latest_material_comparison_belongs_to_the_original_lot(client):
     assert client.get(f"/api/records/{repeated['id']}/lot/latest-comparison").json()["uri"] == other["uri"]
 
 
+def test_shared_workshop_purchases_use_the_original_lot_and_only_uncovered_amounts(client, monkeypatch):
+    lot = "fixture-lot"
+    run = service.save("run", {"name": "Fixture", "result": {"schedule": []},
+                               "shared_workshop": {"lots": [{"uri": service.record_uri("problem", lot)}]}})
+    sent = []
+    reply = {"status": "done", "result": {"uri": "hoard://hermes/shipment/fixture", "revision": "1"}}
+
+    def track(key, currency, order_ref, only_uncovered):
+        sent.append((key, currency, order_ref, only_uncovered))
+        return reply
+
+    monkeypatch.setattr("dantzig.handoffs.track_purchases", track)
+    path = f"/api/records/{run['id']}/shared-workshop/lots/{lot}/purchases"
+    assert client.post(path, json={}).json() == reply
+    assert client.post(path, json={}).json() == reply
+    assert sent == [(lot, "EUR", f"workshop-{run['id']}-{lot}", True)] * 2
+
+
 def test_shared_workshop_closure_compares_finishes_against_its_saved_base(client):
     uris = [service.record_uri("problem", "fixture-" + name.casefold()) for name in ("Cut", "Pack")]
     prepared = service.run_problem({"name": "Fixture", "unit": "min", "resources": ["Bench"],

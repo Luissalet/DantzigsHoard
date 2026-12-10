@@ -8,7 +8,7 @@ from . import atlas, handoffs, knowledge, lots, orders, service, workshop
 from .hoard_link import family
 from .models import (
     FamilyRef, LotComparison, LotDraft, LotRepeat, Nonnegative, PartsDelivery, PartsPayload,
-    PreparationLot, ScenarioClosure, SharedWorkshop, SharedWorkshopVariant,
+    PreparationLot, ScenarioClosure, SharedWorkshop, SharedWorkshopPurchase, SharedWorkshopVariant,
 )
 from .configurator.mcp_tools import register as register_configurator
 
@@ -160,6 +160,12 @@ def dantzig_lot_readiness(draft: LotDraft) -> dict:
 def dantzig_latest_lot_comparison(record_id: str) -> dict | None:
     """Find the most recent saved material comparison of this individual lot."""
     return lots.latest_comparison(record_id)
+
+
+@mcp.tool()
+def dantzig_track_shared_workshop_purchases(record_id: str, lot_id: str, request: SharedWorkshopPurchase) -> dict:
+    """Track only the uncovered purchase quantities of a participating lot."""
+    return workshop.track_shortfall(record_id, lot_id, request)
 
 
 @mcp.tool()

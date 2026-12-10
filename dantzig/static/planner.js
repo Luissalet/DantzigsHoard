@@ -1599,6 +1599,7 @@ function sharedWorkshopSummary(run) {
         shortages.append(item);
       }
       row.append(shortages);
+      if (lot.project?.uri) row.append(sharedWorkshopPurchases(run, lot));
     }
     list.append(row);
   }
@@ -1612,6 +1613,46 @@ function sharedWorkshopSummary(run) {
     panel.append(download);
     if (hasProjects) panel.append(sharedWorkshopProjects(run, true));
   }
+  return panel;
+}
+
+function sharedWorkshopPurchases(run, lot) {
+  const panel = node("details", undefined, "shared-workshop-purchases");
+  panel.append(node("summary", tr("Seguir compras pendientes", "Track outstanding purchases")));
+  const form = node("form", undefined, "actions");
+  const currencyLabel = node("label", tr("Moneda", "Currency"));
+  const currency = node("input");
+  currency.value = "EUR";
+  currency.required = true;
+  currencyLabel.append(currency);
+  const referenceLabel = node("label", tr("Referencia de compra (opcional)", "Purchase reference (optional)"));
+  const reference = node("input");
+  referenceLabel.append(reference);
+  const button = node("button", tr("Enviar a seguimiento", "Send for tracking"));
+  button.type = "submit";
+  const status = node("p", undefined, "help");
+  status.setAttribute("role", "status");
+  form.append(currencyLabel, referenceLabel, button);
+  panel.append(form, status);
+  form.onsubmit = async event => {
+    event.preventDefault();
+    button.disabled = true;
+    status.textContent = tr("Consultando y enviando las cantidades pendientes…", "Checking and sending outstanding quantities…");
+    try {
+      const lotId = lot.uri.split("/").at(-1);
+      const path = "/api/records/" + encodeURIComponent(run.id) + "/shared-workshop/lots/" + encodeURIComponent(lotId);
+      const result = await api(path + "/purchases", { currency: currency.value, order_ref: reference.value });
+      if (result.status === "done" && result.result?.uri) {
+        status.replaceChildren(referenceLink(result.result, tr("Abrir seguimiento de compras", "Open purchase tracking")));
+      } else {
+        status.textContent = deliveryMessage(result);
+      }
+    } catch {
+      status.textContent = deliveryMessage({ status: "failed" });
+    } finally {
+      button.disabled = false;
+    }
+  };
   return panel;
 }
 

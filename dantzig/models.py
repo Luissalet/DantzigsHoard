@@ -179,6 +179,11 @@ class SharedWorkshopVariant(ScenarioClosure):
     seconds: float = Field(default=10, gt=0, allow_inf_nan=False)
 
 
+class SharedWorkshopPurchase(Record):
+    currency: str = "EUR"
+    order_ref: str = ""
+
+
 class PreparationLot(Record):
     requested_by: date | None = None
     resource: str = "Preparation"
