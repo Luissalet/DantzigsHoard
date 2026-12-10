@@ -501,6 +501,39 @@ def test_received_parts_persist_one_native_editable_plan(client):
     assert len(client.get("/api/records?kind=problem").json()) == 1
 
 
+def test_configuration_lot_links_atlas_and_uses_its_reference_for_inventory(client, monkeypatch):
+    linked = []
+
+    def call(app, tool, args, *, timeout):
+        data = {"ok": True}
+        if tool == "atlas_project":
+            assert app == "atlas" and args == {"project_id": "fixture"}
+            data["project"] = {"id": "fixture", "created": 101, "sphere": "work"}
+        elif tool == "atlas_family_reference_save":
+            assert app == "atlas" and args["project_id"] == "fixture"
+            linked.append(args["uri"])
+        else:
+            assert app == "homehoard" and tool == "reserve_inventory"
+            assert args["project"] == {"uri": "hoard://atlas/project/fixture", "revision": "101"}
+            assert args["scope"] == {"sphere": "work", "project": "fixture"}
+            assert [part["quantity"] for part in args["payload"]["parts"]] == [3, 6]
+            assert len({part["part_ref"]["uri"] for part in args["payload"]["parts"]}) == 2
+            data = {"status": "done", "result": {"uri": "hoard://homehoard/collection/fixture", "revision": "1"}}
+        return {"ok": True, "result": data}
+
+    monkeypatch.setattr("dantzig.atlas.family.call", call)
+    configuration = client.post("/api/configurator/complete", json={"catalog_id": "batch-kit", "save": True}).json()
+    response = client.post(f"/api/records/{configuration['record_id']}/preparation/lot", json={"project_id": "fixture"})
+    response.raise_for_status()
+    lot = response.json()
+    assert lot["source_uri"] == "hoard://atlas/project/fixture"
+    assert lot["lot"]["origin"]["uri"] == configuration["uri"]
+    assert linked == [lot["uri"]]
+    booked = client.post(f"/api/records/{lot['id']}/lot/reserve",
+                         json={"uri": "hoard://homehoard/room/fixture", "revision": "1"}).json()
+    assert booked["result"]["uri"] == "hoard://homehoard/collection/fixture"
+
+
 def test_latest_material_comparison_belongs_to_the_original_lot(client):
     part = {"uri": "hoard://shannon/design/fixture", "revision": "2"}
     delivery = client.post("/api/family/plan_from_parts", json={

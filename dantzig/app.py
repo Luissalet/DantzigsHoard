@@ -334,7 +334,7 @@ def configuration_draft(key: str, resource: str = "Preparation"):
 @app.post("/api/records/{key}/preparation/lot")
 def create_configuration_lot(key: str, request: PreparationLot):
     try:
-        return lots.create_configuration_lot(key, request)
+        return atlas.create_configuration_lot(key, request)
     except KeyError:
         raise HTTPException(404, "Este documento no tiene una lista de materiales")
     except ValueError as error:

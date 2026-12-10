@@ -413,20 +413,45 @@ function preparationLotForm(id) {
   const date = document.createElement("input");
   date.type = "date";
   dateLabel.append(tr("Fecha solicitada (opcional)", "Requested date (optional)"), date);
+  const projectLabel = document.createElement("label");
+  const project = document.createElement("select");
+  project.append(new Option(tr("Sin proyecto", "No project"), ""));
+  projectLabel.append(tr("Proyecto de Atlas (opcional)", "Atlas project (optional)"), project);
+  const projectStatus = document.createElement("p");
+  projectStatus.setAttribute("role", "status");
+  projectStatus.className = "muted";
+  let projectsReady = false;
+  panel.ontoggle = async () => {
+    if (!panel.open || projectsReady || project.disabled) return;
+    project.disabled = true;
+    projectStatus.textContent = tr("Cargando proyectos…", "Loading projects…");
+    try {
+      const results = await api("/api/atlas/projects");
+      if (!results.ok) throw Error();
+      for (const item of results.items) project.append(new Option(item.name, item.id));
+      projectsReady = true;
+      projectStatus.textContent = results.items.length ? "" : tr("Todavía no hay proyectos.", "There are no projects yet.");
+    } catch {
+      projectStatus.textContent = tr("No se pudieron cargar los proyectos.", "Could not load projects.");
+    } finally {
+      project.disabled = false;
+    }
+  };
+
   const create = document.createElement("button");
   create.type = "submit";
   create.textContent = tr("Crear y abrir lote", "Create and open lot");
   const status = document.createElement("p");
   status.className = "muted";
   status.setAttribute("role", "status");
-  form.append(dateLabel, create);
+  form.append(dateLabel, projectLabel, create);
   form.onsubmit = async event => {
     event.preventDefault();
     create.disabled = true;
     status.textContent = tr("Creando el lote…", "Creating the lot…");
     try {
       const lot = await api("/api/records/" + encodeURIComponent(id) + "/preparation/lot", {
-        requested_by: date.value || null,
+        requested_by: date.value || null, project_id: project.value || null,
       });
       if (panel.isConnected) location.assign("/?" + new URLSearchParams({ lang }) + "#/record/" + encodeURIComponent(lot.id));
     } catch (error) {
@@ -435,7 +460,7 @@ function preparationLotForm(id) {
       create.disabled = false;
     }
   };
-  panel.append(summary, form, status);
+  panel.append(summary, form, projectStatus, status);
   return panel;
 }
 

@@ -164,6 +164,7 @@ class LotDraft(LotAvailability):
 class PreparationLot(Record):
     requested_by: date | None = None
     resource: str = "Preparation"
+    project_id: str | None = None
 
 
 class LotRepeat(Record):

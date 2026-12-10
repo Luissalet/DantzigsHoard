@@ -75,8 +75,8 @@ def dantzig_configuration_draft(record_id: str, resource: str = "Preparation") -
 
 @mcp.tool()
 def dantzig_create_configuration_lot(record_id: str, settings: PreparationLot) -> dict:
-    """Save a workshop lot with the batch size and material quantities from a saved configuration."""
-    return lots.create_configuration_lot(record_id, settings)
+    """Save a workshop lot from a configuration, optionally in an existing Atlas project."""
+    return atlas.create_configuration_lot(record_id, settings)
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))

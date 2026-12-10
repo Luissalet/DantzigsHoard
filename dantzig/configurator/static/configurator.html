@@ -43,7 +43,8 @@ details summary{cursor:pointer;color:var(--mu)}
 .workshop-lot, .material-comparison { margin-block:14px }
 .workshop-lot form { display:flex; flex-wrap:wrap; align-items:end; gap:8px 14px; margin-block:8px }
 .workshop-lot label { display:grid; gap:4px; min-inline-size:0 }
-.workshop-lot input { padding:6px 8px; max-inline-size:100% }
+.workshop-lot :is(input, select) { padding:6px 8px; max-inline-size:100% }
+.workshop-lot label:has(select) { max-inline-size:min(100%, 28rem) }
 .workshop-lot [role="status"]:empty { display:none }
 .material-comparison label { display:grid; gap:4px; margin-block:8px; max-inline-size:34rem }
 .material-comparison [role="status"]:empty { display:none }

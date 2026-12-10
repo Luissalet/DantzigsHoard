@@ -8,7 +8,7 @@ from tempfile import NamedTemporaryFile
 from urllib.parse import quote, unquote
 
 from . import lots, orders, service
-from .models import Problem
+from .models import PreparationLot, Problem
 from .hoard_link import family
 
 ATLAS_PROJECT = "hoard://atlas/project/"
@@ -110,6 +110,21 @@ def append_orders(file_id: str, draft: dict) -> dict:
         "additional_sources": [source for source in sources if source != primary],
     }
     return {"ok": True, "draft": merged, "added": len(new_jobs), "file_unit": incoming["unit"]}
+
+
+def create_configuration_lot(record_id: str, settings: PreparationLot) -> dict:
+    if not settings.project_id:
+        return lots.create_configuration_lot(record_id, settings)
+    remote = _call("atlas_project", {"project_id": settings.project_id})
+    if not remote:
+        raise ValueError("No se pudo abrir el proyecto de Atlas.")
+    project = remote["project"]
+    reference = {"uri": ATLAS_PROJECT + quote(project["id"], safe=""),
+                 "revision": str(project.get("revision") or project["created"])}
+    result = lots.create_configuration_lot(record_id, settings, project=reference,
+                                           scope={"sphere": project["sphere"], "project": project["id"]})
+    publish_project(result["id"])
+    return result
 
 
 def publish_project(record_id: str) -> dict:

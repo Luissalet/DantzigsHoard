@@ -59,9 +59,12 @@ def repeat_lot(key: str, request: LotRepeat) -> dict:
     return persist_lot(repeated)
 
 
-def create_configuration_lot(key: str, request: PreparationLot) -> dict:
+def create_configuration_lot(key: str, request: PreparationLot, *, project=None, scope=None) -> dict:
     draft = service.configuration_draft(key, request.resource, saved_lot=True)
     draft["lot"]["requested_by"] = request.requested_by.isoformat() if request.requested_by else None
+    if project:
+        draft["source_uri"] = project["uri"]
+        draft["lot"].update(project=project, scope=scope)
     return persist_lot(draft)
 
 
