@@ -1,6 +1,6 @@
 from datetime import date
 from typing import Annotated, Literal
-from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, model_validator
+from pydantic import BaseModel, ConfigDict, Field, NaiveDatetime, ValidationInfo, model_validator
 
 Nonnegative = Annotated[int, Field(strict=True, ge=0)]
 Positive = Annotated[int, Field(strict=True, gt=0)]
@@ -150,6 +150,7 @@ class LotAvailability(Record):
     available_at: Nonnegative = 0
     arrival_by_line: dict[str, Nonnegative] = Field(default_factory=dict)
     only_available: bool = False
+    planning_start: NaiveDatetime | None = None
 
 
 class LotComparison(SolveRequest, LotAvailability):

@@ -429,6 +429,28 @@ def test_lot_readiness_reports_direct_and_inherited_material_shortages(tmp_path,
         assert client.post("/api/lots/readiness", json={"problem": problem, "available": {"frame": 2}}).json()["blocked"] == []
 
 
+def test_lot_calendar_applies_the_requested_date_to_terminal_orders(tmp_path, monkeypatch):
+    monkeypatch.setenv("DANTZIG_DATA", str(tmp_path))
+    part = {"line_id": "frame", "part_ref": {"uri": "hoard://shannon/design/fixture", "revision": "1"},
+            "quantity": 2, "unit": "unit"}
+    problem = {"name": "Fixture", "unit": "h", "resources": ["Bench"],
+               "lot": {"quantity": 1, "parts": [part], "requested_by": "2027-01-15"},
+               "jobs": [{"id": "Frame", "material_line": "frame", "durations": {"Bench": 2}, "due": 10},
+                        {"id": "Pack", "after": ["Frame"], "durations": {"Bench": 1}}]}
+    assumptions = {"problem": problem, "available": {"frame": 1}, "available_at": 3,
+                   "planning_start": "2027-01-15T20:00"}
+    with TestClient(app) as client:
+        response = client.post("/api/lots/compare", json=assumptions)
+        response.raise_for_status()
+        comparison = response.json()
+        review = comparison["lot_review"]
+        assert review["calendar"] == {"requested_by": "2027-01-15", "derived_due_jobs": ["Pack"],
+                                      "base_finish": "2027-01-15T23:00:00", "variant_finish": "2027-01-16T02:00:00"}
+        assert review["tardiness_delta"] == 2
+        run = client.get("/api/records/" + comparison["variant_id"]).json()
+        assert {job["id"]: job["due"] for job in run["problem"]["jobs"]} == {"Frame": 10, "Pack": 4}
+
+
 def test_available_material_scenario_schedules_only_covered_orders(tmp_path, monkeypatch):
     monkeypatch.setenv("DANTZIG_DATA", str(tmp_path))
     part = {"line_id": "frame", "part_ref": {"uri": "hoard://shannon/design/fixture", "revision": "1"},

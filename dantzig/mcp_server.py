@@ -3,6 +3,7 @@ from typing import Literal
 
 from mcp.server.mcpserver import MCPServer
 from mcp_types import ToolAnnotations
+from pydantic import NaiveDatetime
 from . import atlas, handoffs, knowledge, lots, orders, service
 from .hoard_link import family
 from .models import FamilyRef, LotComparison, LotDraft, LotRepeat, Nonnegative, PartsDelivery, PartsPayload
@@ -161,10 +162,11 @@ def dantzig_repeat_lot(record_id: str, batch: LotRepeat) -> dict:
 @mcp.tool()
 def dantzig_compare_lot(problem: dict, available: dict[str, float], available_at: Nonnegative = 0,
                         seconds: float = 10, arrival_by_line: dict[str, Nonnegative] | None = None,
-                        only_available: bool = False) -> dict:
-    """Compare full supply against delayed materials or schedule only orders covered by available parts."""
+                        only_available: bool = False, planning_start: NaiveDatetime | None = None) -> dict:
+    """Compare material scenarios and optionally project them from a local workshop start time."""
     return lots.compare(LotComparison(problem=problem, available=available, available_at=available_at, seconds=seconds,
-                                      arrival_by_line=arrival_by_line or {}, only_available=only_available))
+                                      arrival_by_line=arrival_by_line or {}, only_available=only_available,
+                                      planning_start=planning_start))
 
 
 @mcp.tool()

@@ -357,7 +357,8 @@ function lotInputs() {
   const values = field => Object.fromEntries([...$("lot-quantities").querySelectorAll("[data-" + field + "]")]
     .filter(input => input.value !== "").map(input => [input.dataset[field], input.valueAsNumber]));
   return { available: values("line"), arrival_by_line: values("arrival"),
-    available_at: $("lot-available-at").valueAsNumber || 0, only_available: $("lot-only-available").checked };
+    available_at: $("lot-available-at").valueAsNumber || 0, only_available: $("lot-only-available").checked,
+    planning_start: $("lot-planning-start").value || null };
 }
 
 function syncLotArrivalFields() {
@@ -671,6 +672,7 @@ function renderLot(review) {
   const available = review?.available || Object.fromEntries((review?.shortages || [])
     .map(line => [line.line_id, line.available]));
   $("lot-only-available").checked = Boolean(review?.only_available);
+  $("lot-planning-start").value = review?.planning_start || "";
   $("lot-available-at").value = review?.available_at ?? 0;
   const number = new Intl.NumberFormat(lang);
   $("lot-quantities").replaceChildren(...lot.parts.map(part => {
@@ -1522,6 +1524,32 @@ function materialImpact(record, review, runs) {
   return section;
 }
 
+function lotCalendarSummary(lot) {
+  const section = node("div", undefined, "lot-calendar-summary");
+  if (!lot.calendar) {
+    section.append(node("p", tr("Para mostrar las fechas usa segundos, minutos, horas o días.",
+      "Use seconds, minutes, hours or days to show calendar dates.")));
+    return section;
+  }
+  const clock = new Intl.DateTimeFormat(lang, { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
+  const date = new Intl.DateTimeFormat(lang, { dateStyle: "medium", timeZone: "UTC" });
+  const list = node("ul");
+  const unavailable = tr("Sin asignaciones con fecha", "No dated assignments");
+  if (lot.calendar.requested_by) {
+    list.append(node("li", tr("Fecha solicitada: ", "Requested date: ") +
+      date.format(new Date(lot.calendar.requested_by + "T00:00:00Z"))));
+  }
+  list.append(
+    node("li", tr("Fin de la base: ", "Baseline finish: ") +
+      (lot.calendar.base_finish ? clock.format(new Date(lot.calendar.base_finish + "Z")) : unavailable)),
+    node("li", (lot.deferred?.length ? tr("Fin de los pedidos incluidos: ", "Included orders finish: ")
+      : tr("Fin de la variante: ", "Variant finish: ")) +
+      (lot.calendar.variant_finish ? clock.format(new Date(lot.calendar.variant_finish + "Z")) : unavailable)),
+  );
+  section.append(list);
+  return section;
+}
+
 function drawComparison(record, runs) {
   const section = node("div");
   section.append(node("h3", tr("Cambios entre escenarios", "Changes between scenarios")));
@@ -1543,6 +1571,7 @@ function drawComparison(record, runs) {
       section.append(node("p", tr("Finalización: ", "Completion: ") + delta(lot.finish_delta) +
         tr(" · Retraso ponderado: ", " · Weighted lateness: ") + delta(lot.tardiness_delta)));
     }
+    if (lot.planning_start) section.append(lotCalendarSummary(lot));
     section.append(materialImpact(record, lot, runs));
     const actions = node("div", undefined, "actions");
     const lotId = lotRecordId(runs[0].problem.lot);
@@ -1886,7 +1915,10 @@ async function openRecord(id, type = "record", job = null) {
       const pair = await Promise.all([record.base_id, record.variant_id].map(id => api("/api/records/" + encodeURIComponent(id))));
       if (revision !== openRevision || version !== epoch) return;
       const editable = record.lot_review ? pair[0] : pair[1];
-      install(editable.problem, { keepAddress: true, lotReview: record.lot_review });
+      const inherited = new Set(record.lot_review?.calendar?.derived_due_jobs || []);
+      const draft = inherited.size ? { ...editable.problem, jobs: editable.problem.jobs.map(job =>
+        inherited.has(job.id) ? { ...job, due: null } : job) } : editable.problem;
+      install(draft, { keepAddress: true, lotReview: record.lot_review });
       showRuns(pair, record);
       setRecord(record);
       message("");

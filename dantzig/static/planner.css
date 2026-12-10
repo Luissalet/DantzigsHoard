@@ -237,6 +237,8 @@ section {
 .lot-impact-job { padding-block: 8px; border-block-end: 1px solid var(--line); }
 .lot-impact-job > a { font-weight: 650; }
 .lot-impact-job p { margin-block: 4px; }
+.lot-calendar-summary ul { padding-inline-start: 20px; margin-block: 6px 12px; }
+.lot-calendar-summary li { margin-block: 3px; }
 .lot-impact-times { display: flex; flex-wrap: wrap; column-gap: 14px; row-gap: 4px; margin-block: 4px; }
 .lot-impact-parts { padding-inline-start: 18px; margin-block: 4px 0; }
 .lot-impact-parts li { margin-block: 4px; }

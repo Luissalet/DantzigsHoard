@@ -1,5 +1,6 @@
 """Material requirements and capacity scenarios for workshop lots."""
 from collections import defaultdict, deque
+from datetime import date, timedelta
 from decimal import Decimal
 import json
 from uuid import uuid4
@@ -30,7 +31,7 @@ def working_draft(key: str, request: LotDraft | None = None) -> dict | None:
             row = db.execute("SELECT body FROM lot_drafts WHERE plan_id=?", (key,)).fetchone()
             return json.loads(row[0]) if row else None
         problem = Problem.model_validate({**request.problem, "lot": plan["lot"]}, context={"editable_lot": True})
-        draft = {**request.model_dump(), "problem": problem.model_dump()}
+        draft = {**request.model_dump(mode="json"), "problem": problem.model_dump()}
         db.execute("""INSERT INTO lot_drafts(plan_id, body) VALUES(?, ?)
                       ON CONFLICT(plan_id) DO UPDATE SET body=excluded.body""",
                    (key, json.dumps(draft, ensure_ascii=False)))
@@ -117,11 +118,50 @@ def readiness(request: LotDraft) -> dict:
     return {"job_count": len(jobs), "blocked": blocked_orders(jobs, missing)}
 
 
+UNIT_SECONDS = {
+    **dict.fromkeys(("s", "sec", "seg", "second", "seconds", "segundo", "segundos"), 1),
+    **dict.fromkeys(("m", "min", "minute", "minutes", "minuto", "minutos"), 60),
+    **dict.fromkeys(("h", "hr", "hour", "hours", "hora", "horas"), 3600),
+    **dict.fromkeys(("d", "day", "days", "día", "días", "dia", "dias"), 86400),
+}
+
+
+def apply_requested_date(problem, start, unit_seconds):
+    try:
+        requested = date.fromisoformat(problem["lot"].get("requested_by") or "")
+    except ValueError:
+        return [], None
+    clock = start.hour * 3600 + start.minute * 60 + start.second
+    ticks_left = (((requested - start.date()).days + 1) * 86400 - clock) // unit_seconds
+    predecessors = {name for job in problem["jobs"] for name in job["after"]}
+    inherited = []
+    for job in problem["jobs"]:
+        if job["id"] not in predecessors and job["due"] is None:
+            job["due"] = max(0, ticks_left)
+            inherited.append(job["id"])
+    return inherited, requested.isoformat()
+
+
+def projected_time(origin, ticks, unit_seconds):
+    try:
+        return origin + timedelta(seconds=ticks * unit_seconds)
+    except OverflowError:
+        return None
+
+
 def compare(request: LotComparison) -> dict:
     original = request.problem.model_dump()
     missing, available_by_line = material_shortages(request.problem.lot, request.available)
     for line, shortage in missing.items():
         shortage["available_at"] = request.arrival_by_line.get(line, request.available_at)
+
+    origin = request.planning_start
+    unit_seconds = UNIT_SECONDS.get(request.problem.unit.strip().casefold())
+    calendar = None
+    if origin and unit_seconds:
+        origin = origin.replace(microsecond=0)
+        inherited, requested = apply_requested_date(original, origin, unit_seconds)
+        calendar = {"requested_by": requested, "derived_due_jobs": inherited}
 
     deferred = blocked_orders(original["jobs"], missing) if request.only_available else []
     deferred_ids = {row["job"] for row in deferred}
@@ -146,6 +186,13 @@ def compare(request: LotComparison) -> dict:
               "arrival_by_line": request.arrival_by_line, "shortages": list(missing.values()), "affected": affected,
               "finish_delta": partial["makespan"] - baseline["makespan"] if measurable else None,
               "tardiness_delta": partial["weighted_tardiness"] - baseline["weighted_tardiness"] if measurable else None}
+    if origin:
+        review["planning_start"] = origin.isoformat()
+    if calendar is not None:
+        for label, result in (("base", baseline), ("variant", partial)):
+            finish = projected_time(origin, result["makespan"], unit_seconds) if result["schedule"] else None
+            calendar[label + "_finish"] = finish.isoformat() if finish else None
+        review["calendar"] = calendar
     if request.only_available:
         review.update(only_available=True, deferred=deferred)
     left = service.save("run", before)
