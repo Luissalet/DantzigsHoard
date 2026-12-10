@@ -1626,7 +1626,7 @@ function sharedWorkshopSummary(run) {
     }
     list.append(row);
   }
-  panel.append(list, sharedWorkshopClosure(run));
+  panel.append(sharedWorkshopFilters(list, lots, comparison), list, sharedWorkshopClosure(run));
   const hasProjects = lots.some(lot => lot.project?.uri.startsWith("hoard://atlas/project/"));
   if (hasProjects) panel.append(sharedWorkshopProjects(run));
   if (run.result.schedule.length && lots.every(lot => lot.calendar?.shared.finish_at)) {
@@ -1636,6 +1636,41 @@ function sharedWorkshopSummary(run) {
     panel.append(download);
     if (hasProjects) panel.append(sharedWorkshopProjects(run, true));
   }
+  return panel;
+}
+
+function sharedWorkshopFilters(list, lots, comparison) {
+  const panel = node("div", undefined, "actions shared-workshop-filters");
+  const label = node("label", tr("Mostrar lotes", "Show lots"));
+  const filter = node("select");
+  const filters = [
+    ["all", tr("Todos", "All"), () => true],
+    ["shortage", tr("Con faltas de material", "With material shortages"), lot => lot.shortages.length > 0],
+  ];
+  if (lots.some(lot => lot.requested_by && lot.calendar)) {
+    filters.push(["late", tr("Fuera de plazo", "Late"), lot => lot.calendar?.shared.on_time === false]);
+  }
+  if (comparison) {
+    filters.push(["delayed", tr("Retrasados frente a la base", "Delayed from reference"), lot => lot.reference_delta > 0]);
+  }
+  const status = node("p", undefined, "help");
+  status.setAttribute("role", "status");
+  filter.append(...filters.map(([value, name]) => new Option(name, value)));
+  filter.onchange = () => {
+    const [, , matches] = filters.find(([value]) => value === filter.value);
+    let count = 0;
+    for (const [index, lot] of lots.entries()) {
+      const shown = matches(lot);
+      list.children[index].hidden = !shown;
+      count += Number(shown);
+    }
+    status.textContent = count
+      ? tr(count + " de " + lots.length + " lotes", count + " of " + lots.length + " lots")
+      : tr("Ningún lote coincide con el filtro.", "No lots match the filter.");
+  };
+  filter.onchange();
+  label.append(filter);
+  panel.append(label, status);
   return panel;
 }
 
