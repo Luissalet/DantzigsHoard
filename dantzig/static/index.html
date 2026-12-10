@@ -95,10 +95,12 @@
         <p id="lot-origin" hidden></p>
         <p id="lot-latest-comparison" class="help" role="status" hidden></p>
         <details id="lot-shared" hidden>
-          <summary data-en="Schedule with another lot">Planificar con otro lote</summary>
+          <summary data-en="Schedule several lots">Planificar varios lotes</summary>
           <p class="help" data-en="Resources with the same name share capacity. The calculation uses the saved workshop preparations.">Los recursos con el mismo nombre comparten capacidad. El cálculo usa las preparaciones guardadas.</p>
           <form id="lot-shared-form" class="actions">
             <label><span data-en="Other lot">Otro lote</span><select name="other_id" required></select></label>
+            <div id="lot-shared-extra"></div>
+            <button type="button" id="lot-shared-add" data-en="Add another lot" disabled>Añadir otro lote</button>
             <label><span data-en="Workshop start (optional)">Comienzo del taller (opcional)</span><input name="planning_start" type="datetime-local" step="1"></label>
             <button type="submit" data-en="Compare shared capacity">Comparar capacidad compartida</button>
           </form>

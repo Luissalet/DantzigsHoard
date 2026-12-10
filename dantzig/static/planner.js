@@ -706,16 +706,18 @@ for (const [operation, form] of [["reserve", $("lot-reserve")], ["purchases", $(
 const sharedPanel = $("lot-shared");
 const sharedForm = $("lot-shared-form");
 const sharedStatus = $("lot-shared-status");
-const sharedSubmit = sharedForm.querySelector("button");
+const sharedSubmit = sharedForm.querySelector("button[type=submit]");
 const otherLot = sharedForm.elements.other_id;
+const extraLots = $("lot-shared-extra");
+const addSharedLot = $("lot-shared-add");
 const sharedPreview = $("lot-shared-preview");
 let workshopChoices = [];
 
-function previewWorkshopChoice() {
-  const choice = workshopChoices.find(item => item.id === otherLot.value);
+function previewWorkshopChoice(select = otherLot) {
+  const choice = workshopChoices.find(item => item.id === select.value);
   sharedPreview.hidden = !choice;
   if (!choice) return;
-  const text = [tr("Unidades: ", "Units: ") + choice.quantity, tr("Pedidos: ", "Orders: ") + choice.jobs];
+  const text = [choice.name, tr("Unidades: ", "Units: ") + choice.quantity, tr("Pedidos: ", "Orders: ") + choice.jobs];
   if (choice.requested_by) text.push(tr("Día solicitado: ", "Requested day: ") + choice.requested_by);
   text.push(choice.without_duration
     ? tr("Sin duración: ", "Missing duration: ") + choice.without_duration
@@ -724,29 +726,79 @@ function previewWorkshopChoice() {
   $("lot-shared-preview-open").href = "#/record/" + encodeURIComponent(choice.id);
 }
 
-otherLot.onchange = previewWorkshopChoice;
+function syncWorkshopSelection() {
+  const selects = [...sharedForm.querySelectorAll("select")];
+  const selected = new Set(selects.map(select => select.value).filter(Boolean));
+  for (const select of selects) {
+    for (const option of select.options) {
+      option.disabled = option.value !== select.value && selected.has(option.value);
+    }
+  }
+  addSharedLot.disabled = selects.length >= workshopChoices.length;
+}
+
+function populateWorkshopSelect(select) {
+  const previous = select.value;
+  const label = item => [item.name, item.requested_by].filter(Boolean).join(" · ");
+  const counts = new Map();
+  for (const item of workshopChoices) counts.set(label(item), (counts.get(label(item)) || 0) + 1);
+  const placeholder = select === otherLot ? [] : [new Option(tr("Elegir lote", "Choose lot"), "")];
+  select.replaceChildren(...placeholder, ...workshopChoices.map(item => {
+    const title = label(item);
+    return new Option(counts.get(title) > 1 ? title + " · " + item.id.slice(0, 8) : title, item.id);
+  }));
+  if (workshopChoices.some(item => item.id === previous)) select.value = previous;
+  select.disabled = workshopChoices.length === 0;
+}
+
+function bindWorkshopSelect(select) {
+  select.onchange = () => {
+    syncWorkshopSelection();
+    previewWorkshopChoice(select);
+  };
+  select.onfocus = () => previewWorkshopChoice(select);
+}
+
+bindWorkshopSelect(otherLot);
+
+addSharedLot.onclick = () => {
+  const row = node("div", undefined, "actions");
+  const label = node("label", tr("Lote adicional", "Additional lot"));
+  const select = node("select");
+  select.required = true;
+  populateWorkshopSelect(select);
+  bindWorkshopSelect(select);
+  label.append(select);
+  const remove = node("button", tr("Quitar lote", "Remove lot"));
+  remove.type = "button";
+  remove.onclick = () => {
+    row.remove();
+    syncWorkshopSelection();
+    if (addSharedLot.disabled) otherLot.focus();
+    else addSharedLot.focus();
+    previewWorkshopChoice();
+  };
+  row.append(label, remove);
+  extraLots.append(row);
+  syncWorkshopSelection();
+  select.focus();
+};
 
 sharedPanel.ontoggle = async () => {
   if (!sharedPanel.open) return;
   const lot = visibleLot;
-  const previous = otherLot.value;
   sharedPreview.hidden = true;
-  sharedSubmit.disabled = otherLot.disabled = true;
+  sharedSubmit.disabled = addSharedLot.disabled = true;
+  for (const select of sharedForm.querySelectorAll("select")) select.disabled = true;
   sharedStatus.textContent = tr("Buscando lotes guardados…", "Finding saved lots…");
   try {
     const choices = await api(lotEndpoint(lot) + "shared-candidates");
     if (lot !== visibleLot) return;
     workshopChoices = choices.sort((a, b) => a.name.localeCompare(b.name, lang));
-    const label = item => [item.name, item.requested_by].filter(Boolean).join(" · ");
-    const counts = new Map();
-    for (const item of choices) counts.set(label(item), (counts.get(label(item)) || 0) + 1);
-    otherLot.replaceChildren(...choices.map(item => {
-      const title = label(item);
-      return new Option(counts.get(title) > 1 ? title + " · " + item.id.slice(0, 8) : title, item.id);
-    }));
-    if (choices.some(item => item.id === previous)) otherLot.value = previous;
+    for (const select of sharedForm.querySelectorAll("select")) populateWorkshopSelect(select);
+    syncWorkshopSelection();
     previewWorkshopChoice();
-    sharedSubmit.disabled = otherLot.disabled = choices.length === 0;
+    sharedSubmit.disabled = choices.length === 0;
     sharedStatus.textContent = choices.length ? "" : tr("Guarda otro lote para compartir los recursos.",
       "Save another lot to share the resources.");
   } catch {
@@ -762,13 +814,14 @@ sharedForm.onsubmit = async event => {
   sharedStatus.textContent = tr("Calculando los lotes…", "Scheduling the lots…");
   try {
     const saved = await api(lotEndpoint(visibleLot) + "shared-workshop",
-      { other_id: otherLot.value, seconds: Number($("seconds").value),
+      { other_ids: [...sharedForm.querySelectorAll("select")].map(select => select.value),
+        seconds: Number($("seconds").value),
         planning_start: sharedForm.elements.planning_start.value || null });
     if (version === epoch) await openRecord(saved.id);
     await history();
   } catch (error) {
     if (version === epoch) sharedStatus.textContent = error.status === 422 && lang === "en"
-      ? "Check that both lots are different and have saved job durations and compatible time units."
+      ? "Choose at least two different lots with saved job durations and compatible time units."
       : error.message;
   } finally {
     if (version === epoch) sharedSubmit.disabled = false;
@@ -791,6 +844,8 @@ function renderLot(review) {
   sharedPanel.hidden = true;
   workshopChoices = [];
   otherLot.replaceChildren();
+  extraLots.replaceChildren();
+  addSharedLot.disabled = true;
   previewWorkshopChoice();
   sharedForm.elements.planning_start.value = review?.planning_start || "";
   sharedStatus.textContent = "";

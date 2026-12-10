@@ -645,11 +645,11 @@ def test_shared_workshop_links_only_existing_source_projects(client, monkeypatch
     assert service.list_references(run["id"]) == [{"address": projects[0], "title": "Lot A"}]
 
 
-@pytest.mark.parametrize("dated", [False, True])
-def test_saved_lots_compete_for_capacity_after_material_arrival(client, dated):
+@pytest.mark.parametrize("dated, third_lot", [(False, False), (True, False), (False, True)])
+def test_saved_lots_compete_for_capacity_after_material_arrival(client, dated, third_lot):
     ref = {"uri": "hoard://shannon/design/fixture", "revision": "1"}
 
-    def prepare(name, duration, available):
+    def prepare(name, duration, available, release=0):
         response = client.post("/api/family/plan_from_parts", json={
             "v": 1, "request_id": name, "flow_id": name, "origin": ref, "scope": {},
             "project": {"uri": "hoard://atlas/project/fixture", "revision": "1"},
@@ -660,7 +660,7 @@ def test_saved_lots_compete_for_capacity_after_material_arrival(client, dated):
         record = client.get("/api/records/" + key).json()
         problem = {field: value for field, value in record.items() if field not in ("id", "kind", "uri")}
         problem["name"] = name
-        problem["jobs"][0]["durations"] = {"Preparation": duration}
+        problem["jobs"][0].update(durations={"Preparation": duration}, release=release)
         client.post(f"/api/records/{key}/lot/draft", json={
             "problem": problem, "available": {"Panel": available}, "available_at": 4,
         }).raise_for_status()
@@ -668,16 +668,23 @@ def test_saved_lots_compete_for_capacity_after_material_arrival(client, dated):
 
     first, second = prepare("Fixture lot A", 6, 2), prepare("Fixture lot B", 4, 1)
     request = {"other_id": second}
+    third = prepare("Fixture lot C", 2, 2, release=10) if third_lot else None
+    if third:
+        request = {"other_ids": [second, third, second]}
     if dated:
         request["planning_start"] = "2027-01-15T23:51:00"
     result = client.post(f"/api/records/{first}/lot/shared-workshop", json=request)
     result.raise_for_status()
     run = client.get("/api/records/" + result.json()["id"]).json()
     schedule = sorted(run["result"]["schedule"], key=lambda row: row["start"])
-    assert [(row["job"], row["start"], row["end"]) for row in schedule] == [("1 · Panel", 0, 6), ("2 · Panel", 6, 10)]
-    assert [(lot["alone_finish"], lot["shared_finish"], lot["delta"]) for lot in run["shared_workshop"]["lots"]] == [
-        (6, 6, 0), (8, 10, 2),
-    ]
+    expected_schedule = [("1 · Panel", 0, 6), ("2 · Panel", 6, 10)]
+    expected_finishes = [(6, 6, 0), (8, 10, 2)]
+    if third:
+        expected_schedule.append(("3 · Panel", 10, 12))
+        expected_finishes.append((12, 12, 0))
+        assert run["shared_workshop"]["jobs"]["3 · Panel"]["lot_uri"] == service.record_uri("problem", third)
+    assert [(row["job"], row["start"], row["end"]) for row in schedule] == expected_schedule
+    assert [(lot["alone_finish"], lot["shared_finish"], lot["delta"]) for lot in run["shared_workshop"]["lots"]] == expected_finishes
     assert run["shared_workshop"]["lots"][1]["shortages"][0]["available_at"] == 4
     assert run["shared_workshop"]["jobs"]["2 · Panel"] == {
         "lot_uri": service.record_uri("problem", second), "job": "Panel", "locator": "job:Panel",

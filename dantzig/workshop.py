@@ -1,4 +1,4 @@
-"""Compare two saved lots with independent and shared workshop capacity."""
+"""Compare saved lots with independent and shared workshop capacity."""
 from collections import defaultdict
 from datetime import date, datetime, time, timedelta
 from math import gcd
@@ -56,17 +56,18 @@ def dated_finish(origin, ticks, unit_seconds, requested_by):
 
 
 def schedule(first_id: str, request: SharedWorkshop) -> dict:
-    if first_id == request.other_id:
-        raise ValueError("Elige dos lotes distintos.")
-    prepared = [load_preparation(key) for key in (first_id, request.other_id)]
+    keys = list(dict.fromkeys(key for key in (first_id, request.other_id, *request.other_ids) if key))
+    if len(keys) < 2:
+        raise ValueError("Elige al menos dos lotes distintos.")
+    prepared = [load_preparation(key) for key in keys]
     units = [problem["unit"].strip().casefold() for _, problem, _ in prepared]
     seconds = [lots.UNIT_SECONDS.get(unit) for unit in units]
     if all(seconds):
         common = gcd(*seconds)
         unit = {1: "s", 60: "min", 3600: "h", 86400: "d"}[common]
         factors = [step // common for step in seconds]
-    elif units[0] == units[1]:
-        unit, factors = prepared[0][1]["unit"], [1, 1]
+    elif all(unit == units[0] for unit in units):
+        unit, factors = prepared[0][1]["unit"], [1] * len(units)
     else:
         raise ValueError("Los lotes necesitan unidades de tiempo compatibles.")
     combined = {
