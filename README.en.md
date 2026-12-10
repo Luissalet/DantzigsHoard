@@ -92,6 +92,8 @@ Use Saved references to attach a family address to a record, or select Link to r
 
 `faustus-plugin.json` describes on-demand startup through the Hub, a health check, and port selection through `--port`. The shared copilot can read the planner's current draft and displayed results. `GET /api/copilot/info` returns the local metadata and the last known destination; Faustus is looked up when the panel opens or with `?recheck=1`. The copilot exposes `GET /api/copilot/info`, `GET /api/copilot/panel.js`, `GET /api/copilot/launcher.js`, and `POST /api/copilot/proxy`. Set `DANTZIG_FAUSTUS_URL` or the shared `HOARD_FAUSTUS_URL` to configure the Faustus address. `HOARD_FAUSTUS_TOKEN` supplies the relay credential and `HOARD_HUB_URL` sets the Hub address for placement lookup.
 
+The manifest's `x-knowledge` block tells the family's central memory what this app knows: the kinds it writes (`plan`, `run`, `catalog`, `configuration`, `comparison`); it emits no event; and the tables its catalog may read (`records` without their hidden columns). See the Hub's docs/KNOWLEDGE.md.
+
 The MCP stdio entry point is `python -m dantzig.mcp_server`. Discovery of its native tools is independent of the HTTP service and scheduling database.
 
 | Group | Tools |

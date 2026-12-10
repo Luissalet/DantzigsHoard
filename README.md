@@ -85,6 +85,8 @@ En «Referencias guardadas» puedes añadir una dirección de familia a un regis
 
 `faustus-plugin.json` registra la app como plugin: el Hub la arranca bajo demanda con una comprobación de salud y adaptación de puerto mediante `--port`, y el panel común entrega a Faustus el borrador real del planificador y los resultados mostrados. El acceso de agentes es por MCP stdio (`python -m dantzig.mcp_server`); descubrir herramientas no arranca HTTP ni abre datos. `GET /api/copilot/info` devuelve los metadatos locales y el último destino conocido. La búsqueda de Faustus se solicita al abrir el panel o con `?recheck=1`.
 
+El bloque `x-knowledge` del manifiesto dice a la memoria central de la familia qué sabe esta app: los tipos que escribe (`plan`, `run`, `catalog`, `configuration`, `comparison`); no emite eventos; y las tablas que su catálogo puede leer (`records` sin sus columnas ocultas). Ver docs/KNOWLEDGE.md del Hub.
+
 | Grupo | Herramientas |
 | --- | --- |
 | Planificación, lectura | `dantzig_example`, `dantzig_validate` (indicación de solo lectura, usables en modo Plan) |
