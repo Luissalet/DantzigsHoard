@@ -243,6 +243,53 @@ def test_atlas_csv_import_keeps_file_and_project_reference(client, monkeypatch, 
     assert links == [{"project_id": "p1", "uri": saved["uri"], "title": "Invented orders"}]
 
 
+def test_save_dated_variant_calendar_in_original_atlas_project(client, monkeypatch, tmp_path):
+    destination = tmp_path / "atlas"
+    destination.mkdir()
+    registered = []
+
+    def call(app, tool, args, *, timeout):
+        assert app == "atlas" and args["project_id"] == "p1"
+        if tool == "atlas_location":
+            data = {"path": str(destination), "relative_path": "hoards/dantzig"}
+        elif tool == "atlas_file_register":
+            registered.append(args)
+            data = {"file": {"id": "material-calendar"}}
+        else:
+            assert tool == "atlas_family_reference_save"
+            data = {}
+        return {"ok": True, "result": {"ok": True, **data}}
+
+    monkeypatch.setattr("dantzig.atlas.family.call", call)
+    part = {"line_id": "frame", "part_ref": {"uri": "hoard://shannon/design/fixture", "revision": "1"},
+            "quantity": 2, "unit": "unit"}
+    inspection = "Check; inspection, " + "dimension " * 9
+    problem = {"name": "Fixture", "unit": "h", "resources": ["Bench"],
+               "lot": {"quantity": 1, "parts": [part], "project": {"uri": "hoard://atlas/project/p1", "revision": "1"}},
+               "unavailability": {"Bench": [{"start": 0, "end": 1}]},
+               "jobs": [{"id": "Frame", "material_line": "frame", "durations": {"Bench": 1}},
+                        {"id": inspection, "durations": {"Bench": 2}}]}
+    result = client.post("/api/lots/compare", json={
+        "problem": problem, "available": {"frame": 1}, "only_available": True, "planning_start": "2027-01-15T08:00",
+    })
+    result.raise_for_status()
+    path = "/api/records/" + result.json()["id"]
+    download = client.get(path + "/calendar.ics")
+    download.raise_for_status()
+    assert download.headers["content-type"].startswith("text/calendar")
+    lines = download.content.split(b"\r\n")
+    assert max(map(len, lines)) <= 75 and lines.count(b"BEGIN:VEVENT") == 1
+    assert b"DTSTART:20270115T090000" in lines and b"DTEND:20270115T110000" in lines
+    assert b"LOCATION:Bench" in lines
+    assert "SUMMARY:Check\\; inspection\\, " + "dimension " * 9 in download.text.replace("\r\n ", "")
+    uploaded = {"ok": True, "uri": "hoard://atlas/file/material-calendar", "project_uri": "hoard://atlas/project/p1"}
+    assert client.post(path + "/project/calendar").json() == uploaded
+    assert client.post(path + "/project/calendar").json() == uploaded
+    assert registered[0]["relative_path"] == registered[1]["relative_path"]
+    calendar, = destination.glob("*.ics")
+    assert calendar.read_bytes() == download.content
+
+
 def test_export_material_comparison_to_its_original_atlas_project(client, monkeypatch, tmp_path):
     import csv
     from pathlib import PurePosixPath

@@ -260,6 +260,24 @@ def atlas_publish_csv(key: str):
         raise HTTPException(404, "Este documento no tiene una tabla exportable")
 
 
+@app.post("/api/records/{key}/project/calendar")
+def atlas_publish_variant_calendar(key: str):
+    try:
+        return atlas.publish_variant_calendar(key)
+    except KeyError:
+        raise HTTPException(404, "Esta comparación no tiene una variante con fechas")
+
+
+@app.get("/api/records/{key}/calendar.ics")
+def lot_variant_calendar(key: str):
+    try:
+        calendar = lots.variant_calendar(key)
+    except KeyError:
+        raise HTTPException(404, "Esta comparación no tiene una variante con fechas")
+    return Response(calendar["calendar"], media_type="text/calendar",
+                    headers={"Content-Disposition": f'attachment; filename="{calendar["filename"]}"'})
+
+
 @app.post("/api/records/{key}/project/problem")
 def atlas_publish_problem(key: str):
     try:

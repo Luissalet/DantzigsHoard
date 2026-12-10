@@ -7,7 +7,7 @@ from pathlib import Path, PurePosixPath
 from tempfile import NamedTemporaryFile
 from urllib.parse import quote, unquote
 
-from . import orders, service
+from . import lots, orders, service
 from .models import Problem
 from .hoard_link import family
 
@@ -145,6 +145,11 @@ def publish_project(record_id: str) -> dict:
 def publish_csv(record_id: str) -> dict:
     table = service.record_csv(record_id)
     return _publish_file(record_id, Path(table["filename"]).stem, "csv", table["csv"].encode("utf-8-sig"))
+
+
+def publish_variant_calendar(record_id: str) -> dict:
+    calendar = lots.variant_calendar(record_id)
+    return _publish_file(record_id, Path(calendar["filename"]).stem, "ics", calendar["calendar"].encode("utf-8"))
 
 
 def publish_problem(record_id: str) -> dict:

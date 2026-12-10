@@ -1,8 +1,9 @@
 """Material requirements and capacity scenarios for workshop lots."""
 from collections import defaultdict, deque
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 import json
+from urllib.parse import quote
 from uuid import uuid4
 
 from . import service
@@ -147,6 +148,51 @@ def projected_time(origin, ticks, unit_seconds):
         return origin + timedelta(seconds=ticks * unit_seconds)
     except OverflowError:
         return None
+
+
+def ical_text(value):
+    return value.replace("\\", "\\\\").replace("\r\n", "\n").replace("\r", "\n").replace("\n", "\\n").replace(",", "\\,").replace(";", "\\;")
+
+
+def fold_calendar_line(line):
+    parts, chars, size = [], [], 0
+    for char in line:
+        width = len(char.encode("utf-8"))
+        if size + width > 75:
+            parts.append("".join(chars))
+            chars, size = [" "], 1
+        chars.append(char)
+        size += width
+    parts.append("".join(chars))
+    return "\r\n".join(parts)
+
+
+def variant_calendar(key: str) -> dict:
+    record = service.load(key)
+    review = record.get("lot_review") or {}
+    if not (review.get("calendar") or {}).get("variant_finish"):
+        raise KeyError(key)
+    run = service.load(record["variant_id"])
+    origin = datetime.fromisoformat(review["planning_start"])
+    unit_seconds = UNIT_SECONDS[review["unit"].strip().casefold()]
+    with service.connect() as db:
+        created = db.execute("SELECT created FROM records WHERE id=?", (key,)).fetchone()[0]
+    stamp = datetime.fromisoformat(created).strftime("%Y%m%dT%H%M%SZ")
+    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Dantzig//Workshop Schedule//EN", "CALSCALE:GREGORIAN"]
+    for index, row in enumerate(run["result"]["schedule"]):
+        start = projected_time(origin, row["start"], unit_seconds)
+        finish = projected_time(origin, row["end"], unit_seconds)
+        job = row["job"]
+        lines.extend([
+            "BEGIN:VEVENT", f"UID:{run['id']}-{index}@dantzig", f"DTSTAMP:{stamp}",
+            start.strftime("DTSTART:%Y%m%dT%H%M%S"), finish.strftime("DTEND:%Y%m%dT%H%M%S"),
+            "SUMMARY:" + ical_text(job), "LOCATION:" + ical_text(row["resource"]),
+            "URL:" + run["uri"] + "#" + quote("job:" + job, safe=""),
+            "END:VEVENT",
+        ])
+    lines.append("END:VCALENDAR")
+    contents = "\r\n".join(fold_calendar_line(line) for line in lines) + "\r\n"
+    return {"filename": "lot-variant.ics", "calendar": contents, "url": f"/api/records/{key}/calendar.ics"}
 
 
 def compare(request: LotComparison) -> dict:

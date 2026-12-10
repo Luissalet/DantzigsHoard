@@ -159,6 +159,18 @@ def dantzig_repeat_lot(record_id: str, batch: LotRepeat) -> dict:
     return lots.repeat_lot(record_id, batch)
 
 
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
+def dantzig_lot_variant_calendar(record_id: str) -> dict:
+    """Export the dated variant's scheduled jobs as an iCalendar file."""
+    return lots.variant_calendar(record_id)
+
+
+@mcp.tool()
+def dantzig_atlas_publish_lot_calendar(record_id: str) -> dict:
+    """Register the dated variant's calendar in the lot's Atlas project."""
+    return atlas.publish_variant_calendar(record_id)
+
+
 @mcp.tool()
 def dantzig_compare_lot(problem: dict, available: dict[str, float], available_at: Nonnegative = 0,
                         seconds: float = 10, arrival_by_line: dict[str, Nonnegative] | None = None,

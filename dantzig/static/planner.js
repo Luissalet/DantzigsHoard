@@ -1584,6 +1584,12 @@ function drawComparison(record, runs) {
     report.href = "/api/records/" + encodeURIComponent(record.id) + "/table.csv";
     report.download = "";
     actions.append(report, projectFileAction(record.id, "csv", tr("Guardar comparación en Atlas", "Save comparison in Atlas")));
+    if (lot.calendar?.variant_finish) {
+      const calendar = node("a", tr("Descargar calendario (ICS)", "Download calendar (ICS)"));
+      calendar.href = "/api/records/" + encodeURIComponent(record.id) + "/calendar.ics";
+      calendar.download = "";
+      actions.append(calendar, projectFileAction(record.id, "calendar", tr("Guardar calendario en Atlas", "Save calendar in Atlas")));
+    }
     section.append(actions);
   }
   if (!record.changes.length) {
