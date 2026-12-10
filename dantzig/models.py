@@ -161,6 +161,11 @@ class LotDraft(LotAvailability):
     problem: dict
 
 
+class PreparationLot(Record):
+    requested_by: date | None = None
+    resource: str = "Preparation"
+
+
 class LotRepeat(Record):
     quantity: Positive
     requested_by: date | None = None

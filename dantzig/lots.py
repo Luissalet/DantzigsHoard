@@ -7,7 +7,7 @@ from urllib.parse import quote
 from uuid import uuid4
 
 from . import service
-from .models import LotComparison, LotDraft, LotRepeat, Problem
+from .models import LotComparison, LotDraft, LotRepeat, PreparationLot, Problem
 
 
 def demand(quantity, count):
@@ -39,19 +39,30 @@ def working_draft(key: str, request: LotDraft | None = None) -> dict | None:
         return draft
 
 
+def persist_lot(problem: dict) -> dict:
+    key = str(uuid4())
+    reference = {"uri": service.record_uri("problem", key), "revision": "1"}
+    lot = {**problem["lot"], "plan": reference, "flow_id": key}
+    draft = Problem.model_validate({**problem, "lot": lot}, context={"editable_lot": True}).model_dump()
+    with service.connect() as db:
+        return service.insert_record(db, "problem", draft, key=key)
+
+
 def repeat_lot(key: str, request: LotRepeat) -> dict:
     plan = original_plan(key)
     draft = working_draft(key)
     template = draft["problem"] if draft else {name: value for name, value in plan.items() if name not in ("id", "kind", "uri")}
-    new_key = str(uuid4())
-    reference = {"uri": service.record_uri("problem", new_key), "revision": "1"}
     lot = plan["lot"]
     repeated = {**template, "name": (request.name or "").strip() or template["name"],
-                "lot": {**lot, "plan": reference, "origin": lot["plan"], "flow_id": new_key,
-                        "quantity": request.quantity,
+                "lot": {**lot, "origin": lot["plan"], "quantity": request.quantity,
                         "requested_by": request.requested_by.isoformat() if request.requested_by else None}}
-    with service.connect() as db:
-        return service.insert_record(db, "problem", repeated, key=new_key)
+    return persist_lot(repeated)
+
+
+def create_configuration_lot(key: str, request: PreparationLot) -> dict:
+    draft = service.configuration_draft(key, request.resource, saved_lot=True)
+    draft["lot"]["requested_by"] = request.requested_by.isoformat() if request.requested_by else None
+    return persist_lot(draft)
 
 
 def latest_comparison(key: str) -> dict | None:

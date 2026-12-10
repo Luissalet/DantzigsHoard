@@ -403,6 +403,42 @@ function materialsComparison(id) {
   return panel;
 }
 
+function preparationLotForm(id) {
+  const panel = document.createElement("details");
+  panel.className = "workshop-lot";
+  const summary = document.createElement("summary");
+  summary.textContent = tr("Crear lote de taller", "Create workshop lot");
+  const form = document.createElement("form");
+  const dateLabel = document.createElement("label");
+  const date = document.createElement("input");
+  date.type = "date";
+  dateLabel.append(tr("Fecha solicitada (opcional)", "Requested date (optional)"), date);
+  const create = document.createElement("button");
+  create.type = "submit";
+  create.textContent = tr("Crear y abrir lote", "Create and open lot");
+  const status = document.createElement("p");
+  status.className = "muted";
+  status.setAttribute("role", "status");
+  form.append(dateLabel, create);
+  form.onsubmit = async event => {
+    event.preventDefault();
+    create.disabled = true;
+    status.textContent = tr("Creando el lote…", "Creating the lot…");
+    try {
+      const lot = await api("/api/records/" + encodeURIComponent(id) + "/preparation/lot", {
+        requested_by: date.value || null,
+      });
+      if (panel.isConnected) location.assign("/?" + new URLSearchParams({ lang }) + "#/record/" + encodeURIComponent(lot.id));
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      create.disabled = false;
+    }
+  };
+  panel.append(summary, form, status);
+  return panel;
+}
+
 function materialsDownload(result, id) {
   if (!result.bom) return;
   const link = document.createElement("a");
@@ -415,7 +451,7 @@ function materialsDownload(result, id) {
     const params = new URLSearchParams({ lang, configuration: id });
     plan.href = "/?" + params;
     plan.textContent = tr("Planificar preparación", "Plan preparation");
-    $("#out").append(plan);
+    $("#out").append(plan, preparationLotForm(id));
   }
   $("#out").append(materialsComparison(id));
 }

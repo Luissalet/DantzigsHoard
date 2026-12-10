@@ -223,22 +223,25 @@ def replan_draft(key: str, cutoff: int) -> dict:
     return {"draft": draft, "base_id": key, "fixed_jobs": fixed}
 
 
-def configuration_draft(key: str, resource: str = "Preparation") -> dict:
+def configuration_draft(key: str, resource: str = "Preparation", *, saved_lot: bool = False) -> dict:
     """Prepare an editable job per material line, with no estimated durations."""
     record = load(key)
     bom = record["result"].get("bom") if record["kind"] == "config_run" else None
     if not bom or not bom["lines"]:
         raise KeyError(key)
-    jobs = [
-        {"material_line": line["slot"], "id": f"{number} \u00b7 {line['label']} \u00d7 {line['qty']}", "durations": {},
-         "family": "", "release": 0, "weight": 1, "after": []}
-        for number, line in enumerate(bom["lines"], 1)
-    ]
+    quantity = record["catalog"].get("batch_size", 1) if saved_lot else 1
     reference = {"uri": record["uri"], "revision": "1"}
-    lot = {"quantity": 1, "origin": reference, "parts": [
-        {"line_id": line["slot"], "part_ref": reference, "quantity": line["qty"], "unit": "unit"}
-        for line in bom["lines"]
-    ]}
+    jobs, parts = [], []
+    for number, line in enumerate(bom["lines"], 1):
+        title = f"{number} \u00b7 {line['label']}"
+        if not saved_lot:
+            title += f" \u00d7 {line['qty']}"
+        jobs.append({"material_line": line["slot"], "id": title, "durations": {},
+                     "family": "", "release": 0, "weight": 1, "after": []})
+        part_ref = {**reference, "uri": f"{record['uri']}/part/{number}"} if saved_lot else reference
+        per_unit = line["qty"] / quantity if saved_lot else line["qty"]
+        parts.append({"line_id": line["slot"], "part_ref": part_ref, "quantity": per_unit, "unit": "unit"})
+    lot = {"quantity": quantity, "origin": reference, "parts": parts}
     return {"name": record["catalog"]["name"], "source_uri": record["uri"], "unit": "min", "lot": lot,
             "resources": [resource], "jobs": jobs, "unavailability": {}, "family_change": 0, "horizon": None,
             "objective": "tardiness_then_makespan"}

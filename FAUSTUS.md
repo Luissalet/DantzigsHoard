@@ -24,7 +24,7 @@ Las comparaciones de escenarios conservan los dos cálculos y los cambios por pe
 
 `dantzig_import_orders` y `POST /api/orders/import` convierten un CSV de pedidos en un borrador de plan. La operación no guarda registros.
 
-`dantzig_configuration_draft` convierte una lista de materiales guardada en pedidos editables con cantidades y sin duraciones estimadas.
+`dantzig_configuration_draft` convierte una lista de materiales guardada en pedidos editables con cantidades y sin duraciones estimadas. `dantzig_create_configuration_lot` y `POST /api/records/{id}/preparation/lot` guardan esa preparación como lote, con su tamaño de serie, su demanda por pieza y su fecha solicitada.
 
 `dantzig_atlas_publish_csv` guarda una secuencia o lista de materiales como archivo registrado en el proyecto de Atlas. `dantzig_record_csv` y `GET /api/records/{id}/table.csv` devuelven la secuencia de un cálculo o la lista de materiales de una configuración guardada.
 

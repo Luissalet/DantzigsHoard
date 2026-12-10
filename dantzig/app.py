@@ -6,7 +6,7 @@ from typing import Literal
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 from . import atlas, family_related, handoffs, knowledge, lots, orders, service
-from .models import CompareRequest, DuplicateJobs, ExportRequest, FamilyRef, ImportOrders, InventoryReservation, LotComparison, LotDraft, LotRepeat, PartsDelivery, Problem, PurchaseTracking, RecordReference, SolveRequest
+from .models import CompareRequest, DuplicateJobs, ExportRequest, FamilyRef, ImportOrders, InventoryReservation, LotComparison, LotDraft, LotRepeat, PartsDelivery, PreparationLot, Problem, PurchaseTracking, RecordReference, SolveRequest
 from .solver import VerificationError
 from .configurator.api import router as configurator_router
 from .hoard_link.copilot import install_copilot
@@ -329,6 +329,16 @@ def configuration_draft(key: str, resource: str = "Preparation"):
         return service.configuration_draft(key, resource)
     except KeyError:
         raise HTTPException(404, "Este documento no tiene una lista de materiales")
+
+
+@app.post("/api/records/{key}/preparation/lot")
+def create_configuration_lot(key: str, request: PreparationLot):
+    try:
+        return lots.create_configuration_lot(key, request)
+    except KeyError:
+        raise HTTPException(404, "Este documento no tiene una lista de materiales")
+    except ValueError as error:
+        raise HTTPException(422, str(error))
 
 
 @app.get("/api/records/{key}/table.csv")

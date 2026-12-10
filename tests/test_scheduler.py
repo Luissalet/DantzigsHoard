@@ -268,6 +268,24 @@ def test_configuration_preparation_draft_keeps_quantities_and_source(tmp_path, m
         assert plan["result"]["makespan"] == 8
 
 
+def test_saved_configuration_lot_keeps_batch_and_per_unit_materials(tmp_path, monkeypatch):
+    monkeypatch.setenv("DANTZIG_DATA", str(tmp_path))
+    with TestClient(app) as client:
+        configured = client.post("/api/configurator/complete", json={"catalog_id": "batch-kit", "save": True}).json()
+        response = client.post(f"/api/records/{configured['record_id']}/preparation/lot",
+                               json={"requested_by": "2027-02-01", "resource": "Bench"})
+        response.raise_for_status()
+        result = response.json()
+        saved = client.get("/api/records/" + result["id"]).json()
+        assert saved["lot"]["quantity"] == 3 and saved["lot"]["requested_by"] == "2027-02-01"
+        assert [line["quantity"] for line in saved["lot"]["parts"]] == [1, 2]
+        assert saved["lot"]["plan"]["uri"] == saved["uri"]
+        assert saved["lot"]["origin"]["uri"] == configured["uri"]
+        assert saved["resources"] == ["Bench"] and all(not job["durations"] for job in saved["jobs"])
+        repeat = client.post(f"/api/records/{saved['id']}/lot/repeat", json={"quantity": 4}).json()
+        assert [line["quantity"] * repeat["lot"]["quantity"] for line in repeat["lot"]["parts"]] == [4, 8]
+
+
 def test_plan_summary_counts_available_time_and_late_deliveries(tmp_path, monkeypatch):
     from dantzig import service
 

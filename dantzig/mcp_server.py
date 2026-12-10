@@ -6,7 +6,7 @@ from mcp_types import ToolAnnotations
 from pydantic import NaiveDatetime
 from . import atlas, handoffs, knowledge, lots, orders, service
 from .hoard_link import family
-from .models import FamilyRef, LotComparison, LotDraft, LotRepeat, Nonnegative, PartsDelivery, PartsPayload
+from .models import FamilyRef, LotComparison, LotDraft, LotRepeat, Nonnegative, PartsDelivery, PartsPayload, PreparationLot
 from .configurator.mcp_tools import register as register_configurator
 
 mcp = MCPServer("Dantzig's Hoard")
@@ -71,6 +71,12 @@ def dantzig_deadline_variant(record_id: str, name: str | None = None) -> dict:
 def dantzig_configuration_draft(record_id: str, resource: str = "Preparation") -> dict:
     """Create an editable planning draft from a saved bill of materials, without estimated times."""
     return service.configuration_draft(record_id, resource)
+
+
+@mcp.tool()
+def dantzig_create_configuration_lot(record_id: str, settings: PreparationLot) -> dict:
+    """Save a workshop lot with the batch size and material quantities from a saved configuration."""
+    return lots.create_configuration_lot(record_id, settings)
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
