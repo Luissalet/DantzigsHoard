@@ -788,6 +788,12 @@ def test_lot_uses_received_purchase_quantities_once_per_shipment(client, monkeyp
     ]
     assert receipts[0]["path"] == "/shipments/#/envio/parcel-b?panel=purchase-lines&receipt=fixture"
     assert queries == ["parcel-b", "parcel-a"]
+    reservation, *purchases = response.json()["sources"]["case"]
+    assert reservation == {"kind": "reservation", "ref": {"uri": "hoard://homehoard/collection/fixture", "revision": "1"},
+                           "reserved": 4}
+    assert [(source["ref"]["uri"], source["received"], source["pending"]) for source in purchases] == [
+        ("hoard://hermes/shipment/parcel-b", 0.25, 0.75), ("hoard://hermes/shipment/parcel-a", 0.75, 0.25),
+    ]
 
 
 def test_buy_uncovered_uses_linked_order_balance_and_reuses_the_request(client, monkeypatch):

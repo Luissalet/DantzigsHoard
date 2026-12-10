@@ -87,24 +87,33 @@ def read_outgoing(db, key):
             for operation, request_id, args, result in rows]
 
 
-def reservation_quantities(entries, *, include_pending=False):
-    totals = defaultdict(Decimal)
+def confirmed_reservations(entries):
     seen = set()
     for entry in entries:
-        if entry["operation"] != "reserve_inventory":
-            continue
         response = entry["response"]
-        lines = response.get("details", {}).get("lines", [])
-        if response.get("status") == "done":
-            ref = (response.get("result") or {}).get("uri") or entry["request_id"]
-            if ref in seen:
-                continue
-            seen.add(ref)
-            for line in lines:
-                totals[line["line_id"]] += Decimal(str(line["reserved"]))
-        elif include_pending and (response.get("status") == "pending" or response.get("retryable")):
-            for part in entry["payload"]["parts"]:
-                totals[part["line_id"]] += Decimal(str(part["quantity"]))
+        if entry["operation"] != "reserve_inventory" or response.get("status") != "done":
+            continue
+        ref = response.get("result") or {}
+        key = ref.get("uri") or entry["request_id"]
+        if key in seen:
+            continue
+        seen.add(key)
+        yield ref, response.get("details", {}).get("lines", [])
+
+
+def reservation_quantities(entries, *, include_pending=False):
+    totals = defaultdict(Decimal)
+    for _, lines in confirmed_reservations(entries):
+        for line in lines:
+            totals[line["line_id"]] += Decimal(str(line["reserved"]))
+    if include_pending:
+        for entry in entries:
+            answer = entry["response"]
+            if entry["operation"] == "reserve_inventory" and answer.get("status") != "done" and (
+                answer.get("status") == "pending" or answer.get("retryable")
+            ):
+                for part in entry["payload"]["parts"]:
+                    totals[part["line_id"]] += Decimal(str(part["quantity"]))
     return totals
 
 
@@ -279,6 +288,11 @@ def purchase_receipts(key: str) -> dict:
 def purchase_progress(lot, origin, entries):
     confirmed = [entry for entry in entries if entry["response"].get("status") == "done"]
     reserved = reservation_quantities(confirmed)
+    sources = defaultdict(list)
+    for ref, lines in confirmed_reservations(confirmed):
+        for line in lines:
+            if ref.get("uri") and line["reserved"] > 0:
+                sources[line["line_id"]].append({"kind": "reservation", "ref": ref, "reserved": line["reserved"]})
     shipments, shipment_amounts = {}, {}
     confirmed_orders = set()
     prefix = "hoard://hermes/shipment/"
@@ -311,6 +325,8 @@ def purchase_progress(lot, origin, entries):
             if any(item.get(field) != part["part_ref"].get(field) for field in ("uri", "revision", "locator")):
                 continue
             matched.add(line_id)
+            sources[line_id].append({"kind": "purchase", "ref": ref, "order_ref": order.get("order_ref"),
+                                     "received": line["received"], "pending": line["pending"]})
             received[line_id] = received.get(line_id, Decimal(0)) + Decimal(str(line["received"]))
             pending[line_id] = pending.get(line_id, Decimal(0)) + Decimal(str(line["pending"]))
         for receipt in order.get("receipts", []):
@@ -354,4 +370,4 @@ def purchase_progress(lot, origin, entries):
         coverage.append({"line_id": line_id, "unit": part["unit"], "required": required, "available": float(available),
                          "pending": float(incoming), "checking": float(checking), "uncovered": float(uncovered)})
     return {"lines": lines, "shipments": list(shipments.values()), "unread": unread, "unread_lines": unread_lines,
-            "coverage": coverage}
+            "coverage": coverage, "sources": dict(sources)}

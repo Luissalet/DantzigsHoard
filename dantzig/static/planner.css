@@ -266,7 +266,7 @@ section {
 #lot-purchase-coverage, #lot-receipt-lines { overflow-wrap: anywhere; }
 #lot-purchase-coverage:empty, #lot-coverage-status:empty { display: none; }
 #lot-purchase-coverage li { margin-block: 4px; }
-#lot-receipt-lines ul { margin-block: 4px 8px; padding-inline-start: 18px; }
+#lot-receipt-lines ul, #lot-purchase-coverage ul { margin-block: 4px 8px; padding-inline-start: 18px; }
 #lot-state:empty, #lot-receipt-status:empty, #lot-receipt-lines:empty { display: none; }
 .duplicate-jobs { margin-block: 10px 12px; }
 .duplicate-options { margin-block: 8px; }

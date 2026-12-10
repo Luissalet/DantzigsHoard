@@ -565,7 +565,7 @@ async function refreshPurchaseReceipts() {
   status.textContent = tr("Consultando recepciones…", "Reading purchase receipts…");
   coverageStatus.textContent = tr("Consultando compras…", "Checking purchase coverage…");
   try {
-    const { shipments, unread, unread_lines, lines, coverage } = await api(lotEndpoint(lot) + "purchase-receipts");
+    const { shipments, unread, unread_lines, lines, coverage, sources } = await api(lotEndpoint(lot) + "purchase-receipts");
     if (lot !== visibleLot) return;
     const incomplete = new Set(unread_lines);
     const available = new Map(lines.filter(line => !incomplete.has(line.line_id)).map(line => [line.line_id, line.available]));
@@ -580,9 +580,26 @@ async function refreshPurchaseReceipts() {
       const row = node("li");
       row.append(node("strong", line.line_id), " · " +
         tr("Disponible: ", "Available: ") + quantity(line.available) +
-        tr(" · Por recibir: ", "Awaiting receipt: ") + quantity(line.pending) +
-        tr(" · Por comprar: ", "Still to order: ") + quantity(line.uncovered));
+        tr(" · Por recibir: ", " · Awaiting receipt: ") + quantity(line.pending) +
+        tr(" · Por comprar: ", " · Still to order: ") + quantity(line.uncovered));
       if (line.checking) row.append(tr(" · Por confirmar: ", " · Awaiting confirmation: ") + quantity(line.checking));
+      const evidence = sources?.[line.line_id] || [];
+      if (evidence.length) {
+        const links = node("ul");
+        for (const source of evidence) {
+          const entry = node("li");
+          if (source.kind === "reservation") {
+            entry.append(referenceLink(source.ref, tr("Abrir reserva", "Open reservation")),
+              " · " + quantity(source.reserved));
+          } else {
+            const order = [tr("Abrir envío", "Open shipment"), source.order_ref].filter(Boolean).join(" · ");
+            entry.append(referenceLink(source.ref, order), " · " + tr("Recibido: ", "Received: ") + quantity(source.received) +
+              tr(" · Por recibir: ", " · Awaiting receipt: ") + quantity(source.pending));
+          }
+          links.append(entry);
+        }
+        row.append(links);
+      }
       return row;
     }));
     coverageStatus.textContent = unread.length
@@ -597,7 +614,7 @@ async function refreshPurchaseReceipts() {
     if (lot !== visibleLot) return;
     list.replaceChildren(...lines.map(line => {
       const row = node("li", line.line_id + " · " + tr("Recibido: ", "Received: ") +
-        number.format(line.received) + " " + line.unit + tr(" · Pendiente de compra: ", " · Still to receive: ") +
+        number.format(line.received) + " " + line.unit + tr(" · Por recibir: ", " · Still to receive: ") +
         number.format(line.pending) + " " + line.unit);
       if (line.receipts?.length) {
         const receipts = node("ul");
