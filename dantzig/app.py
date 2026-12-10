@@ -6,7 +6,7 @@ from typing import Literal
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 from . import atlas, family_related, handoffs, knowledge, lots, orders, service, workshop
-from .models import CompareRequest, DuplicateJobs, ExportRequest, FamilyRef, ImportOrders, InventoryReservation, LotComparison, LotDraft, LotRepeat, PartsDelivery, PreparationLot, Problem, PurchaseTracking, RecordReference, SharedWorkshop, SolveRequest
+from .models import CompareRequest, DuplicateJobs, ExportRequest, FamilyRef, ImportOrders, InventoryReservation, LotComparison, LotDraft, LotRepeat, PartsDelivery, PreparationLot, Problem, PurchaseTracking, RecordReference, SharedWorkshop, SharedWorkshopVariant, SolveRequest
 from .solver import VerificationError
 from .configurator.api import router as configurator_router
 from .hoard_link.copilot import install_copilot
@@ -273,6 +273,16 @@ def atlas_publish_project(key: str):
         return atlas.publish_project(key)
     except KeyError:
         raise HTTPException(404, "Este documento no se encuentra")
+
+
+@app.post("/api/records/{key}/shared-workshop/variant")
+def shared_workshop_variant(key: str, request: SharedWorkshopVariant):
+    try:
+        return workshop.simulate_closure(key, request)
+    except KeyError:
+        raise HTTPException(404, "Este cálculo no contiene una cola de taller")
+    except ValueError as error:
+        raise HTTPException(422, str(error))
 
 
 @app.post("/api/records/{key}/shared-workshop/projects")

@@ -564,6 +564,29 @@ def test_latest_material_comparison_belongs_to_the_original_lot(client):
     assert client.get(f"/api/records/{repeated['id']}/lot/latest-comparison").json()["uri"] == other["uri"]
 
 
+def test_shared_workshop_closure_compares_finishes_against_its_saved_base(client):
+    uris = [service.record_uri("problem", "fixture-" + name.casefold()) for name in ("Cut", "Pack")]
+    prepared = service.run_problem({"name": "Fixture", "unit": "min", "resources": ["Bench"],
+                                    "jobs": [{"id": "Cut", "durations": {"Bench": 2}},
+                                             {"id": "Pack", "durations": {"Bench": 2}, "after": ["Cut"]}]}, 1)
+    run = service.save("run", {**prepared, "shared_workshop": {
+        "lots": [{"uri": uri, "shared_finish": end, "alone_finish": 2, "shortages": [],
+                  "requested_by": "2027-01-15"} for uri, end in zip(uris, (2, 4))],
+        "jobs": {job: {"lot_uri": uri} for job, uri in zip(("Cut", "Pack"), uris)},
+        "planning_start": "2027-01-15T23:54:00", "unit_seconds": 60,
+    }})
+    response = client.post(f"/api/records/{run['id']}/shared-workshop/variant",
+                           json={"resource": "Bench", "start": 0, "end": 3})
+    assert response.status_code == 200, response.json()
+    variant = client.get("/api/records/" + response.json()["id"]).json()
+    comparison = variant["shared_workshop"]
+    assert comparison["comparison"]["base_uri"] == run["uri"]
+    assert [(lot["reference_finish"], lot["shared_finish"], lot["reference_delta"])
+            for lot in comparison["lots"]] == [(2, 5, 3), (4, 7, 3)]
+    assert comparison["lots"][1]["calendar"]["shared"] == {"finish_at": "2027-01-16T00:01:00", "on_time": False}
+    assert service.load(run["id"])["problem"]["unavailability"] == {}
+
+
 def test_latest_shared_workshop_is_available_from_every_participating_lot(client):
     keys = ("fixture-alpha", "fixture-beta", "fixture-gamma", "fixture-other")
     refs = [{"uri": service.record_uri("problem", key)} for key in keys]

@@ -175,6 +175,10 @@ class SharedWorkshop(Record):
     refresh_materials: bool = False
 
 
+class SharedWorkshopVariant(ScenarioClosure):
+    seconds: float = Field(default=10, gt=0, allow_inf_nan=False)
+
+
 class PreparationLot(Record):
     requested_by: date | None = None
     resource: str = "Preparation"

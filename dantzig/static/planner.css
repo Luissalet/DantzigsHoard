@@ -233,6 +233,9 @@ section {
 #lot-shared-preview p { margin-block: 4px; }
 .shared-workshop-lots { padding-inline-start: 20px; overflow-wrap: anywhere; }
 .shared-workshop-lots li { margin-block: 4px; }
+.shared-workshop-change { margin-block: 4px; }
+.shared-workshop-closure input { inline-size: 7rem; }
+.shared-workshop-closure p:empty { display: none; }
 .shared-workshop-dates { padding-inline-start: 18px; }
 .shared-workshop-projects { margin-block: 8px; }
 .shared-workshop-projects :is(p, ul):empty { display: none; }

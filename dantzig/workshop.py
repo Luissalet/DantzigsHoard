@@ -6,7 +6,7 @@ from math import gcd
 from urllib.parse import quote
 
 from . import handoffs, lots, service
-from .models import Problem, SharedWorkshop
+from .models import Problem, SharedWorkshop, SharedWorkshopVariant
 
 
 def material_snapshot(key, lot, saved, refresh):
@@ -135,23 +135,51 @@ def schedule(first_id: str, request: SharedWorkshop) -> dict:
             groups[-1]["material_update"] = materials
     combined["family_change"] = max(problem["family_change"] for _, problem, _, _ in prepared)
     run = service.run_problem(combined, request.seconds)
-    finish = defaultdict(list)
-    for row in run["result"]["schedule"]:
-        finish[origins[row["job"]]["lot_uri"]].append(row["end"])
-    for group in groups:
-        group["shared_finish"] = max(finish[group["uri"]], default=None)
-        shared, alone = group["shared_finish"], group["alone_finish"]
-        group["delta"] = shared - alone if shared is not None and alone is not None else None
-        if origin is not None and unit_seconds:
-            group["calendar"] = {
-                "alone": dated_finish(origin, alone, unit_seconds, group["requested_by"]),
-                "shared": dated_finish(origin, shared, unit_seconds, group["requested_by"]),
-            }
     review = {"lots": groups, "jobs": origins}
     if origin is not None:
         review["planning_start"] = origin.isoformat()
         review["unit_seconds"] = unit_seconds
+    return save_shared_run(run, review)
+
+
+def save_shared_run(run, review):
+    finish = defaultdict(list)
+    for row in run["result"]["schedule"]:
+        finish[review["jobs"][row["job"]]["lot_uri"]].append(row["end"])
+    unit_seconds = review.get("unit_seconds")
+    origin = datetime.fromisoformat(review["planning_start"]) if unit_seconds else None
+    for group in review["lots"]:
+        shared = max(finish[group["uri"]], default=None)
+        alone = group["alone_finish"]
+        group["shared_finish"] = shared
+        group["delta"] = shared - alone if shared is not None and alone is not None else None
+        if "comparison" in review:
+            reference = group["reference_finish"]
+            group["reference_delta"] = shared - reference if shared is not None and reference is not None else None
+        if origin is not None:
+            group["calendar"] = {
+                "alone": dated_finish(origin, alone, unit_seconds, group["requested_by"]),
+                "shared": dated_finish(origin, shared, unit_seconds, group["requested_by"]),
+            }
     return service.save("run", {**run, "shared_workshop": review})
+
+
+def simulate_closure(record_id: str, request: SharedWorkshopVariant) -> dict:
+    base = service.load(record_id)
+    review = base.get("shared_workshop")
+    if base["kind"] != "run" or not review:
+        raise KeyError(record_id)
+    problem = base["problem"]
+    if request.resource not in problem["resources"]:
+        raise ValueError("El recurso no pertenece a este cálculo conjunto.")
+    interval = {"start": request.start, "end": request.end}
+    problem["unavailability"].setdefault(request.resource, []).append(interval)
+    problem["name"] = f"{base['name']} · {request.resource} {request.start}–{request.end}"
+    for group in review["lots"]:
+        group["reference_finish"] = group["shared_finish"]
+    review["comparison"] = {"base_id": base["id"], "base_uri": base["uri"],
+                            "closure": {"resource": request.resource, **interval}}
+    return save_shared_run(service.run_problem(problem, request.seconds), review)
 
 
 def latest_for_lot(record_id: str) -> dict | None:

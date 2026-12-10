@@ -1534,7 +1534,7 @@ function deadlineReview(run) {
 
 function sharedWorkshopSummary(run) {
   const panel = node("section", undefined, "shared-workshop");
-  const { lots, planning_start, unit_seconds } = run.shared_workshop;
+  const { lots, planning_start, unit_seconds, comparison } = run.shared_workshop;
   panel.append(node("h4", tr("Capacidad compartida", "Shared capacity")));
   const clock = new Intl.DateTimeFormat(lang, { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
   const date = new Intl.DateTimeFormat(lang, { dateStyle: "medium", timeZone: "UTC" });
@@ -1554,6 +1554,15 @@ function sharedWorkshopSummary(run) {
   const list = node("ul", undefined, "shared-workshop-lots");
   const unit = run.result.unit;
   const time = value => value == null ? tr("Sin asignar", "Unscheduled") : value + " " + unit;
+  if (comparison) {
+    const { closure } = comparison;
+    const base = node("a", tr("Abrir cálculo base", "Open reference schedule"));
+    base.href = "#/record/" + encodeURIComponent(comparison.base_id);
+    const description = node("p", tr("Cierre simulado: ", "Simulated closure: ") + closure.resource +
+      " · " + closure.start + "–" + closure.end + " " + unit + " · ");
+    description.append(base);
+    panel.append(description);
+  }
   for (const lot of lots) {
     const row = node("li");
     const link = node("a", lot.name);
@@ -1562,6 +1571,13 @@ function sharedWorkshopSummary(run) {
       tr(" · En conjunto: ", " · Shared: ") + time(lot.shared_finish));
     if (lot.delta != null) {
       row.append(" (" + (lot.delta > 0 ? "+" : "") + lot.delta + " " + unit + ")");
+    }
+    if (comparison) {
+      const delta = lot.reference_delta;
+      const change = delta == null ? tr("Sin diferencia medible", "No measurable change") :
+        (delta > 0 ? "+" : "") + delta + " " + unit;
+      row.append(node("p", tr("Base: ", "Reference: ") + time(lot.reference_finish) +
+        tr(" · Cambio: ", " · Change: ") + change, "shared-workshop-change"));
     }
     if (lot.calendar) {
       const calendar = node("ul", undefined, "shared-workshop-dates");
@@ -1586,7 +1602,7 @@ function sharedWorkshopSummary(run) {
     }
     list.append(row);
   }
-  panel.append(list);
+  panel.append(list, sharedWorkshopClosure(run));
   const hasProjects = lots.some(lot => lot.project?.uri.startsWith("hoard://atlas/project/"));
   if (hasProjects) panel.append(sharedWorkshopProjects(run));
   if (run.result.schedule.length && lots.every(lot => lot.calendar?.shared.finish_at)) {
@@ -1596,6 +1612,55 @@ function sharedWorkshopSummary(run) {
     panel.append(download);
     if (hasProjects) panel.append(sharedWorkshopProjects(run, true));
   }
+  return panel;
+}
+
+function sharedWorkshopClosure(run) {
+  const panel = node("details", undefined, "shared-workshop-closure");
+  panel.append(node("summary", tr("Simular cierre de un recurso", "Simulate a resource closure")));
+  const form = node("form", undefined, "actions");
+  const resource = node("select");
+  resource.append(...run.problem.resources.map(name => new Option(name, name)));
+  const resourceLabel = node("label", tr("Recurso", "Resource"));
+  resourceLabel.append(resource);
+  form.append(resourceLabel);
+  const fields = [tr("Inicio", "Start"), tr("Fin", "End")].map((title, index) => {
+    const input = node("input");
+    input.type = "number";
+    input.min = index;
+    input.value = index;
+    input.step = "1";
+    input.required = true;
+    const label = node("label", title + " (" + run.result.unit + ")");
+    label.append(input);
+    form.append(label);
+    return input;
+  });
+  const button = node("button", tr("Calcular variante", "Calculate variant"));
+  button.type = "submit";
+  const status = node("p", undefined, "help");
+  status.setAttribute("role", "status");
+  form.append(button);
+  panel.append(form, status);
+  form.onsubmit = async event => {
+    event.preventDefault();
+    const version = epoch;
+    button.disabled = true;
+    status.textContent = tr("Calculando cierre…", "Calculating closure…");
+    try {
+      const [start, end] = fields.map(input => input.valueAsNumber);
+      const variant = await api("/api/records/" + encodeURIComponent(run.id) + "/shared-workshop/variant",
+        { resource: resource.value, start, end, seconds: Number($("seconds").value) });
+      if (epoch === version && panel.isConnected) await openRecord(variant.id);
+      await history();
+    } catch (error) {
+      status.textContent = error.status === 422 ? tr("Indica un final posterior al inicio.",
+        "Enter an end time after the start.") : tr("No se pudo calcular la variante. Puedes reintentar.",
+        "Could not calculate the variant. You can retry.");
+    } finally {
+      button.disabled = false;
+    }
+  };
   return panel;
 }
 
