@@ -279,7 +279,7 @@ function bomTable(bom) {
   const headings = [tr("Elemento", "Item"), tr("Opción", "Option"), tr("Ud.", "Qty"), tr("Precio", "Price"), total];
   return `<div class="bom-scroll" tabindex="0" role="region" aria-label="${tr("Lista de materiales", "Bill of materials")}">
     <table><thead><tr>${headings.map(title => `<th scope="col">${title}</th>`).join("")}</tr></thead><tbody>
-    ${bom.lines.map(line => `<tr><td>${esc(line.slot_label)}</td><td>${esc(line.label)}</td>
+    ${bom.lines.map((line, index) => `<tr data-bom-part="${index + 1}" tabindex="-1"><td>${esc(line.slot_label)}</td><td>${esc(line.label)}</td>
       <td class="n">${esc(line.qty)}</td><td class="n">${fmt(line.unit_price, bom.currency)}</td>
       <td class="n">${fmt(line.total, bom.currency)}</td></tr>`).join("")}
     </tbody><tfoot><tr><th colspan="4">${total}</th><td class="n">${fmt(bom.total, bom.currency)}</td></tr></tfoot></table></div>`;
@@ -464,6 +464,35 @@ function preparationLotForm(id) {
   return panel;
 }
 
+function addMaterialAddresses(bom, id) {
+  const panel = $("#out");
+  const status = document.createElement("p");
+  status.className = "material-address-status muted";
+  status.setAttribute("role", "status");
+  for (const row of panel.querySelectorAll("[data-bom-part]")) {
+    const part = row.dataset.bomPart;
+    const title = bom.lines[Number(part) - 1].slot_label;
+    const address = "hoard://dantzig/configuration/" + id + "/part/" + part;
+    const copy = document.createElement("button");
+    copy.type = "button";
+    copy.className = "bom-part-address";
+    copy.textContent = tr("Copiar dirección", "Copy address");
+    copy.setAttribute("aria-label", tr("Copiar dirección de ", "Copy address for ") + title);
+    copy.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(address);
+        status.textContent = tr("Dirección de la pieza copiada.", "Part address copied.");
+      } catch {
+        status.textContent = address;
+        moveTo(status);
+      }
+    };
+    row.cells[0].append(copy);
+  }
+  status.tabIndex = -1;
+  panel.append(status);
+}
+
 function materialsDownload(result, id) {
   if (!result.bom) return;
   const link = document.createElement("a");
@@ -472,6 +501,7 @@ function materialsDownload(result, id) {
   link.download = "";
   $("#out").append(link, projectFileAction(id));
   if (result.bom.lines.length) {
+    addMaterialAddresses(result.bom, id);
     const plan = document.createElement("a");
     const params = new URLSearchParams({ lang, configuration: id });
     plan.href = "/?" + params;
@@ -503,7 +533,7 @@ async function act(operation) {
   }
 }
 
-async function openSavedRun(id) {
+async function openSavedRun(id, part = null) {
   const revision = ++catalogRevision;
   propagationRevision++;
   clearResult();
@@ -521,8 +551,14 @@ async function openSavedRun(id) {
     $("#state").textContent = "";
     $("#out").innerHTML = resultMarkup(saved.result);
     materialsDownload(saved.result, id);
-    setAddress("run", id, saved.uri, saved.catalog.name);
-    arrive($("#out"), saved.catalog.name);
+    const row = part && [...$("#out").querySelectorAll("[data-bom-part]")].find(item => item.dataset.bomPart === part);
+    setAddress("run", id, saved.uri, saved.catalog.name, !row);
+    if (row) {
+      arrive(row, saved.result.bom.lines[Number(part) - 1].slot_label);
+    } else {
+      arrive($("#out"), saved.catalog.name);
+      if (part) $("#state").textContent = tr("La pieza no figura en esta lista de materiales.", "That part is not in this bill of materials.");
+    }
   } catch (error) {
     if (revision === catalogRevision) showError(error);
   } finally {
@@ -531,9 +567,9 @@ async function openSavedRun(id) {
 }
 
 async function openRoute() {
-  const route = /^#\/(catalog|run)\/([A-Za-z0-9_-]{1,64})$/.exec(location.hash);
+  const route = /^#\/(catalog|run)\/([A-Za-z0-9_-]{1,64})(?:\?(.*))?$/.exec(location.hash);
   if (!route) return false;
-  if (route[1] === "run") await openSavedRun(route[2]);
+  if (route[1] === "run") await openSavedRun(route[2], new URLSearchParams(route[3]).get("part"));
   else {
     const choice = [...$("#cat").options].find(option => option.value.slice(3) === route[2])?.value;
     await pick(choice || `db:${route[2]}`, true);

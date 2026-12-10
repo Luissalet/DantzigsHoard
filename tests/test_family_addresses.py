@@ -27,6 +27,7 @@ CASES = [
     (f"hoard://dantzig/run/{UUID}", "job:Bench A/#2", f"/#/record/{UUID}?job=Bench%20A%2F%232"),
     (f"hoard://dantzig/catalog/{UUID}", None, f"/configurator#/catalog/{UUID}"),
     (f"hoard://dantzig/configuration/{UUID}", None, f"/configurator#/run/{UUID}"),
+    (f"hoard://dantzig/configuration/{UUID}/part/2", None, f"/configurator#/run/{UUID}?part=2"),
     (f"hoard://dantzig/comparison/{UUID}", None, f"/#/record/{UUID}"),
     (f"hoard://dantzig/export/{UUID}", None, f"/#/export/{UUID}"),
 ]

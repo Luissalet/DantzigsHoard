@@ -87,6 +87,7 @@
       {"uri": "hoard://dantzig/run/{id}", "path": "/#/record/{id}"},
       {"uri": "hoard://dantzig/catalog/{id}", "path": "/configurator#/catalog/{id}"},
       {"uri": "hoard://dantzig/configuration/{id}", "path": "/configurator#/run/{id}"},
+      {"uri": "hoard://dantzig/configuration/{id}/part/{part}", "path": "/configurator#/run/{id}?part={part}"},
       {"uri": "hoard://dantzig/comparison/{id}", "path": "/#/record/{id}"},
       {"uri": "hoard://dantzig/export/{id}", "path": "/#/export/{id}"}
     ],
