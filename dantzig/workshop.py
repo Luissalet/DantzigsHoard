@@ -1,5 +1,6 @@
 """Compare saved lots with independent and shared workshop capacity."""
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, time, timedelta
 from math import gcd
 from urllib.parse import quote
@@ -8,7 +9,31 @@ from . import handoffs, lots, service
 from .models import Problem, SharedWorkshop
 
 
-def load_preparation(key):
+def material_snapshot(key, lot, saved, refresh):
+    entries = handoffs.outgoing_for_plan(key)
+    reserved = handoffs.reservation_quantities(entries)
+    available = {**{line: float(value) for line, value in reserved.items()}, **saved}
+    if not refresh:
+        return available, None
+
+    progress = handoffs.purchase_progress(lot, lot["plan"], entries)
+    received = {line["line_id"]: line["received"] for line in progress["lines"]}
+    details = []
+    for line in progress["coverage"]:
+        line_id = line["line_id"]
+        if line_id not in reserved and line_id not in received and not line["checking"]:
+            continue
+        estimated = bool(line["checking"] and line_id in saved)
+        if not estimated:
+            available[line_id] = line["available"]
+        details.append({"line_id": line_id, "unit": line["unit"], "available": available[line_id],
+                        "reserved": float(reserved.get(line_id, 0)), "received": received.get(line_id, 0),
+                        "checking": line["checking"], "estimated": estimated,
+                        "sources": progress["sources"].get(line_id, [])})
+    return available, {"lines": details, "unread": progress["unread"]}
+
+
+def load_preparation(key, refresh_materials=False):
     record = lots.original_plan(key)
     draft = lots.working_draft(key)
     problem = draft["problem"] if draft else {name: value for name, value in record.items()
@@ -16,8 +41,8 @@ def load_preparation(key):
     if any(not job["durations"] for job in problem["jobs"]):
         raise ValueError(f"{problem['name']}: completa y guarda las duraciones de sus pedidos.")
     options = draft or {}
-    booked = handoffs.outgoing_for_plan(key, summary=True)["reserved"]
-    missing, _ = lots.material_shortages(Problem.model_validate(problem).lot, {**booked, **options.get("available", {})})
+    available, materials = material_snapshot(key, problem["lot"], options.get("available", {}), refresh_materials)
+    missing, _ = lots.material_shortages(Problem.model_validate(problem).lot, available)
     for line, shortage in missing.items():
         shortage["available_at"] = options.get("arrival_by_line", {}).get(line, options.get("available_at", 0))
     for job in problem["jobs"]:
@@ -25,7 +50,7 @@ def load_preparation(key):
     for closure in options.get("variant_closures", []):
         problem["unavailability"].setdefault(closure["resource"], []).append(
             {"start": closure["start"], "end": closure["end"]})
-    return record["uri"], problem, list(missing.values())
+    return record["uri"], problem, list(missing.values()), materials
 
 
 def convert_times(problem, factor, unit):
@@ -59,8 +84,12 @@ def schedule(first_id: str, request: SharedWorkshop) -> dict:
     keys = list(dict.fromkeys(key for key in (first_id, request.other_id, *request.other_ids) if key))
     if len(keys) < 2:
         raise ValueError("Elige al menos dos lotes distintos.")
-    prepared = [load_preparation(key) for key in keys]
-    units = [problem["unit"].strip().casefold() for _, problem, _ in prepared]
+    if request.refresh_materials:
+        with ThreadPoolExecutor(max_workers=min(4, len(keys))) as pool:
+            prepared = list(pool.map(lambda key: load_preparation(key, True), keys))
+    else:
+        prepared = [load_preparation(key) for key in keys]
+    units = [problem["unit"].strip().casefold() for _, problem, _, _ in prepared]
     seconds = [lots.UNIT_SECONDS.get(unit) for unit in units]
     if all(seconds):
         common = gcd(*seconds)
@@ -71,18 +100,18 @@ def schedule(first_id: str, request: SharedWorkshop) -> dict:
     else:
         raise ValueError("Los lotes necesitan unidades de tiempo compatibles.")
     combined = {
-        "name": request.name or " + ".join(problem["name"] for _, problem, _ in prepared), "unit": unit,
-        "resources": list(dict.fromkeys(resource for _, problem, _ in prepared for resource in problem["resources"])),
+        "name": request.name or " + ".join(problem["name"] for _, problem, _, _ in prepared), "unit": unit,
+        "resources": list(dict.fromkeys(resource for _, problem, _, _ in prepared for resource in problem["resources"])),
         "unavailability": defaultdict(list), "recurring_unavailability": defaultdict(list),
         "objective": prepared[0][1]["objective"], "jobs": [],
-        "additional_sources": [uri for uri, _, _ in prepared],
+        "additional_sources": [uri for uri, _, _, _ in prepared],
     }
     origin = request.planning_start
     if origin is not None:
         origin = origin.replace(microsecond=0)
     unit_seconds = lots.UNIT_SECONDS.get(unit.strip().casefold())
     groups, origins = [], {}
-    for index, ((uri, problem, shortages), factor) in enumerate(zip(prepared, factors), 1):
+    for index, ((uri, problem, shortages, materials), factor) in enumerate(zip(prepared, factors), 1):
         convert_times(problem, factor, unit)
         requested_by = None
         if origin is not None and unit_seconds:
@@ -102,7 +131,9 @@ def schedule(first_id: str, request: SharedWorkshop) -> dict:
                        "alone_status": independent["status"], "alone_finish": independent.get("makespan"),
                        "requested_by": requested_by,
                        "shortages": [{**row, "available_at": row["available_at"] * factor} for row in shortages]})
-    combined["family_change"] = max(problem["family_change"] for _, problem, _ in prepared)
+        if materials is not None:
+            groups[-1]["material_update"] = materials
+    combined["family_change"] = max(problem["family_change"] for _, problem, _, _ in prepared)
     run = service.run_problem(combined, request.seconds)
     finish = defaultdict(list)
     for row in run["result"]["schedule"]:

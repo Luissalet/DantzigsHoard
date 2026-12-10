@@ -811,12 +811,14 @@ sharedForm.onsubmit = async event => {
   event.preventDefault();
   const version = epoch;
   sharedSubmit.disabled = true;
-  sharedStatus.textContent = tr("Calculando los lotes…", "Scheduling the lots…");
+  const refreshMaterials = sharedForm.elements.refresh_materials.checked;
+  sharedStatus.textContent = refreshMaterials ? tr("Consultando recepciones y calculando…", "Checking receipts and scheduling…")
+    : tr("Calculando los lotes…", "Scheduling the lots…");
   try {
     const saved = await api(lotEndpoint(visibleLot) + "shared-workshop",
       { other_ids: [...sharedForm.querySelectorAll("select")].map(select => select.value),
         seconds: Number($("seconds").value),
-        planning_start: sharedForm.elements.planning_start.value || null });
+        planning_start: sharedForm.elements.planning_start.value || null, refresh_materials: refreshMaterials });
     if (version === epoch) await openRecord(saved.id);
     await history();
   } catch (error) {
@@ -848,6 +850,7 @@ function renderLot(review) {
   addSharedLot.disabled = true;
   previewWorkshopChoice();
   sharedForm.elements.planning_start.value = review?.planning_start || "";
+  sharedForm.elements.refresh_materials.checked = false;
   sharedStatus.textContent = "";
   repeatLotPanel.open = false;
   repeatLotPanel.hidden = !lotRecordId(lot);
@@ -1570,6 +1573,7 @@ function sharedWorkshopSummary(run) {
         node("li", tr("En conjunto: ", "Shared: ") + finishStatus(lot.calendar.shared)));
       row.append(calendar);
     }
+    if (lot.material_update) row.append(sharedWorkshopMaterials(lot.material_update));
     if (lot.shortages.length) {
       const shortages = node("ul");
       for (const part of lot.shortages) {
@@ -1592,6 +1596,41 @@ function sharedWorkshopSummary(run) {
     panel.append(download);
     if (hasProjects) panel.append(sharedWorkshopProjects(run, true));
   }
+  return panel;
+}
+
+function sharedWorkshopMaterials(update) {
+  const panel = node("details");
+  panel.append(node("summary", tr("Reservas y recepciones consultadas", "Reservations and receipts checked")));
+  if (!update.lines.length) {
+    panel.append(node("p", tr("Sin entregas registradas. Se usó la preparación del lote.",
+      "No deliveries on record. The saved preparation was used."), "help"));
+    return panel;
+  }
+  const numbers = new Intl.NumberFormat(lang);
+  const items = node("ul", undefined, "shared-workshop-materials");
+  for (const line of update.lines) {
+    const quantity = value => numbers.format(value) + " " + line.unit;
+    const item = node("li", line.line_id + " · " + tr("Usado: ", "Used: ") + quantity(line.available) +
+      tr(" · Reservado: ", " · Reserved: ") + quantity(line.reserved) +
+      tr(" · Recibido: ", " · Received: ") + quantity(line.received));
+    if (line.checking) {
+      item.append(tr(" · Por comprobar: ", " · To check: ") + quantity(line.checking));
+      if (line.estimated) item.append(tr(" · Se mantuvo la estimación", " · Saved estimate retained"));
+    }
+    for (const source of line.sources) {
+      const label = source.kind === "reservation" ? tr("Abrir reserva", "Open reservation") :
+        tr("Abrir envío", "Open shipment") + (source.order_ref ? " · " + source.order_ref : "");
+      item.append(" · ", referenceLink(source.ref, label));
+    }
+    items.append(item);
+  }
+  for (const ref of update.unread) {
+    const item = node("li", tr("Envío pendiente de lectura", "Shipment could not be read") + " · ");
+    item.append(referenceLink(ref, tr("Abrir envío", "Open shipment")));
+    items.append(item);
+  }
+  panel.append(items);
   return panel;
 }
 

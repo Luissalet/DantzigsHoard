@@ -564,6 +564,31 @@ def test_latest_material_comparison_belongs_to_the_original_lot(client):
     assert client.get(f"/api/records/{repeated['id']}/lot/latest-comparison").json()["uri"] == other["uri"]
 
 
+def test_shared_workshop_refresh_uses_receipts_and_keeps_unchecked_estimates(monkeypatch):
+    from dantzig import workshop
+
+    shipment = {"uri": "hoard://hermes/shipment/fixture", "revision": "2"}
+    reserve = {
+        "operation": "reserve_inventory", "request_id": "fixture",
+        "response": {"status": "done", "result": {"uri": "hoard://homehoard/collection/fixture", "revision": "1"},
+                     "details": {"lines": [{"line_id": "Frame", "reserved": 3}]}},
+    }
+    monkeypatch.setattr("dantzig.handoffs.outgoing_for_plan", lambda key: [reserve])
+    progress = {"lines": [{"line_id": "Frame", "received": 2}], "unread": [shipment], "sources": {},
+                "coverage": [{"line_id": "Frame", "unit": "unit", "available": 5, "checking": 0},
+                             {"line_id": "Panel", "unit": "unit", "available": 0, "checking": 2}]}
+    monkeypatch.setattr("dantzig.handoffs.purchase_progress", lambda lot, origin, entries: progress)
+    lots = {"plan": {"uri": "hoard://dantzig/plan/fixture", "revision": "1"}}
+    assumptions = {"Frame": 1, "Panel": 4, "Other": 2}
+    numbers, review = workshop.material_snapshot("fixture", lots, assumptions, True)
+    assert numbers == {"Frame": 5, "Panel": 4, "Other": 2}
+    assert [(row["reserved"], row["received"], row["estimated"]) for row in review["lines"]] == [
+        (3, 2, False), (0, 0, True),
+    ]
+    assert review["unread"] == [shipment]
+    assert assumptions == {"Frame": 1, "Panel": 4, "Other": 2}
+
+
 def test_other_lot_picker_uses_editable_preparation_name_and_durations(client):
     ref = {"uri": "hoard://shannon/design/fixture", "revision": "1"}
     incoming = {"v": 1, "request_id": "picker-first", "flow_id": "picker", "origin": ref, "scope": {},

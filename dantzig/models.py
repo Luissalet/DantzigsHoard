@@ -172,6 +172,7 @@ class SharedWorkshop(Record):
     seconds: float = Field(default=10, gt=0, allow_inf_nan=False)
     name: str | None = None
     planning_start: NaiveDatetime | None = None
+    refresh_materials: bool = False
 
 
 class PreparationLot(Record):

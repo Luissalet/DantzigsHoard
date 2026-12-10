@@ -188,7 +188,7 @@ def dantzig_shared_workshop_candidates(record_id: str) -> list[dict]:
 
 @mcp.tool()
 def dantzig_schedule_shared_workshop(record_id: str, request: SharedWorkshop) -> dict:
-    """Save a shared workshop schedule with independent finishes and an optional common local start."""
+    """Save a shared schedule with independent finishes, an optional date and current confirmed materials on request."""
     return workshop.schedule(record_id, request)
 
 
