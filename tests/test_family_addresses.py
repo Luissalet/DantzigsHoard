@@ -565,6 +565,24 @@ def test_latest_material_comparison_belongs_to_the_original_lot(client):
     assert client.get(f"/api/records/{repeated['id']}/lot/latest-comparison").json()["uri"] == other["uri"]
 
 
+def test_shared_workshop_reserve_uses_the_participating_lot_and_only_unreserved_amounts(client, monkeypatch):
+    lot = "fixture-lot"
+    run = service.save("run", {"name": "Fixture", "result": {"schedule": []},
+                               "shared_workshop": {"lots": [{"uri": service.record_uri("problem", lot)}]}})
+    location = {"uri": "hoard://homehoard/room/fixture", "revision": "4"}
+    reply = {"status": "done", "result": {"uri": "hoard://homehoard/collection/fixture", "revision": "1"}}
+    sent = []
+
+    def reserve(key, place, only_missing):
+        sent.append((key, place.model_dump(exclude_none=True), only_missing))
+        return reply
+
+    monkeypatch.setattr("dantzig.handoffs.reserve", reserve)
+    path = f"/api/records/{run['id']}/shared-workshop/lots/{lot}/reserve"
+    assert client.post(path, json=location).json() == reply
+    assert sent == [(lot, location, True)]
+
+
 def test_shared_workshop_purchases_use_the_original_lot_and_only_uncovered_amounts(client, monkeypatch):
     lot = "fixture-lot"
     run = service.save("run", {"name": "Fixture", "result": {"schedule": []},

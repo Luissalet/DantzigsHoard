@@ -238,7 +238,9 @@ section {
 .shared-workshop-closure input { inline-size: 7rem; }
 .shared-workshop-closure p:empty, .shared-workshop-purchases p:empty { display: none; }
 .shared-workshop-purchases input { max-inline-size: 100%; }
-.shared-workshop-purchases label { min-inline-size: 0; }
+.shared-workshop-purchases label, .shared-workshop-reservation label { min-inline-size: 0; }
+.shared-workshop-reservation :is(p, ul):empty { display: none; }
+.shared-workshop-reservation ul { padding-inline-start: 18px; }
 .shared-workshop-dates { padding-inline-start: 18px; }
 .shared-workshop-projects { margin-block: 8px; }
 .shared-workshop-projects :is(p, ul):empty { display: none; }

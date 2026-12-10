@@ -1622,7 +1622,7 @@ function sharedWorkshopSummary(run) {
         shortages.append(item);
       }
       row.append(shortages);
-      if (lot.project?.uri) row.append(sharedWorkshopPurchases(run, lot));
+      if (lot.project?.uri) row.append(sharedWorkshopReservation(run, lot), sharedWorkshopPurchases(run, lot));
     }
     list.append(row);
   }
@@ -1636,6 +1636,79 @@ function sharedWorkshopSummary(run) {
     panel.append(download);
     if (hasProjects) panel.append(sharedWorkshopProjects(run, true));
   }
+  return panel;
+}
+
+function sharedWorkshopLotPath(run, lot) {
+  const lotId = lot.uri.split("/").at(-1);
+  return "/api/records/" + encodeURIComponent(run.id) + "/shared-workshop/lots/" + encodeURIComponent(lotId);
+}
+
+function sharedWorkshopReservation(run, lot) {
+  const panel = node("details", undefined, "shared-workshop-reservation");
+  panel.append(node("summary", tr("Completar reserva de inventario", "Complete inventory reservation")));
+  const form = node("form", undefined, "actions");
+  const label = node("label", tr("Ubicación", "Location"));
+  const query = node("input");
+  query.type = "search";
+  query.required = true;
+  label.append(query);
+  const search = node("button", tr("Buscar ubicación", "Find location"));
+  search.type = "submit";
+  const places = node("ul");
+  const status = node("p", undefined, "help");
+  status.setAttribute("role", "status");
+  const amounts = node("ul");
+  form.append(label, search);
+  panel.append(form, places, status, amounts);
+
+  async function reserve(location) {
+    const buttons = [search, ...places.querySelectorAll("button")];
+    buttons.forEach(button => { button.disabled = true; });
+    amounts.replaceChildren();
+    status.textContent = tr("Enviando la reserva…", "Sending the reservation…");
+    try {
+      const result = await api(sharedWorkshopLotPath(run, lot) + "/reserve", location.ref);
+      status.textContent = deliveryMessage(result);
+      if (result.status === "done" && result.result?.uri) {
+        status.append(" ", referenceLink(result.result, tr("Abrir reserva de inventario", "Open inventory reservation")));
+        const number = new Intl.NumberFormat(lang);
+        for (const line of result.details?.lines || []) {
+          amounts.append(node("li", line.line_id + " · " + tr("Reservado: ", "Reserved: ") + number.format(line.reserved) +
+            " " + line.unit + tr(" · Pendiente: ", " · Remaining: ") + number.format(line.missing) + " " + line.unit));
+        }
+      }
+    } catch {
+      status.textContent = deliveryMessage({ status: "failed" });
+    } finally {
+      buttons.forEach(button => { button.disabled = false; });
+    }
+  }
+
+  form.onsubmit = async event => {
+    event.preventDefault();
+    places.replaceChildren();
+    amounts.replaceChildren();
+    status.textContent = tr("Buscando ubicaciones…", "Looking up locations…");
+    search.disabled = true;
+    try {
+      const result = await api("/api/lots/inventory-locations?" + new URLSearchParams({ query: query.value.trim() }));
+      if (result.status === "unavailable") throw Error();
+      status.textContent = result.locations.length ? "" : tr("No se encontraron ubicaciones.", "No locations found.");
+      for (const location of result.locations) {
+        const button = node("button", tr("Reservar en ", "Reserve at ") + location.path);
+        button.type = "button";
+        button.onclick = () => reserve(location);
+        const row = node("li");
+        row.append(button);
+        places.append(row);
+      }
+    } catch {
+      status.textContent = tr("No se pudo consultar el inventario.", "Could not read the inventory.");
+    } finally {
+      search.disabled = false;
+    }
+  };
   return panel;
 }
 
@@ -1662,9 +1735,7 @@ function sharedWorkshopPurchases(run, lot) {
     button.disabled = true;
     status.textContent = tr("Consultando y enviando las cantidades pendientes…", "Checking and sending outstanding quantities…");
     try {
-      const lotId = lot.uri.split("/").at(-1);
-      const path = "/api/records/" + encodeURIComponent(run.id) + "/shared-workshop/lots/" + encodeURIComponent(lotId);
-      const result = await api(path + "/purchases", { currency: currency.value, order_ref: reference.value });
+      const result = await api(sharedWorkshopLotPath(run, lot) + "/purchases", { currency: currency.value, order_ref: reference.value });
       if (result.status === "done" && result.result?.uri) {
         status.replaceChildren(referenceLink(result.result, tr("Abrir seguimiento de compras", "Open purchase tracking")));
       } else {

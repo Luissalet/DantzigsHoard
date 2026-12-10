@@ -285,6 +285,14 @@ def shared_workshop_variant(key: str, request: SharedWorkshopVariant):
         raise HTTPException(422, str(error))
 
 
+@app.post("/api/records/{key}/shared-workshop/lots/{lot_id}/reserve")
+def shared_workshop_reserve(key: str, lot_id: str, location: FamilyRef):
+    try:
+        return workshop.reserve_shortfall(key, lot_id, location)
+    except KeyError:
+        raise HTTPException(404, "Este cálculo no contiene ese lote con proyecto")
+
+
 @app.post("/api/records/{key}/shared-workshop/lots/{lot_id}/purchases")
 def shared_workshop_purchases(key: str, lot_id: str, request: SharedWorkshopPurchase):
     try:

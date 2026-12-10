@@ -6,7 +6,7 @@ from math import gcd
 from urllib.parse import quote
 
 from . import handoffs, lots, service
-from .models import Problem, SharedWorkshop, SharedWorkshopPurchase, SharedWorkshopVariant
+from .models import FamilyRef, Problem, SharedWorkshop, SharedWorkshopPurchase, SharedWorkshopVariant
 
 
 def material_snapshot(key, lot, saved, refresh):
@@ -189,12 +189,21 @@ def simulate_closure(record_id: str, request: SharedWorkshopVariant) -> dict:
     return save_shared_run(service.run_problem(problem, request.seconds), review)
 
 
-def track_shortfall(record_id: str, lot_id: str, request: SharedWorkshopPurchase) -> dict:
+def require_participant(record_id: str, lot_id: str) -> None:
     run = service.load(record_id)
     lot_uri = service.record_uri("problem", lot_id)
     participants = (run.get("shared_workshop") or {}).get("lots", [])
     if not any(group["uri"] == lot_uri for group in participants):
         raise KeyError(lot_id)
+
+
+def reserve_shortfall(record_id: str, lot_id: str, location: FamilyRef) -> dict:
+    require_participant(record_id, lot_id)
+    return handoffs.reserve(lot_id, location, only_missing=True)
+
+
+def track_shortfall(record_id: str, lot_id: str, request: SharedWorkshopPurchase) -> dict:
+    require_participant(record_id, lot_id)
     reference = request.order_ref.strip() or f"workshop-{record_id}-{lot_id}"
     return handoffs.track_purchases(lot_id, request.currency, reference, only_uncovered=True)
 

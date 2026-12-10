@@ -163,6 +163,12 @@ def dantzig_latest_lot_comparison(record_id: str) -> dict | None:
 
 
 @mcp.tool()
+def dantzig_reserve_shared_workshop_shortfall(record_id: str, lot_id: str, location: FamilyRef) -> dict:
+    """Reserve quantities still unreserved for a participating lot at a family inventory location."""
+    return workshop.reserve_shortfall(record_id, lot_id, location)
+
+
+@mcp.tool()
 def dantzig_track_shared_workshop_purchases(record_id: str, lot_id: str, request: SharedWorkshopPurchase) -> dict:
     """Track only the uncovered purchase quantities of a participating lot."""
     return workshop.track_shortfall(record_id, lot_id, request)
