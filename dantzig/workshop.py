@@ -2,6 +2,7 @@
 from collections import defaultdict
 from datetime import date, datetime, time, timedelta
 from math import gcd
+from urllib.parse import quote
 
 from . import handoffs, lots, service
 from .models import Problem, SharedWorkshop
@@ -119,3 +120,23 @@ def schedule(first_id: str, request: SharedWorkshop) -> dict:
         review["planning_start"] = origin.isoformat()
         review["unit_seconds"] = unit_seconds
     return service.save("run", {**run, "shared_workshop": review})
+
+
+def calendar_data(record_id, record=None, lot_uris=None):
+    run = record if record is not None else service.load(record_id)
+    review = run.get("shared_workshop") or {}
+    if not review.get("unit_seconds") or not all(
+        (group.get("calendar") or {}).get("shared", {}).get("finish_at") for group in review["lots"]
+    ):
+        raise KeyError(record_id)
+    origin = datetime.fromisoformat(review["planning_start"])
+    titles = {group["uri"]: group["name"] for group in review["lots"]}
+    references = {
+        job: (titles[source["lot_uri"]] + " · " + source["job"],
+              source["lot_uri"] + "#" + quote(source["locator"], safe=""))
+        for job, source in review["jobs"].items()
+    }
+    included = {job for job, source in review["jobs"].items() if source["lot_uri"] in lot_uris} if lot_uris is not None else None
+    content = lots.calendar_text(record_id, run, origin, review["unit_seconds"], include=included, references=references)
+    return {"filename": "shared-workshop.ics", "calendar": content,
+            "url": f"/api/records/{record_id}/shared-workshop/calendar.ics"}

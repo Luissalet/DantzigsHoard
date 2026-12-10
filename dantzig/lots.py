@@ -189,24 +189,31 @@ def variant_calendar(key: str) -> dict:
     run = service.load(record["variant_id"])
     origin = datetime.fromisoformat(review["planning_start"])
     unit_seconds = UNIT_SECONDS[review["unit"].strip().casefold()]
+    contents = calendar_text(key, run, origin, unit_seconds)
+    return {"filename": "lot-variant.ics", "calendar": contents, "url": f"/api/records/{key}/calendar.ics"}
+
+
+def calendar_text(key, run, origin, unit_seconds, *, include=None, references=None):
     with service.connect() as db:
         created = db.execute("SELECT created FROM records WHERE id=?", (key,)).fetchone()[0]
     stamp = datetime.fromisoformat(created).strftime("%Y%m%dT%H%M%SZ")
     lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Dantzig//Workshop Schedule//EN", "CALSCALE:GREGORIAN"]
     for index, row in enumerate(run["result"]["schedule"]):
+        job = row["job"]
+        if include is not None and job not in include:
+            continue
         start = projected_time(origin, row["start"], unit_seconds)
         finish = projected_time(origin, row["end"], unit_seconds)
-        job = row["job"]
+        title, address = references[job] if references else (job, run["uri"] + "#" + quote("job:" + job, safe=""))
         lines.extend([
             "BEGIN:VEVENT", f"UID:{run['id']}-{index}@dantzig", f"DTSTAMP:{stamp}",
             start.strftime("DTSTART:%Y%m%dT%H%M%S"), finish.strftime("DTEND:%Y%m%dT%H%M%S"),
-            "SUMMARY:" + ical_text(job), "LOCATION:" + ical_text(row["resource"]),
-            "URL:" + run["uri"] + "#" + quote("job:" + job, safe=""),
+            "SUMMARY:" + ical_text(title), "LOCATION:" + ical_text(row["resource"]),
+            "URL:" + address,
             "END:VEVENT",
         ])
     lines.append("END:VCALENDAR")
-    contents = "\r\n".join(fold_calendar_line(line) for line in lines) + "\r\n"
-    return {"filename": "lot-variant.ics", "calendar": contents, "url": f"/api/records/{key}/calendar.ics"}
+    return "\r\n".join(fold_calendar_line(line) for line in lines) + "\r\n"
 
 
 def compare(request: LotComparison) -> dict:

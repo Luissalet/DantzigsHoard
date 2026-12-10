@@ -162,6 +162,18 @@ def dantzig_latest_lot_comparison(record_id: str) -> dict | None:
     return lots.latest_comparison(record_id)
 
 
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
+def dantzig_shared_workshop_calendar(record_id: str) -> dict:
+    """Download the full dated shared workshop calendar."""
+    return workshop.calendar_data(record_id)
+
+
+@mcp.tool()
+def dantzig_publish_shared_workshop_calendars(record_id: str) -> dict:
+    """Register one calendar in each source Atlas project with its own orders."""
+    return atlas.publish_shared_calendars(record_id)
+
+
 @mcp.tool()
 def dantzig_publish_shared_workshop_projects(record_id: str) -> dict:
     """Link the shared workshop schedule in each source lot's existing Atlas project."""

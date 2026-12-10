@@ -1502,38 +1502,52 @@ function sharedWorkshopSummary(run) {
     list.append(row);
   }
   panel.append(list);
-  if (run.shared_workshop.lots.some(lot => lot.project?.uri.startsWith("hoard://atlas/project/"))) {
-    panel.append(sharedWorkshopProjects(run));
+  const hasProjects = lots.some(lot => lot.project?.uri.startsWith("hoard://atlas/project/"));
+  if (hasProjects) panel.append(sharedWorkshopProjects(run));
+  if (run.result.schedule.length && lots.every(lot => lot.calendar?.shared.finish_at)) {
+    const download = node("a", tr("Descargar agenda conjunta (ICS)", "Download shared schedule (ICS)"));
+    download.href = "/api/records/" + encodeURIComponent(run.id) + "/shared-workshop/calendar.ics";
+    download.download = "";
+    panel.append(download);
+    if (hasProjects) panel.append(sharedWorkshopProjects(run, true));
   }
   return panel;
 }
 
-function sharedWorkshopProjects(run) {
+function sharedWorkshopProjects(run, calendar = false) {
   const panel = node("div", undefined, "shared-workshop-projects");
-  const button = node("button", tr("Vincular cálculo en los proyectos de origen", "Link schedule in source projects"));
+  const button = node("button", calendar ? tr("Guardar calendarios en Atlas", "Save calendars in Atlas")
+    : tr("Vincular cálculo en los proyectos de origen", "Link schedule in source projects"));
   button.type = "button";
   const status = node("p", undefined, "help");
   status.setAttribute("role", "status");
   const list = node("ul", undefined, "shared-workshop-lots");
   button.onclick = async () => {
     button.disabled = true;
-    status.textContent = tr("Vinculando en Atlas…", "Linking in Atlas…");
+    status.textContent = calendar ? tr("Guardando calendarios…", "Saving calendars…")
+      : tr("Vinculando en Atlas…", "Linking in Atlas…");
     try {
-      const { projects } = await api("/api/records/" + encodeURIComponent(run.id) + "/shared-workshop/projects", {});
+      const endpoint = calendar ? "calendars" : "projects";
+      const { projects } = await api("/api/records/" + encodeURIComponent(run.id) + "/shared-workshop/" + endpoint, {});
       list.replaceChildren(...projects.map(project => {
         const row = node("li");
         if (project.ok) {
-          row.append(referenceLink(project, tr("Abrir proyecto de ", "Open project for ") + project.title));
+          const label = calendar ? tr("Abrir calendario de ", "Open calendar for ") : tr("Abrir proyecto de ", "Open project for ");
+          row.append(referenceLink(project, label + project.title));
         } else {
           row.textContent = project.title + tr(" · Pendiente de reintento", " · Retry needed");
         }
         return row;
       }));
-      status.textContent = projects.every(project => project.ok)
-        ? tr("Cálculo vinculado en Atlas.", "Schedule linked in Atlas.")
-        : tr("Hay proyectos sin vincular. Puedes reintentar.", "Some projects could not be linked. You can retry.");
+      if (projects.every(project => project.ok)) {
+        status.textContent = calendar ? tr("Calendarios guardados en Atlas.", "Calendars saved in Atlas.")
+          : tr("Cálculo vinculado en Atlas.", "Schedule linked in Atlas.");
+      } else {
+        status.textContent = tr("Hay proyectos pendientes. Puedes reintentar.", "Some projects are pending. You can retry.");
+      }
     } catch {
-      status.textContent = tr("No se pudo vincular el cálculo. Puedes reintentar.", "Could not link the schedule. You can retry.");
+      status.textContent = tr("No se ha podido completar el envío a Atlas. Puedes reintentar.",
+        "Could not complete the request to Atlas. You can retry.");
     } finally {
       button.disabled = false;
     }

@@ -228,6 +228,7 @@ section {
 .shared-workshop-lots { padding-inline-start: 20px; overflow-wrap: anywhere; }
 .shared-workshop-lots li { margin-block: 4px; }
 .shared-workshop-dates { padding-inline-start: 18px; }
+.shared-workshop-projects { margin-block: 8px; }
 .shared-workshop-projects :is(p, ul):empty { display: none; }
 .lot-quantity-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
 .lot-quantity-tools label { display: flex; align-items: center; gap: 6px; min-block-size: 32px; }

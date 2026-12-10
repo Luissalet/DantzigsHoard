@@ -270,6 +270,24 @@ def atlas_publish_shared_projects(key: str):
         raise HTTPException(404, "Este cálculo no tiene lotes de origen")
 
 
+@app.post("/api/records/{key}/shared-workshop/calendars")
+def atlas_publish_shared_calendars(key: str):
+    try:
+        return atlas.publish_shared_calendars(key)
+    except KeyError:
+        raise HTTPException(404, "Este cálculo conjunto no tiene una agenda fechada")
+
+
+@app.get("/api/records/{key}/shared-workshop/calendar.ics")
+def shared_workshop_calendar(key: str):
+    try:
+        calendar = workshop.calendar_data(key)
+    except KeyError:
+        raise HTTPException(404, "Este cálculo conjunto no tiene una agenda fechada")
+    return Response(calendar["calendar"], media_type="text/calendar",
+                    headers={"Content-Disposition": f'attachment; filename="{calendar["filename"]}"'})
+
+
 @app.post("/api/records/{key}/project/csv")
 def atlas_publish_csv(key: str):
     try:

@@ -564,6 +564,47 @@ def test_latest_material_comparison_belongs_to_the_original_lot(client):
     assert client.get(f"/api/records/{repeated['id']}/lot/latest-comparison").json()["uri"] == other["uri"]
 
 
+def test_shared_calendar_exports_each_projects_own_orders(client, monkeypatch, tmp_path):
+    projects = ["p1", "p2"]
+    uris = [service.record_uri("problem", f"fixture-{key}") for key in projects]
+    groups = [{"uri": uri, "name": label, "project": {"uri": "hoard://atlas/project/" + project},
+               "calendar": {"shared": {"finish_at": "2027-01-16T00:01:00"}}}
+              for uri, label, project in zip(uris, ("Lot A", "Lot B"), projects)]
+    jobs = {"1 · Panel": {"lot_uri": uris[0], "job": "Panel", "locator": "job:Panel"},
+            "2 · Panel": {"lot_uri": uris[1], "job": "Panel", "locator": "job:Panel"}}
+    schedule = [{"job": job, "resource": "Bench", "start": index * 5, "end": (index + 1) * 5}
+                for index, job in enumerate(jobs)]
+    run = service.save("run", {"name": "Fixture", "result": {"schedule": schedule, "summary": {}},
+                               "shared_workshop": {"lots": groups, "jobs": jobs,
+                                                   "planning_start": "2027-01-15T23:51:00", "unit_seconds": 60}})
+
+    for project in projects:
+        (tmp_path / project).mkdir()
+
+    def call(tool, args):
+        key = args["project_id"]
+        if tool == "atlas_location":
+            return {"path": str(tmp_path / key), "relative_path": "hoards/dantzig"}
+        assert tool == "atlas_file_register"
+        return {"file": {"id": key + "-calendar"}}
+
+    monkeypatch.setattr("dantzig.atlas._call", call)
+    path = "/api/records/" + run["id"] + "/shared-workshop/"
+    full = client.get(path + "calendar.ics")
+    full.raise_for_status()
+    assert full.content.count(b"BEGIN:VEVENT") == 2
+    assert b"DTEND:20270116T000100" in full.content
+    published = client.post(path + "calendars").json()["projects"]
+    assert [entry["uri"] for entry in published] == ["hoard://atlas/file/p1-calendar", "hoard://atlas/file/p2-calendar"]
+    for index, (project, uri) in enumerate(zip(projects, uris)):
+        calendar, = (tmp_path / project).glob("*.ics")
+        data = calendar.read_bytes()
+        assert data.count(b"BEGIN:VEVENT") == 1
+        assert ("URL:" + uri + "#job%3APanel").encode() in data
+        uid = f"UID:{run['id']}-{index}@dantzig".encode()
+        assert uid in data and uid in full.content
+
+
 def test_shared_workshop_links_only_existing_source_projects(client, monkeypatch):
     projects = ["hoard://atlas/project/fixture-a", "hoard://atlas/project/fixture-b"]
     run = service.save("run", {"name": "Fixture", "result": {"schedule": []}, "shared_workshop": {"lots": [

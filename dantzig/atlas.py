@@ -7,7 +7,7 @@ from pathlib import Path, PurePosixPath
 from tempfile import NamedTemporaryFile
 from urllib.parse import quote, unquote
 
-from . import lots, orders, service
+from . import lots, orders, service, workshop
 from .models import PreparationLot, Problem
 from .hoard_link import family
 
@@ -162,23 +162,39 @@ def publish_shared_projects(record_id: str) -> dict:
     shared = record.get("shared_workshop")
     if record["kind"] != "run" or not shared:
         raise KeyError(record_id)
-    projects = {}
-    for lot in shared["lots"]:
-        uri = (lot.get("project") or {}).get("uri") or ""
-        if uri.startswith(ATLAS_PROJECT):
-            projects.setdefault(uri, []).append(lot["name"])
-
     linked = []
-    for uri, names in projects.items():
+    for uri, source_lots in shared_project_lots(shared).items():
         project_id = unquote(uri[len(ATLAS_PROJECT):])
         result = _call("atlas_family_reference_save", {
             "project_id": project_id, "uri": record["uri"], "title": record["name"],
         })
-        title = " / ".join(names)
+        title = " / ".join(lot["name"] for lot in source_lots)
         if result is not None:
             service.save_reference(record_id, uri, title)
         linked.append({"uri": uri, "title": title, "ok": result is not None})
     return {"projects": linked}
+
+
+def shared_project_lots(review):
+    projects = {}
+    for lot in review["lots"]:
+        uri = (lot.get("project") or {}).get("uri") or ""
+        if uri.startswith(ATLAS_PROJECT):
+            projects.setdefault(uri, []).append(lot)
+    return projects
+
+
+def publish_shared_calendars(record_id: str) -> dict:
+    run = service.load(record_id)
+    review = run.get("shared_workshop") or {}
+    if not review.get("unit_seconds") or not run["result"]["schedule"]:
+        raise KeyError(record_id)
+    links = []
+    for uri, source_lots in shared_project_lots(review).items():
+        calendar = workshop.calendar_data(record_id, run, {lot["uri"] for lot in source_lots})
+        file = _register_project_file(record_id, uri, "shared-workshop", "ics", calendar["calendar"].encode("utf-8"))
+        links.append({**file, "project_uri": uri, "title": " / ".join(lot["name"] for lot in source_lots)})
+    return {"projects": links}
 
 
 def publish_csv(record_id: str) -> dict:
@@ -207,7 +223,11 @@ def _publish_file(record_id: str, stem: str, extension: str, data: bytes) -> dic
     project = publish_project(record_id)
     if not project.get("uri"):
         return {"ok": False}
-    project_id = unquote(project["uri"][len(ATLAS_PROJECT):])
+    return _register_project_file(record_id, project["uri"], stem, extension, data)
+
+
+def _register_project_file(record_id: str, project_uri: str, stem: str, extension: str, data: bytes) -> dict:
+    project_id = unquote(project_uri[len(ATLAS_PROJECT):])
     folder = _call("atlas_location", {"project_id": project_id, "area": "hoard", "app": "dantzig"})
     if not folder:
         return {"ok": False}
@@ -228,7 +248,7 @@ def _publish_file(record_id: str, stem: str, extension: str, data: bytes) -> dic
             staging.replace(destination)
             break
     except OSError:
-        return {"ok": False, "reason": "write_failed", "project_uri": project["uri"]}
+        return {"ok": False, "reason": "write_failed", "project_uri": project_uri}
     finally:
         if staging:
             staging.unlink(missing_ok=True)
@@ -240,6 +260,6 @@ def _publish_file(record_id: str, stem: str, extension: str, data: bytes) -> dic
         "request_id": f"dantzig:{extension}:{filename}",
     })
     if not result:
-        return {"ok": False, "reason": "registration_pending", "project_uri": project["uri"]}
+        return {"ok": False, "reason": "registration_pending", "project_uri": project_uri}
     file = result["file"]
-    return {"ok": True, "uri": file.get("uri") or ATLAS_FILE + quote(file["id"], safe=""), "project_uri": project["uri"]}
+    return {"ok": True, "uri": file.get("uri") or ATLAS_FILE + quote(file["id"], safe=""), "project_uri": project_uri}
