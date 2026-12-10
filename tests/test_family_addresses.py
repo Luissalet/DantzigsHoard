@@ -583,7 +583,8 @@ def test_shared_workshop_purchases_use_the_original_lot_and_only_uncovered_amoun
     assert sent == [(lot, "EUR", f"workshop-{run['id']}-{lot}", True)] * 2
 
 
-def test_shared_workshop_closure_compares_finishes_against_its_saved_base(client):
+@pytest.mark.parametrize("cutoff", [None, 1])
+def test_shared_workshop_closure_compares_finishes_against_its_saved_base(client, cutoff):
     uris = [service.record_uri("problem", "fixture-" + name.casefold()) for name in ("Cut", "Pack")]
     prepared = service.run_problem({"name": "Fixture", "unit": "min", "resources": ["Bench"],
                                     "jobs": [{"id": "Cut", "durations": {"Bench": 2}},
@@ -594,14 +595,18 @@ def test_shared_workshop_closure_compares_finishes_against_its_saved_base(client
         "jobs": {job: {"lot_uri": uri} for job, uri in zip(("Cut", "Pack"), uris)},
         "planning_start": "2027-01-15T23:54:00", "unit_seconds": 60,
     }})
+    start = 2 if cutoff is not None else 0
     response = client.post(f"/api/records/{run['id']}/shared-workshop/variant",
-                           json={"resource": "Bench", "start": 0, "end": 3})
+                           json={"resource": "Bench", "start": start, "end": start + 3, "cutoff": cutoff})
     assert response.status_code == 200, response.json()
     variant = client.get("/api/records/" + response.json()["id"]).json()
     comparison = variant["shared_workshop"]
     assert comparison["comparison"]["base_uri"] == run["uri"]
     assert [(lot["reference_finish"], lot["shared_finish"], lot["reference_delta"])
-            for lot in comparison["lots"]] == [(2, 5, 3), (4, 7, 3)]
+            for lot in comparison["lots"]] == [(2, 2, 0) if cutoff is not None else (2, 5, 3), (4, 7, 3)]
+    if cutoff is not None:
+        assert comparison["comparison"]["fixed_jobs"] == 1
+        assert variant["result"]["schedule"][0] == {"job": "Cut", "resource": "Bench", "start": 0, "end": 2}
     assert comparison["lots"][1]["calendar"]["shared"] == {"finish_at": "2027-01-16T00:01:00", "on_time": False}
     assert service.load(run["id"])["problem"]["unavailability"] == {}
 

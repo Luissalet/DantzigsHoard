@@ -170,6 +170,11 @@ def simulate_closure(record_id: str, request: SharedWorkshopVariant) -> dict:
     if base["kind"] != "run" or not review:
         raise KeyError(record_id)
     problem = base["problem"]
+    fixed = 0
+    if request.cutoff is not None:
+        if not base["result"]["schedule"]:
+            raise ValueError("El corte requiere un cálculo base con asignaciones.")
+        problem, fixed = service.replan_problem(base, request.cutoff)
     if request.resource not in problem["resources"]:
         raise ValueError("El recurso no pertenece a este cálculo conjunto.")
     interval = {"start": request.start, "end": request.end}
@@ -179,6 +184,8 @@ def simulate_closure(record_id: str, request: SharedWorkshopVariant) -> dict:
         group["reference_finish"] = group["shared_finish"]
     review["comparison"] = {"base_id": base["id"], "base_uri": base["uri"],
                             "closure": {"resource": request.resource, **interval}}
+    if request.cutoff is not None:
+        review["comparison"].update(cutoff=request.cutoff, fixed_jobs=fixed)
     return save_shared_run(service.run_problem(problem, request.seconds), review)
 
 

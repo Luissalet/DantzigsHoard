@@ -210,6 +210,11 @@ def replan_draft(key: str, cutoff: int) -> dict:
     run = load(key)
     if run["kind"] != "run" or not run["result"]["schedule"]:
         raise KeyError(key)
+    draft, fixed = replan_problem(run, cutoff)
+    return {"draft": draft, "base_id": key, "fixed_jobs": fixed}
+
+
+def replan_problem(run: dict, cutoff: int) -> tuple[dict, int]:
     draft = run["problem"]
     rows = {row["job"]: row for row in run["result"]["schedule"]}
     fixed = 0
@@ -220,7 +225,7 @@ def replan_draft(key: str, cutoff: int) -> dict:
             fixed += 1
         else:
             job["release"] = max(job.get("release", 0), cutoff)
-    return {"draft": draft, "base_id": key, "fixed_jobs": fixed}
+    return draft, fixed
 
 
 def configuration_draft(key: str, resource: str = "Preparation", *, saved_lot: bool = False) -> dict:

@@ -176,6 +176,7 @@ class SharedWorkshop(Record):
 
 
 class SharedWorkshopVariant(ScenarioClosure):
+    cutoff: Nonnegative | None = None
     seconds: float = Field(default=10, gt=0, allow_inf_nan=False)
 
 

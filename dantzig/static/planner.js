@@ -1571,6 +1571,10 @@ function sharedWorkshopSummary(run) {
       " · " + closure.start + "–" + closure.end + " " + unit + " · ");
     description.append(base);
     panel.append(description);
+    if (comparison.cutoff != null) {
+      panel.append(node("p", tr("Corte de trabajo: ", "Work cutoff: ") + time(comparison.cutoff) +
+        tr(" · Pedidos fijados: ", " · Fixed orders: ") + comparison.fixed_jobs));
+    }
   }
   for (const lot of lots) {
     const row = node("li");
@@ -1696,6 +1700,21 @@ function sharedWorkshopClosure(run) {
     form.append(label);
     return input;
   });
+  const cutoff = node("input");
+  cutoff.type = "number";
+  cutoff.name = "cutoff";
+  cutoff.min = "0";
+  cutoff.step = "1";
+  if (run.result.schedule.length) {
+    const label = node("label", tr("Corte opcional · ", "Optional cutoff · ") + run.result.unit);
+    cutoff.setAttribute("aria-describedby", "shared-cutoff-" + run.id);
+    label.append(cutoff);
+    form.append(label);
+    const help = node("p", tr("El corte mantiene el recurso y el inicio de los pedidos ya iniciados.",
+      "The cutoff preserves the resource and start of orders already underway."), "help");
+    help.id = "shared-cutoff-" + run.id;
+    panel.append(help);
+  }
   const button = node("button", tr("Calcular variante", "Calculate variant"));
   button.type = "submit";
   const status = node("p", undefined, "help");
@@ -1710,7 +1729,8 @@ function sharedWorkshopClosure(run) {
     try {
       const [start, end] = fields.map(input => input.valueAsNumber);
       const variant = await api("/api/records/" + encodeURIComponent(run.id) + "/shared-workshop/variant",
-        { resource: resource.value, start, end, seconds: Number($("seconds").value) });
+        { resource: resource.value, start, end, cutoff: cutoff.value === "" ? null : cutoff.valueAsNumber,
+          seconds: Number($("seconds").value) });
       if (epoch === version && panel.isConnected) await openRecord(variant.id);
       await history();
     } catch (error) {

@@ -170,7 +170,7 @@ def dantzig_track_shared_workshop_purchases(record_id: str, lot_id: str, request
 
 @mcp.tool()
 def dantzig_simulate_shared_workshop_closure(record_id: str, request: SharedWorkshopVariant) -> dict:
-    """Save a resource closure variant of this shared run with per-lot changes from the reference."""
+    """Save a resource closure variant, optionally preserving assignments that started before a cutoff."""
     return workshop.simulate_closure(record_id, request)
 
 
