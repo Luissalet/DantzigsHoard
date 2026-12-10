@@ -57,7 +57,7 @@ def install(app):
         except (OSError, ValueError, sqlite3.Error):
             return JSONResponse({"ok": False, "items": [], "reason": "error"}, headers=headers)
         body = await asyncio.to_thread(
-            fam_related.related, uri=uri, title=title, scope=SCOPE, exclude_app=APP,
+            fam_related.related, uri=uri, title=title, scope=getattr(fam_related, "ALL_SCOPE", SCOPE), exclude_app=APP,
             limit=limit, timeout_s=3.0,
         )
         # Related items open by URI through the shared resolver. The result list need not expose raw app URLs.

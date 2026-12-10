@@ -147,7 +147,7 @@ def test_the_routes_exist_in_the_interface(client):
     assert exported["url"] == f"/api/exports/{exported['id']}" and client.get(exported["url"]).status_code == 200
 
 
-def test_related_asks_the_plan_name_in_the_personal_scope(client, memory):
+def test_related_asks_the_saved_plan_name_in_the_server_scope(client, memory):
     problem = {**service.example(), "name": "Invented workshop plan"}
     saved = client.post("/api/problems", json=problem).json()
     uri = family_related.record_uri({"id": saved["id"], "kind": "problem"})
@@ -158,8 +158,14 @@ def test_related_asks_the_plan_name_in_the_personal_scope(client, memory):
     assert r.status_code == 200 and body["ok"] is True and r.headers["cache-control"] == "no-store"
     [asked] = memory
     assert asked["query"] == "Invented workshop plan"
-    assert asked["scope"] == {"sphere": "personal"}
-    assert [item["uri"] for item in body["items"]] == ["hoard://links/link/l1"]     # no own items, no other sphere
+    expected = ["hoard://links/link/l1"]
+    if hasattr(fam_related, "ALL_SCOPE"):
+        assert asked["options"] == {"scope_mode": "all"} and asked["scope"] is None
+        expected.append("hoard://talos/minutes/m1")
+        assert body["items"][-1]["scope"]["sphere"] == "work"
+    else:
+        assert asked["scope"] == {"sphere": "personal"}
+    assert [item["uri"] for item in body["items"]] == expected
 
 
 def test_a_draft_an_unknown_record_or_another_kind_asks_nothing(client, memory):
