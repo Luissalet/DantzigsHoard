@@ -262,6 +262,14 @@ def atlas_publish_project(key: str):
         raise HTTPException(404, "Este documento no se encuentra")
 
 
+@app.post("/api/records/{key}/shared-workshop/projects")
+def atlas_publish_shared_projects(key: str):
+    try:
+        return atlas.publish_shared_projects(key)
+    except KeyError:
+        raise HTTPException(404, "Este cálculo no tiene lotes de origen")
+
+
 @app.post("/api/records/{key}/project/csv")
 def atlas_publish_csv(key: str):
     try:

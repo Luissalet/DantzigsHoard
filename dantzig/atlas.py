@@ -157,6 +157,30 @@ def publish_project(record_id: str) -> dict:
     return {"ok": linked is not None, "uri": ATLAS_PROJECT + quote(project_id, safe="")}
 
 
+def publish_shared_projects(record_id: str) -> dict:
+    record = service.load(record_id)
+    shared = record.get("shared_workshop")
+    if record["kind"] != "run" or not shared:
+        raise KeyError(record_id)
+    projects = {}
+    for lot in shared["lots"]:
+        uri = (lot.get("project") or {}).get("uri") or ""
+        if uri.startswith(ATLAS_PROJECT):
+            projects.setdefault(uri, []).append(lot["name"])
+
+    linked = []
+    for uri, names in projects.items():
+        project_id = unquote(uri[len(ATLAS_PROJECT):])
+        result = _call("atlas_family_reference_save", {
+            "project_id": project_id, "uri": record["uri"], "title": record["name"],
+        })
+        title = " / ".join(names)
+        if result is not None:
+            service.save_reference(record_id, uri, title)
+        linked.append({"uri": uri, "title": title, "ok": result is not None})
+    return {"projects": linked}
+
+
 def publish_csv(record_id: str) -> dict:
     table = service.record_csv(record_id)
     return _publish_file(record_id, Path(table["filename"]).stem, "csv", table["csv"].encode("utf-8-sig"))

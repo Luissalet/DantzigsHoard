@@ -563,6 +563,27 @@ def test_latest_material_comparison_belongs_to_the_original_lot(client):
     assert client.get(f"/api/records/{repeated['id']}/lot/latest-comparison").json()["uri"] == other["uri"]
 
 
+def test_shared_workshop_links_only_existing_source_projects(client, monkeypatch):
+    projects = ["hoard://atlas/project/fixture-a", "hoard://atlas/project/fixture-b"]
+    run = service.save("run", {"name": "Fixture", "result": {"schedule": []}, "shared_workshop": {"lots": [
+        {"name": "Lot A", "project": {"uri": projects[0]}}, {"name": "Lot B", "project": {"uri": projects[1]}},
+    ]}})
+    sent = []
+
+    def call(tool, arguments):
+        sent.append((tool, arguments))
+        return {"ok": True} if arguments["project_id"] == "fixture-a" else None
+
+    monkeypatch.setattr("dantzig.atlas._call", call)
+    response = client.post(f"/api/records/{run['id']}/shared-workshop/projects")
+    assert response.json()["projects"] == [
+        {"uri": projects[0], "title": "Lot A", "ok": True}, {"uri": projects[1], "title": "Lot B", "ok": False},
+    ]
+    assert sent == [("atlas_family_reference_save", {"project_id": "fixture-" + suffix, "uri": run["uri"], "title": "Fixture"})
+                    for suffix in ("a", "b")]
+    assert service.list_references(run["id"]) == [{"address": projects[0], "title": "Lot A"}]
+
+
 def test_saved_lots_compete_for_capacity_after_material_arrival(client):
     ref = {"uri": "hoard://shannon/design/fixture", "revision": "1"}
 

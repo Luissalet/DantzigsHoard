@@ -1474,6 +1474,43 @@ function sharedWorkshopSummary(run) {
     list.append(row);
   }
   panel.append(list);
+  if (run.shared_workshop.lots.some(lot => lot.project?.uri.startsWith("hoard://atlas/project/"))) {
+    panel.append(sharedWorkshopProjects(run));
+  }
+  return panel;
+}
+
+function sharedWorkshopProjects(run) {
+  const panel = node("div", undefined, "shared-workshop-projects");
+  const button = node("button", tr("Vincular cálculo en los proyectos de origen", "Link schedule in source projects"));
+  button.type = "button";
+  const status = node("p", undefined, "help");
+  status.setAttribute("role", "status");
+  const list = node("ul", undefined, "shared-workshop-lots");
+  button.onclick = async () => {
+    button.disabled = true;
+    status.textContent = tr("Vinculando en Atlas…", "Linking in Atlas…");
+    try {
+      const { projects } = await api("/api/records/" + encodeURIComponent(run.id) + "/shared-workshop/projects", {});
+      list.replaceChildren(...projects.map(project => {
+        const row = node("li");
+        if (project.ok) {
+          row.append(referenceLink(project, tr("Abrir proyecto de ", "Open project for ") + project.title));
+        } else {
+          row.textContent = project.title + tr(" · Pendiente de reintento", " · Retry needed");
+        }
+        return row;
+      }));
+      status.textContent = projects.every(project => project.ok)
+        ? tr("Cálculo vinculado en Atlas.", "Schedule linked in Atlas.")
+        : tr("Hay proyectos sin vincular. Puedes reintentar.", "Some projects could not be linked. You can retry.");
+    } catch {
+      status.textContent = tr("No se pudo vincular el cálculo. Puedes reintentar.", "Could not link the schedule. You can retry.");
+    } finally {
+      button.disabled = false;
+    }
+  };
+  panel.append(button, status, list);
   return panel;
 }
 
