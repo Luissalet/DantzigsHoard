@@ -222,6 +222,11 @@ section {
 .lot-panel h2 { margin-block: 0 6px; }
 .lot-panel details { margin-block: 8px; }
 .lot-panel .actions { align-items: end; }
+#lot-shared-form label { min-inline-size: 0; }
+#lot-shared-form select { max-inline-size: 100%; }
+#lot-shared-status:empty { display: none; }
+.shared-workshop-lots { padding-inline-start: 20px; overflow-wrap: anywhere; }
+.shared-workshop-lots li { margin-block: 4px; }
 .lot-quantity-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
 .lot-quantity-tools label { display: flex; align-items: center; gap: 6px; min-block-size: 32px; }
 .lot-quantity-tools input { inline-size: auto; margin: 0; }

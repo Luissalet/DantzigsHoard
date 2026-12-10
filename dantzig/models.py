@@ -166,6 +166,12 @@ class LotDraft(LotAvailability):
     problem: dict
 
 
+class SharedWorkshop(Record):
+    other_id: str
+    seconds: float = Field(default=10, gt=0, allow_inf_nan=False)
+    name: str | None = None
+
+
 class PreparationLot(Record):
     requested_by: date | None = None
     resource: str = "Preparation"

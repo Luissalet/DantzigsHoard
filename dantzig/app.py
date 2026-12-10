@@ -5,8 +5,8 @@ import json
 from typing import Literal
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
-from . import atlas, family_related, handoffs, knowledge, lots, orders, service
-from .models import CompareRequest, DuplicateJobs, ExportRequest, FamilyRef, ImportOrders, InventoryReservation, LotComparison, LotDraft, LotRepeat, PartsDelivery, PreparationLot, Problem, PurchaseTracking, RecordReference, SolveRequest
+from . import atlas, family_related, handoffs, knowledge, lots, orders, service, workshop
+from .models import CompareRequest, DuplicateJobs, ExportRequest, FamilyRef, ImportOrders, InventoryReservation, LotComparison, LotDraft, LotRepeat, PartsDelivery, PreparationLot, Problem, PurchaseTracking, RecordReference, SharedWorkshop, SolveRequest
 from .solver import VerificationError
 from .configurator.api import router as configurator_router
 from .hoard_link.copilot import install_copilot
@@ -128,6 +128,16 @@ def latest_lot_comparison(key: str):
         return lots.latest_comparison(key)
     except KeyError:
         raise HTTPException(404, "Este plan no es el lote original")
+
+
+@app.post("/api/records/{key}/lot/shared-workshop")
+def shared_workshop(key: str, request: SharedWorkshop):
+    try:
+        return workshop.schedule(key, request)
+    except KeyError:
+        raise HTTPException(404, "No se encuentra uno de los lotes.")
+    except ValueError as error:
+        raise HTTPException(422, str(error))
 
 
 @app.post("/api/records/{key}/lot/repeat")

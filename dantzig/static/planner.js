@@ -703,6 +703,53 @@ for (const [operation, form] of [["reserve", $("lot-reserve")], ["purchases", $(
 }
 
 
+const sharedPanel = $("lot-shared");
+const sharedForm = $("lot-shared-form");
+const sharedStatus = $("lot-shared-status");
+const sharedSubmit = sharedForm.querySelector("button");
+const otherLot = sharedForm.elements.other_id;
+
+sharedPanel.ontoggle = async () => {
+  if (!sharedPanel.open) return;
+  const lot = visibleLot;
+  const previous = otherLot.value;
+  sharedSubmit.disabled = otherLot.disabled = true;
+  sharedStatus.textContent = tr("Buscando lotes guardados…", "Finding saved lots…");
+  try {
+    const saved = await api("/api/records?received_lots=true");
+    if (lot !== visibleLot) return;
+    const alternatives = saved.filter(item => item.id !== lotRecordId(lot));
+    otherLot.replaceChildren(...alternatives.map(item =>
+      new Option([item.name, item.requested_by].filter(Boolean).join(" · "), item.id)));
+    if (alternatives.some(item => item.id === previous)) otherLot.value = previous;
+    sharedSubmit.disabled = otherLot.disabled = alternatives.length === 0;
+    sharedStatus.textContent = alternatives.length ? "" : tr("Guarda otro lote para compartir los recursos.",
+      "Save another lot to share the resources.");
+  } catch {
+    if (lot === visibleLot) sharedStatus.textContent = tr("No se pudieron leer los lotes. Vuelve a abrir la sección.",
+      "Could not read the lots. Reopen this section.");
+  }
+};
+
+sharedForm.onsubmit = async event => {
+  event.preventDefault();
+  const version = epoch;
+  sharedSubmit.disabled = true;
+  sharedStatus.textContent = tr("Calculando los lotes…", "Scheduling the lots…");
+  try {
+    const saved = await api(lotEndpoint(visibleLot) + "shared-workshop",
+      { other_id: otherLot.value, seconds: Number($("seconds").value) });
+    if (version === epoch) await openRecord(saved.id);
+    await history();
+  } catch (error) {
+    if (version === epoch) sharedStatus.textContent = error.status === 422 && lang === "en"
+      ? "Check that both lots are different and have saved job durations and compatible time units."
+      : error.message;
+  } finally {
+    if (version === epoch) sharedSubmit.disabled = false;
+  }
+};
+
 function renderLot(review) {
   const lot = problem?.lot;
   $("lot-panel").hidden = !lot;
@@ -715,6 +762,10 @@ function renderLot(review) {
     $("lot-job-readiness-list").replaceChildren();
   }
   visibleLot = lot;
+  sharedPanel.open = false;
+  sharedPanel.hidden = true;
+  otherLot.replaceChildren();
+  sharedStatus.textContent = "";
   repeatLotPanel.open = false;
   repeatLotPanel.hidden = !lotRecordId(lot);
   if (!lot) {
@@ -935,7 +986,9 @@ function render(lotReview = null) {
         ? tr("Configuración de origen", "Source configuration")
         : address.startsWith("hoard://atlas/file/")
           ? file
-          : tr("Proyecto de origen", "Source project");
+          : address.startsWith("hoard://dantzig/plan/")
+            ? tr("Lote de origen", "Source lot")
+            : tr("Proyecto de origen", "Source project");
       const link = node("a", sourceLabel + (index ? " " + (index + 1) : ""));
       link.href = address;
       source.append(link);
@@ -1393,6 +1446,37 @@ function deadlineReview(run) {
   return panel;
 }
 
+function sharedWorkshopSummary(run) {
+  const panel = node("section", undefined, "shared-workshop");
+  panel.append(node("h4", tr("Capacidad compartida", "Shared capacity")));
+  const list = node("ul", undefined, "shared-workshop-lots");
+  const unit = run.result.unit;
+  const time = value => value == null ? tr("Sin asignar", "Unscheduled") : value + " " + unit;
+  for (const lot of run.shared_workshop.lots) {
+    const row = node("li");
+    const link = node("a", lot.name);
+    link.href = "#/record/" + lot.uri.split("/").at(-1);
+    row.append(link, " · " + tr("Por separado: ", "Separate: ") + time(lot.alone_finish) +
+      tr(" · En conjunto: ", " · Shared: ") + time(lot.shared_finish));
+    if (lot.delta != null) {
+      row.append(" (" + (lot.delta > 0 ? "+" : "") + lot.delta + " " + unit + ")");
+    }
+    if (lot.shortages.length) {
+      const shortages = node("ul");
+      for (const part of lot.shortages) {
+        const item = node("li");
+        item.append(referenceLink(part.part_ref, part.line_id), " · " + tr("Faltan ", "Missing ") +
+          part.missing + " " + part.unit + tr(" · Llegada: ", " · Arrival: ") + time(part.available_at));
+        shortages.append(item);
+      }
+      row.append(shortages);
+    }
+    list.append(row);
+  }
+  panel.append(list);
+  return panel;
+}
+
 function drawPlan(run, heading) {
   const r = run.result;
   const section = node("article", undefined, "plan");
@@ -1406,6 +1490,7 @@ function drawPlan(run, heading) {
   );
   section.append(node("p", labels[r.status] || r.status, "status"));
   if (run.deadline_review) section.append(deadlineReview(run));
+  if (run.shared_workshop) section.append(sharedWorkshopSummary(run));
   if (!r.schedule.length) {
     section.append(node("p", lang === "en"
       ? (r.status === "infeasible" ? "No plan fits the constraints and horizon." : "The search reached its time limit.")
@@ -1991,6 +2076,7 @@ function setRecord(record, syncHash = true, { job, material } = {}) {
   $("record-error").hidden = true;
   $("export-detail").hidden = kind !== "export";
   $("lot-panel").hidden = kind === "export" || !problem?.lot;
+  sharedPanel.hidden = kind !== "problem" || !record || lotRecordId(problem?.lot) !== record.id;
   const editor = $("planner");
   const results = $("results");
   editor.hidden = !problem || kind === "export";

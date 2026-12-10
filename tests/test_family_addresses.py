@@ -563,6 +563,41 @@ def test_latest_material_comparison_belongs_to_the_original_lot(client):
     assert client.get(f"/api/records/{repeated['id']}/lot/latest-comparison").json()["uri"] == other["uri"]
 
 
+def test_saved_lots_compete_for_capacity_after_material_arrival(client):
+    ref = {"uri": "hoard://shannon/design/fixture", "revision": "1"}
+
+    def prepare(name, duration, available):
+        response = client.post("/api/family/plan_from_parts", json={
+            "v": 1, "request_id": name, "flow_id": name, "origin": ref, "scope": {},
+            "project": {"uri": "hoard://atlas/project/fixture", "revision": "1"},
+            "payload": {"quantity": 2, "requested_by": "2027-01-15",
+                        "parts": [{"line_id": "Panel", "part_ref": ref, "quantity": 1, "unit": "unit"}]},
+        })
+        key = response.json()["result"]["uri"].rsplit("/", 1)[-1]
+        record = client.get("/api/records/" + key).json()
+        problem = {field: value for field, value in record.items() if field not in ("id", "kind", "uri")}
+        problem["name"] = name
+        problem["jobs"][0]["durations"] = {"Preparation": duration}
+        client.post(f"/api/records/{key}/lot/draft", json={
+            "problem": problem, "available": {"Panel": available}, "available_at": 4,
+        }).raise_for_status()
+        return key
+
+    first, second = prepare("Fixture lot A", 6, 2), prepare("Fixture lot B", 4, 1)
+    result = client.post(f"/api/records/{first}/lot/shared-workshop", json={"other_id": second})
+    result.raise_for_status()
+    run = client.get("/api/records/" + result.json()["id"]).json()
+    schedule = sorted(run["result"]["schedule"], key=lambda row: row["start"])
+    assert [(row["job"], row["start"], row["end"]) for row in schedule] == [("1 · Panel", 0, 6), ("2 · Panel", 6, 10)]
+    assert [(lot["alone_finish"], lot["shared_finish"], lot["delta"]) for lot in run["shared_workshop"]["lots"]] == [
+        (6, 6, 0), (8, 10, 2),
+    ]
+    assert run["shared_workshop"]["lots"][1]["shortages"][0]["available_at"] == 4
+    assert run["shared_workshop"]["jobs"]["2 · Panel"] == {
+        "lot_uri": service.record_uri("problem", second), "job": "Panel",
+    }
+
+
 def test_lot_comparison_keeps_extra_resource_closures_out_of_the_baseline(client):
     ref = {"uri": "hoard://shannon/design/fixture", "revision": "1"}
     problem = {"name": "Fixture workshop", "unit": "min", "resources": ["Bench"],
