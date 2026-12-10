@@ -236,6 +236,8 @@ section {
 .shared-workshop-change { margin-block: 4px; }
 .shared-workshop-finish-links { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-block: 4px; }
 .shared-workshop-filters { align-items: end; }
+.shared-workshop-filters label { min-inline-size: 0; }
+.shared-workshop-filters label :is(input, select) { max-inline-size: 100%; }
 .shared-workshop-filters p { margin-block: 0 6px; }
 .shared-workshop-refresh { margin-block: 8px; }
 .shared-workshop-refresh p:empty { display: none; }

@@ -1676,6 +1676,10 @@ function sharedWorkshopFilters(list, lots, comparison) {
   const panel = node("div", undefined, "actions shared-workshop-filters");
   const label = node("label", tr("Mostrar lotes", "Show lots"));
   const filter = node("select");
+  const searchLabel = node("label", tr("Buscar lote", "Find lot"));
+  const search = node("input");
+  search.type = "search";
+  searchLabel.append(search);
   const filters = [
     ["all", tr("Todos", "All"), () => true],
     ["shortage", tr("Con faltas de material", "With material shortages"), lot => lot.shortages.length > 0],
@@ -1689,21 +1693,24 @@ function sharedWorkshopFilters(list, lots, comparison) {
   const status = node("p", undefined, "help");
   status.setAttribute("role", "status");
   filter.append(...filters.map(([value, name]) => new Option(name, value)));
-  filter.onchange = () => {
+  function update() {
     const [, , matches] = filters.find(([value]) => value === filter.value);
+    const terms = searchText(search.value).trim().split(/\s+/).filter(Boolean);
     let count = 0;
     for (const [index, lot] of lots.entries()) {
-      const shown = matches(lot);
+      const title = searchText(lot.name);
+      const shown = matches(lot) && terms.every(term => title.includes(term));
       list.children[index].hidden = !shown;
       count += Number(shown);
     }
     status.textContent = count
       ? tr(count + " de " + lots.length + " lotes", count + " of " + lots.length + " lots")
-      : tr("Ningún lote coincide con el filtro.", "No lots match the filter.");
-  };
-  filter.onchange();
+      : tr("Ningún lote coincide con la búsqueda y el filtro.", "No lots match the search and filter.");
+  }
+  filter.onchange = search.oninput = update;
+  update();
   label.append(filter);
-  panel.append(label, status);
+  panel.append(searchLabel, label, status);
   return panel;
 }
 
