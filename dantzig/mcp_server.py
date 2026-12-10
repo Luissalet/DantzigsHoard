@@ -163,6 +163,12 @@ def dantzig_latest_lot_comparison(record_id: str) -> dict | None:
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
+def dantzig_latest_shared_workshop(record_id: str) -> dict | None:
+    """Find the most recent shared workshop calculation that includes this lot."""
+    return workshop.latest_for_lot(record_id)
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
 def dantzig_shared_workshop_calendar(record_id: str) -> dict:
     """Download the full dated shared workshop calendar."""
     return workshop.calendar_data(record_id)

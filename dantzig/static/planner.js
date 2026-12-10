@@ -2245,28 +2245,38 @@ function routeRecord() {
 const wantedAtLoad = routeRecord();
 let current = "";
 let openRevision = 0;
-let latestComparisonRevision = 0;
+let latestLotResultsRevision = 0;
 
-async function showLatestLotComparison(record) {
-  const panel = $("lot-latest-comparison");
-  const revision = ++latestComparisonRevision;
-  panel.hidden = record?.kind !== "problem" || lotRecordId(problem?.lot) !== record.id;
-  if (panel.hidden) return;
-  panel.textContent = tr("Buscando la última comparación…", "Finding the latest comparison…");
-  try {
-    const saved = await api(lotEndpoint(problem.lot) + "latest-comparison");
-    if (revision !== latestComparisonRevision) return;
-    if (saved) {
-      const link = node("a", tr("Abrir última comparación", "Open latest comparison"));
-      link.href = "#/record/" + encodeURIComponent(saved.id);
-      panel.replaceChildren(link);
-    } else {
-      panel.textContent = tr("Todavía no hay una comparación guardada.", "There is no saved comparison yet.");
-    }
-  } catch {
-    if (revision === latestComparisonRevision) {
-      panel.textContent = tr("No se pudo consultar la última comparación.", "Could not load the latest comparison.");
-    }
+function showLatestLotResults(record) {
+  const revision = ++latestLotResultsRevision;
+  const isOriginal = record?.kind === "problem" && lotRecordId(problem?.lot) === record.id;
+  const endpoint = isOriginal ? lotEndpoint(problem.lot) : "";
+  for (const [route, label, loading, empty, failed] of [
+    ["latest-comparison", tr("Abrir última comparación", "Open latest comparison"),
+      tr("Buscando la última comparación…", "Finding the latest comparison…"),
+      tr("Todavía no hay una comparación guardada.", "There is no saved comparison yet."),
+      tr("No se pudo consultar la última comparación.", "Could not load the latest comparison.")],
+    ["latest-shared-workshop", tr("Abrir último cálculo conjunto", "Open latest shared schedule"),
+      tr("Buscando el último cálculo conjunto…", "Finding the latest shared schedule…"), "",
+      tr("No se pudo consultar el último cálculo conjunto.", "Could not load the latest shared schedule.")],
+  ]) {
+    const panel = $("lot-" + route);
+    panel.hidden = !isOriginal;
+    if (!isOriginal) continue;
+    panel.textContent = loading;
+    api(endpoint + route).then(saved => {
+      if (revision !== latestLotResultsRevision) return;
+      if (saved) {
+        const link = node("a", label);
+        link.href = "#/record/" + encodeURIComponent(saved.id);
+        panel.replaceChildren(link);
+      } else {
+        panel.textContent = empty;
+        panel.hidden = !empty;
+      }
+    }).catch(() => {
+      if (revision === latestLotResultsRevision) panel.textContent = failed;
+    });
   }
 }
 
@@ -2295,7 +2305,7 @@ function setRecord(record, syncHash = true, { job, material } = {}) {
   $("results-heading").textContent = ["run", "comparison"].includes(kind) ? record.name : tr("Resultado", "Result");
   setRecordActions(record?.uri, { memory: kind !== "export", plan: kind === "problem" || kind === "run" });
   setRelated(kind === "export" ? null : record?.uri, record?.name);
-  void showLatestLotComparison(record);
+  showLatestLotResults(record);
 }
 
 window.addEventListener("hashchange", () => {

@@ -154,6 +154,24 @@ def schedule(first_id: str, request: SharedWorkshop) -> dict:
     return service.save("run", {**run, "shared_workshop": review})
 
 
+def latest_for_lot(record_id: str) -> dict | None:
+    plan = lots.original_plan(record_id)
+    with service.connect() as db:
+        row = db.execute("""
+            SELECT records.id, json_extract(records.body, '$.name'), records.created
+            FROM records
+            WHERE records.kind = 'run' AND EXISTS (
+                SELECT 1 FROM json_each(records.body, '$.shared_workshop.lots') AS participant
+                WHERE json_extract(participant.value, '$.uri') = ?
+            )
+            ORDER BY records.rowid DESC LIMIT 1
+        """, (plan["uri"],)).fetchone()
+    if row is None:
+        return None
+    key, name, created = row
+    return {"id": key, "uri": service.record_uri("run", key), "name": name, "created": created}
+
+
 def calendar_data(record_id, record=None, lot_uris=None):
     run = record if record is not None else service.load(record_id)
     review = run.get("shared_workshop") or {}

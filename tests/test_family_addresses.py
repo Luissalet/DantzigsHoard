@@ -564,6 +564,22 @@ def test_latest_material_comparison_belongs_to_the_original_lot(client):
     assert client.get(f"/api/records/{repeated['id']}/lot/latest-comparison").json()["uri"] == other["uri"]
 
 
+def test_latest_shared_workshop_is_available_from_every_participating_lot(client):
+    keys = ("fixture-alpha", "fixture-beta", "fixture-gamma", "fixture-other")
+    refs = [{"uri": service.record_uri("problem", key)} for key in keys]
+    with service.connect() as db:
+        for key, ref in zip(keys, refs):
+            service.insert_record(db, "problem", {"name": key, "lot": {"plan": ref}}, key=key)
+    for count in (2, 3):
+        run = service.save("run", {"name": "Fixture workshop", "result": {"schedule": []},
+                                   "shared_workshop": {"lots": refs[:count]}})
+    service.save("run", {"name": "Independent fixture", "result": {"schedule": []}})
+    for key in keys[:3]:
+        result = client.get(f"/api/records/{key}/lot/latest-shared-workshop")
+        assert result.json()["uri"] == run["uri"]
+    assert client.get(f"/api/records/{keys[3]}/lot/latest-shared-workshop").json() is None
+
+
 def test_shared_workshop_refresh_uses_receipts_and_keeps_unchecked_estimates(monkeypatch):
     from dantzig import workshop
 
