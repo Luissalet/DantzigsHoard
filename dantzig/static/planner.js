@@ -743,6 +743,8 @@ function renderLot(review) {
   restoreLotClosures(review?.variant_closures || []);
   $("lot-variant-closures").open = Boolean(review?.variant_closures?.length);
   const number = new Intl.NumberFormat(lang);
+  const addressStatus = $("lot-line-address-status");
+  addressStatus.textContent = "";
   $("lot-quantities").replaceChildren(...lot.parts.map(part => {
     const required = part.quantity * lot.quantity;
     const label = node("label", tr("Disponible para ", "Available for ") + part.line_id + " (" + number.format(required) + " " + part.unit + ")");
@@ -766,7 +768,25 @@ function renderLot(review) {
     arrival.value = review?.arrival_by_line?.[part.line_id] ?? "";
     arrival.dataset.arrival = part.line_id;
     timing.append(arrival);
-    line.append(label, timing, source);
+    const actions = node("div", undefined, "actions");
+    actions.append(source);
+    if (lot.plan?.uri) {
+      const title = tr("Copiar dirección del material", "Copy material address");
+      const copy = node("button", title);
+      copy.type = "button";
+      copy.setAttribute("aria-label", title + " · " + part.line_id);
+      copy.onclick = async () => {
+        const uri = refHref({ uri: lot.plan.uri, locator: "material:" + part.line_id });
+        try {
+          await navigator.clipboard.writeText(uri);
+          if (lot === visibleLot) addressStatus.textContent = tr("Dirección copiada. ", "Address copied. ") + part.line_id;
+        } catch {
+          if (lot === visibleLot) addressStatus.textContent = uri;
+        }
+      };
+      actions.append(copy);
+    }
+    line.append(label, timing, actions);
     return line;
   }));
   syncLotArrivalFields();
@@ -1526,15 +1546,17 @@ function drawPlan(run, heading) {
 }
 let comparisonBase = null;
 
-function adjustLotQuantity(lineId) {
+function adjustLotQuantity(lineId, fromAddress = false) {
   const input = [...$("lot-quantities").querySelectorAll("[data-line]")].find(field => field.dataset.line === lineId);
-  if (!input) return;
+  if (!input) return false;
   $("lot-scenarios").open = true;
   if (input.closest(".lot-material-line").hidden) {
     $("lot-shortages-only").checked = false;
     updateLotReadiness();
   }
-  moveTo(input);
+  if (fromAddress) arrive(input, lineId);
+  else moveTo(input);
+  return true;
 }
 
 function materialImpact(record, review, runs) {
@@ -1573,6 +1595,12 @@ function materialImpact(record, review, runs) {
       adjust.setAttribute("aria-label", tr("Ajustar disponibilidad de ", "Adjust availability for ") + part.line_id);
       adjust.onclick = () => adjustLotQuantity(part.line_id);
       shortage.append(" (" + tr("revisión ", "revision ") + part.part_ref.revision + ")", adjust);
+      const lotId = lotRecordId(runs[0].problem.lot);
+      if (lotId) {
+        const material = node("a", tr("Ver material del lote", "Open material in lot"));
+        material.href = "#/record/" + encodeURIComponent(lotId) + "?material=" + encodeURIComponent(part.line_id);
+        shortage.append(" · ", material);
+      }
       shortages.append(shortage);
     }
     return shortages;
@@ -1919,7 +1947,9 @@ $("history-lots-only").onchange = drawHistory;
 
 function routeRecord() {
   const match = /^#\/(record|export)\/([A-Za-z0-9-]{1,64})(?:\?(.*))?$/.exec(location.hash);
-  return match && { type: match[1], id: match[2], job: new URLSearchParams(match[3]).get("job") };
+  if (!match) return null;
+  const query = new URLSearchParams(match[3]);
+  return { type: match[1], id: match[2], job: query.get("job"), material: query.get("material") };
 }
 
 const wantedAtLoad = routeRecord();
@@ -1950,10 +1980,11 @@ async function showLatestLotComparison(record) {
   }
 }
 
-function setRecord(record, syncHash = true, job = null) {
+function setRecord(record, syncHash = true, { job, material } = {}) {
   const kind = record?.kind;
   current = record ? `#/${kind === "export" ? "export" : "record"}/${record.id}` : "";
   if (job && kind === "run") current += "?job=" + encodeURIComponent(job);
+  if (material && kind === "problem" && lotRecordId(problem?.lot) === record.id) current += "?material=" + encodeURIComponent(material);
   if (syncHash && location.hash !== current) {
     window.history.replaceState(null, "", current || location.pathname + location.search);
   }
@@ -1975,7 +2006,7 @@ function setRecord(record, syncHash = true, job = null) {
 
 window.addEventListener("hashchange", () => {
   const route = routeRecord();
-  if (route && location.hash !== current) openRecord(route.id, route.type, route.job);
+  if (route && location.hash !== current) openRecord(route.id, route.type, route);
   else if (!route && current) setRecord(null, false);
 });
 
@@ -2004,7 +2035,7 @@ function arriveAtEditableJob(job) {
   return true;
 }
 
-async function openRecord(id, type = "record", job = null) {
+async function openRecord(id, type = "record", { job, material } = {}) {
   const revision = ++openRevision;
   const version = epoch;
   try {
@@ -2044,7 +2075,7 @@ async function openRecord(id, type = "record", job = null) {
     if (revision !== openRevision || version !== epoch) return;
     install(clean, { keepAddress: true, lotReview: draft });
     if (kind === "run") showRuns([record]);
-    setRecord(record, true, job);
+    setRecord(record, true, { job, material });
     if (draftUnavailable) {
       message(tr("Se ha abierto el lote recibido. No se pudo recuperar el borrador.",
         "The received lot is open. The working draft could not be loaded."), true);
@@ -2059,6 +2090,10 @@ async function openRecord(id, type = "record", job = null) {
     if (kind === "run" && job) {
       if (arriveAtJob(job)) return;
       message(tr("Este cálculo no tiene ese pedido.", "This run does not include that job."), true);
+    }
+    if (kind === "problem" && material) {
+      if (adjustLotQuantity(material, true)) return;
+      message(tr("El lote no contiene ese material.", "This lot does not include that material."), true);
     }
     arrive($(kind === "run" ? "results-heading" : "plan-heading"), record.name);
   } catch (error) {
@@ -2399,7 +2434,7 @@ try {
   }
   if (wantedAtLoad) {
     message(tr("Abriendo documento…", "Opening document…"));
-    await openRecord(wantedAtLoad.id, wantedAtLoad.type, wantedAtLoad.job);
+    await openRecord(wantedAtLoad.id, wantedAtLoad.type, wantedAtLoad);
   } else {
     const params = new URLSearchParams(location.search);
     const file = params.get("atlas_file");

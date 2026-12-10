@@ -267,7 +267,9 @@ section {
 #lot-purchase-coverage:empty, #lot-coverage-status:empty { display: none; }
 #lot-purchase-coverage li { margin-block: 4px; }
 #lot-receipt-lines ul, #lot-purchase-coverage ul { margin-block: 4px 8px; padding-inline-start: 18px; }
-#lot-state:empty, #lot-receipt-status:empty, #lot-receipt-lines:empty { display: none; }
+#lot-state:empty, #lot-receipt-status:empty, #lot-receipt-lines:empty, #lot-line-address-status:empty { display: none; }
+.lot-material-line .actions { margin-block-start: 4px; align-items: center; }
+#lot-line-address-status { overflow-wrap: anywhere; }
 .duplicate-jobs { margin-block: 10px 12px; }
 .duplicate-options { margin-block: 8px; }
 .duplicate-jobs label:has(input[type="checkbox"]) { display: flex; align-items: center; gap: 8px; min-height: 34px; }

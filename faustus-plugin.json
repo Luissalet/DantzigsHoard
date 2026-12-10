@@ -82,6 +82,7 @@
       {"v": 1, "tool": "plan_from_parts", "accepts": ["shannon/design", "vulcan/model", "nikias/project"], "result_kind": "dantzig/plan"}
     ],
     "open": [
+      {"uri": "hoard://dantzig/plan/{id}", "locator": "material:{line}", "path": "/#/record/{id}?material={line}"},
       {"uri": "hoard://dantzig/plan/{id}", "path": "/#/record/{id}"},
       {"uri": "hoard://dantzig/run/{id}", "locator": "job:{job}", "path": "/#/record/{id}?job={job}"},
       {"uri": "hoard://dantzig/run/{id}", "path": "/#/record/{id}"},
