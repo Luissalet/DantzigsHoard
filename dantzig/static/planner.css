@@ -230,6 +230,8 @@ section {
 .lot-material-line, .lot-impact { min-inline-size: 0; overflow-wrap: anywhere; }
 .lot-material-line label + label { margin-block-start: 4px; }
 .job-materials { min-inline-size: 7rem; }
+.job-material-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-block: 4px; }
+.job-material-actions button { min-block-size: 32px; }
 .job-materials label { display: flex; align-items: center; gap: 6px; min-block-size: 32px; overflow-wrap: anywhere; }
 #jobs .job-materials input { inline-size: auto; margin: 0; }
 .lot-material-line a { display: inline-block; margin-block-start: 4px; }
@@ -283,7 +285,7 @@ section {
   padding: 14px;
 }
 #jobs.job-card td { display: grid; min-inline-size: 0; gap: 4px; padding: 0; border: 0; }
-#jobs.job-card td:first-child, #jobs.job-card td:last-child {
+#jobs.job-card td:first-child, #jobs.job-card td:last-child, #jobs.job-card td.job-materials-cell {
   grid-column: 1 / -1;
   position: static;
 }
@@ -294,6 +296,7 @@ section {
   overflow-wrap: anywhere;
 }
 #jobs.job-card td input, #jobs.job-card td select { inline-size: 100%; min-inline-size: 0; }
+#jobs.job-card td .job-materials input { inline-size: auto; }
 #jobs.job-card td:last-child button { justify-self: start; }
 
 .table-scroll {

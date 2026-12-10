@@ -783,8 +783,32 @@ function jobMaterials(job, parts) {
     title.textContent = tr("Piezas", "Parts") + " (" + selected.size + ")";
     title.setAttribute("aria-label", tr("Piezas requeridas para ", "Parts required for ") + job.id + " (" + selected.size + ")");
   };
+  const saveSelection = () => {
+    job.material_line = null;
+    job.material_lines = [...selected];
+    updateTitle();
+    changed();
+  };
   panel.append(title);
   updateTitle();
+  const choices = [];
+  if (parts.length > 1) {
+    const actions = node("div", undefined, "job-material-actions");
+    for (const [checked, text] of [[true, tr("Marcar todas", "Select all")], [false, tr("Quitar todas", "Clear all")]]) {
+      const button = node("button", text);
+      button.type = "button";
+      button.onclick = () => {
+        selected.clear();
+        for (const [line, box] of choices) {
+          box.checked = checked;
+          if (checked) selected.add(line);
+        }
+        saveSelection();
+      };
+      actions.append(button);
+    }
+    panel.append(actions);
+  }
   for (const part of parts) {
     const label = node("label");
     const box = node("input");
@@ -793,11 +817,9 @@ function jobMaterials(job, parts) {
     box.onchange = () => {
       if (box.checked) selected.add(part.line_id);
       else selected.delete(part.line_id);
-      job.material_line = null;
-      job.material_lines = [...selected];
-      updateTitle();
-      changed();
+      saveSelection();
     };
+    choices.push([part.line_id, box]);
     label.append(box, node("span", part.line_id));
     panel.append(label);
   }
@@ -1038,7 +1060,7 @@ function render(lotReview = null) {
           .map((x) => x.trim())
           .filter(Boolean)),
     ).className = "after";
-    if (problem.lot?.parts.length) row.appendChild(node("td")).append(jobMaterials(j, problem.lot.parts));
+    if (problem.lot?.parts.length) row.appendChild(node("td", undefined, "job-materials-cell")).append(jobMaterials(j, problem.lot.parts));
     const td = node("td");
     const remove = node("button", tr("Retirar", "Remove"));
     remove.type = "button";
