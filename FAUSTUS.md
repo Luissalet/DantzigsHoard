@@ -79,3 +79,5 @@ El planificador muestra el resultado al abrir un cálculo guardado. `dantzig_rec
 ## Skills for the agents that connect
 
 This app carries procedures from the skill library of the family's workspace for the agents that connect to it: `constraint-scheduling`, `spec-driven-development`, `verification-loop`. They are named in what an agent reads on connecting, read with `skills_list` and `skill_read`, searched and assigned with `skills_library` and `skills_assign`, and offered as prompts. The person chooses them on the skills page (`/api/agent/skills/page`) or in the hub's Skills tab; the `skills` block of `faustus-plugin.json` holds what the app asks for by default.
+
+13-12-2026 (#5060): el proxy del Hub hacia Dantzig devolvía 404 porque la app solo tenía MCP stdio y el Hub habla HTTP (`/api/agent/tools`, `/api/agent/call`). `dantzig/agent_bridge.py` sirve esa ruta común sobre el mismo servidor MCP en proceso (token `data/mcp-token`, diario de agentes en `data/`); el manifiesto pasa a `agent_contract: true`. Comprobado: `tests/test_agent_bridge.py` y, en vivo, `hub_app_tools` lista 73 herramientas y `hub_call_app` ejecuta `dantzig_example` y `family_delivery_get`.

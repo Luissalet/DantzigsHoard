@@ -11,8 +11,10 @@ from .solver import VerificationError
 from .configurator.api import router as configurator_router
 from .hoard_link.copilot import install_copilot
 from .hoard_link import fam_open, family
+from .agent_bridge import router as agent_router
 
 app = FastAPI(title="Dantzig's Hoard")
+app.include_router(agent_router)   # /api/agent/tools and /api/agent/call: the Hub's proxy reaches the MCP tools
 
 static = Path(__file__).parent / "static"
 app.mount("/static", StaticFiles(directory=static), name="static")

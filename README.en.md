@@ -95,7 +95,7 @@ Use Saved references to attach a family address to a record, or select Link to r
 
 The manifest's `x-knowledge` block tells the family's central memory what this app knows: the kinds it writes (`plan`, `run`, `catalog`, `configuration`, `comparison`); it emits no event; and the tables its catalog may read (`records` without their hidden columns). See the Hub's docs/KNOWLEDGE.md.
 
-The MCP stdio entry point is `python -m dantzig.mcp_server`. Discovery of its native tools is independent of the HTTP service and scheduling database.
+The MCP stdio entry point is `python -m dantzig.mcp_server`. Discovery of its native tools is independent of the HTTP service and scheduling database. While the web app runs, the same tools are on the family's shared route, `GET /api/agent/tools` and `POST /api/agent/call` (bearer token in `data/mcp-token`), so the Hub's proxy (`hub_call_app`, `hub_app_tools`, resumable errands with `family_delivery_get`) reaches them (`dantzig/agent_bridge.py`).
 
 | Group | Tools |
 | --- | --- |
