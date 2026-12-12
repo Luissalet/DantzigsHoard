@@ -22,6 +22,8 @@ Los resultados del cálculo incluyen `summary` con entregas en plazo, pedidos co
 
 Las comparaciones de escenarios conservan los dos cálculos y los cambios por pedido. Se crean desde el planificador, con `POST /api/comparisons` o con `dantzig_compare`.
 
+En las nuevas comparaciones, `schedule_impacts.jobs` detalla los pedidos que terminan más tarde entre dos planes factibles verificados con la misma unidad. Incluye la diferencia de finalización, las restricciones observables en `blockers` y la espera sin explicar. Distingue cambios directos, indirectos, mixtos y sin atribución. Las restricciones del recurso se refieren al orden de la variante. Para revisar una diferencia, abre el pedido en los dos cálculos mediante los enlaces del planificador.
+
 `dantzig_import_orders` y `POST /api/orders/import` convierten un CSV de pedidos en un borrador de plan. La operación no guarda registros.
 
 `dantzig_configuration_draft` convierte una lista de materiales guardada en pedidos editables con cantidades y sin duraciones estimadas. `dantzig_create_configuration_lot` y `POST /api/records/{id}/preparation/lot` guardan esa preparación como lote, con su tamaño de serie, su demanda por pieza y su fecha solicitada. `project_id` permite enlazarlo con un proyecto de Atlas y enviar cantidades a los receptores de inventario y compras. Las piezas conservan una dirección `hoard://dantzig/configuration/{id}/part/{part}` que abre la fila correspondiente del resultado guardado.

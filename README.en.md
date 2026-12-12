@@ -16,6 +16,7 @@ The planner checks every returned schedule independently of the solver. Saved pr
 
 **Planner** (`/`)
 
+- Open a saved run and select **Use as baseline**. Open a second run and select **Compare with baseline**. **Jobs finishing later** links both positions and shows closures, direct changes and waits for predecessors or a shared resource. The analysis applies to the recorded sequence and flags unexplained waits. Timing comparisons require verified feasible plans with matching units.
 - Assigns each job to exactly one compatible resource, without interruption, using integer times. Supports precedence, release times, due dates with weighted tardiness, hard deadlines, and minimum gaps between successive jobs from different families on the same resource.
 - Resource calendars use half-open downtime intervals for closures and maintenance. The solver merges overlapping and adjacent intervals while the saved problem retains the original windows.
 - Optimizes weighted tardiness and makespan lexicographically in either order. The second stage fixes the first objective only after proving its optimum. Both stages share the search budget.

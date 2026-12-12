@@ -2156,6 +2156,12 @@ function adjustLotQuantity(lineId, fromAddress = false) {
   return true;
 }
 
+function jobLink(runId, job, label) {
+  const link = node("a", label);
+  link.href = "#/record/" + encodeURIComponent(runId) + "?job=" + encodeURIComponent(job);
+  return link;
+}
+
 function materialImpact(record, review, runs) {
   const section = node("section", undefined, "lot-impact");
   section.append(node("h4", tr("Pedidos afectados por falta de material", "Jobs affected by material shortages")));
@@ -2173,11 +2179,6 @@ function materialImpact(record, review, runs) {
     section.append(node("p", review.shortages?.length
       ? tr("Hay material pendiente sin un pedido asociado.", "Some outstanding materials have no linked job.")
       : tr("Hay material suficiente para todos los pedidos.", "There is enough material for every job.")));
-  }
-  function jobLink(runId, job, label) {
-    const link = node("a", label);
-    link.href = "#/record/" + encodeURIComponent(runId) + "?job=" + encodeURIComponent(job);
-    return link;
   }
   function shortageList(pieces) {
     const shortages = node("ul", undefined, "lot-impact-parts");
@@ -2268,6 +2269,60 @@ function lotCalendarSummary(lot) {
   return section;
 }
 
+function scheduleImpacts(record) {
+  const impact = record.schedule_impacts;
+  const section = node("section", undefined, "lot-impact");
+  section.dataset.scheduleImpacts = impact.status;
+  if (impact.status !== "compared") {
+    section.append(node("p", impact.status === "different_units"
+      ? tr("Las unidades son distintas. No se comparan los tiempos.", "Time units differ. Times are not compared.")
+      : tr("Se necesitan dos planes factibles verificados para explicar los cambios.", "Two verified feasible plans are required to explain changes.")));
+    return section;
+  }
+  const time = value => value + " " + impact.unit;
+  const kinds = {
+    direct: tr("Directo", "Direct"),
+    indirect: tr("Indirecto", "Indirect"),
+    mixed: tr("Directo e indirecto", "Direct and indirect"),
+    unattributed: tr("Motivo sin determinar", "Reason undetermined"),
+  };
+  section.append(node("h4", tr("Pedidos que terminan más tarde", "Jobs finishing later")),
+    node("p", tr("Se muestra qué impide mantener el horario anterior con el orden elegido. Otro orden podría dar un resultado distinto.",
+      "These constraints block the earlier slot in the chosen sequence. Another sequence could give a different result.")));
+  const list = node("ul", undefined, "lot-impact-jobs");
+  for (const item of impact.jobs) {
+    const entry = node("li", undefined, "lot-impact-job");
+    entry.dataset.impact = item.kind;
+    entry.append(jobLink(record.variant_id, item.job, item.job), " · +" + time(item.finish_delta) + " · " + kinds[item.kind]);
+    const times = node("p", undefined, "lot-impact-times");
+    times.append(jobLink(record.base_id, item.job, tr("Fin anterior ", "Previous finish ") + time(item.base_finish)),
+      jobLink(record.variant_id, item.job, tr("Nuevo fin ", "New finish ") + time(item.variant_finish)));
+    entry.append(times);
+    if (item.resource_changed) entry.append(node("p", tr("También cambia el recurso asignado.", "The assigned resource also changes.")));
+    if (item.duration_delta !== 0) entry.append(node("p", tr("Duración ", "Duration ") + (item.duration_delta > 0 ? "+" : "") + time(item.duration_delta)));
+    for (const b of item.blockers) {
+      const line = node("p");
+      if (b.kind === "closure") {
+        line.append(tr("Cierre de ", "Closure on ") + b.resource + " · " + b.start + "–" + time(b.until));
+      } else if (b.kind === "release" || b.kind === "fixed_start") {
+        line.append((b.kind === "release" ? tr("Disponible desde ", "Available from ") : tr("Inicio fijado en ", "Start fixed at ")) + time(b.until));
+      } else if (b.kind === "precedence" || b.kind === "new_precedence") {
+        line.append(b.kind === "precedence" ? tr("Depende de ", "Depends on ") : tr("Nueva dependencia de ", "New dependency on "),
+          jobLink(record.variant_id, b.job, b.job), tr(" que termina en ", " finishing at ") + time(b.until));
+      } else {
+        line.append(b.resource + tr(" después de ", " after "), jobLink(record.variant_id, b.job, b.job),
+          b.gap ? tr(" · cambio de familia ", " · changeover ") + time(b.gap) : "",
+          tr(" · disponible en ", " · available at ") + time(b.until));
+      }
+      entry.append(line);
+    }
+    if (item.unexplained_wait) entry.append(node("p", tr("Espera sin explicar ", "Unexplained wait ") + time(item.unexplained_wait)));
+    list.append(entry);
+  }
+  section.append(list);
+  return section;
+}
+
 function drawComparison(record, runs) {
   const section = node("div");
   section.append(node("h3", tr("Cambios entre escenarios", "Changes between scenarios")));
@@ -2317,6 +2372,9 @@ function drawComparison(record, runs) {
       actions.append(calendar, projectFileAction(record.id, "calendar", tr("Guardar calendario en Atlas", "Save calendar in Atlas")));
     }
     section.append(actions);
+  }
+  if (record.schedule_impacts && (record.schedule_impacts.status !== "compared" || record.schedule_impacts.jobs.length)) {
+    section.append(scheduleImpacts(record));
   }
   if (!record.changes.length) {
     section.append(node("p", tr("Las asignaciones coinciden.", "The assignments match.")));

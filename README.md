@@ -15,6 +15,7 @@ Cada solución se comprueba fuera del solver, y los problemas guardados son inmu
 ## Qué hace
 
 **Planificador**
+- Para comparar dos cálculos guardados, abre el primero y pulsa **Usar como base**. Abre el segundo y pulsa **Comparar con la base**. **Pedidos que terminan más tarde** enlaza las dos posiciones y muestra cierres, cambios directos y esperas por dependencia o recurso compartido. El análisis se limita al orden elegido y señala la espera sin explicar. Solo se comparan tiempos entre planes factibles verificados con la misma unidad.
 - Asigna cada trabajo a exactamente un recurso compatible, sin interrupciones, con tiempos enteros, disponibilidad, precedencias, fechas de liberación, fechas deseadas con retraso ponderado, fechas límite obligatorias y separación mínima entre trabajos consecutivos de familias distintas.
 - Calendarios por recurso: periodos sin disponibilidad (cierres y mantenimiento) como intervalos semiabiertos; los solapados o contiguos se unen para el cálculo y la entrada original se conserva.
 - Dos objetivos lexicográficos, retraso ponderado y finalización, en cualquiera de los dos órdenes; la primera etapa se fija solo si su óptimo está demostrado. Ambas comparten el presupuesto de tiempo.

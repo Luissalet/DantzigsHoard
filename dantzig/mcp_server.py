@@ -259,7 +259,8 @@ def dantzig_compare_lot(problem: dict, available: dict[str, float], available_at
 
 @mcp.tool()
 def dantzig_compare(base_id: str, variant_id: str, name: str | None = None) -> dict:
-    """Save differences between two calculations, including assignments, finish times and tardiness."""
+    """Save assignments, finish times and tardiness differences. schedule_impacts explains later finishes
+    with closures, predecessors and shared-resource constraints in the recorded order, or marks unknowns."""
     return service.compare_runs(base_id, variant_id, name)
 
 

@@ -12,6 +12,7 @@ from contextlib import contextmanager
 from urllib.parse import quote
 from .models import Problem, SolveRequest, ExportRequest
 from .solver import schedule_summary, solve
+from .schedule_impacts import schedule_impacts
 
 
 ADDRESS_TYPES = {"problem": "plan", "run": "run", "catalog": "catalog",
@@ -345,7 +346,8 @@ def compare_runs(base_id: str, variant_id: str, name: str | None = None, *, lot_
         if before.get(job) != after.get(job)
     ]
     title = name or f"{base['name']} → {variant['name']}"
-    body = {"name": title, "base_id": base_id, "variant_id": variant_id, "changes": changes}
+    body = {"name": title, "base_id": base_id, "variant_id": variant_id, "changes": changes,
+            "schedule_impacts": schedule_impacts(base, variant)}
     if lot_review is not None:
         body["lot_review"] = lot_review
     return save("comparison", body)
