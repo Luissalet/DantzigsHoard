@@ -429,6 +429,22 @@ def test_family_search_keeps_document_locator_and_atlas_draft_action(client, mon
     assert file["draft_file"] == "f1"
 
 
+@pytest.mark.parametrize(("kind", "reason"), [
+    ("app_down", "stopped"), ("hub_down", "stopped"), ("timeout", "timeout"),
+    ("not_available", "indexing"), ("tool_error", "error"),
+])
+def test_stopped_memory_is_told_apart_from_an_error(client, monkeypatch, kind, reason):
+    from dantzig import knowledge
+
+    saved = client.post("/api/problems", json=service.example()).json()
+    for name in ("recall", "get", "remember"):
+        monkeypatch.setattr(knowledge.fam_know, name, lambda *args, **options: {"ok": False, "kind": kind})
+    path = "/api/records/" + saved["id"] + "/memory"
+    assert client.get("/api/knowledge/search", params={"query": "motor"}).json()["reason"] == reason
+    assert client.get(path).json() == {"ok": False, "reason": reason}
+    assert client.post(path).json()["reason"] == reason
+
+
 def test_atlas_append_keeps_draft_and_remaps_new_precedence(client, monkeypatch, tmp_path):
     source = tmp_path / "orders.csv"
     source.write_text("job,resource,duration,after\nA,Press,3,\nA (2),Press,4,A\n", encoding="utf-8")

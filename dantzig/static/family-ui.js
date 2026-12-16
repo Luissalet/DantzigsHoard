@@ -5,6 +5,25 @@ const requested = new URLSearchParams(location.search).get("lang");
 export const lang = /^en(?:-|$)/i.test(requested || "") ? "en" : "es";
 export const tr = (es, en) => lang === "en" ? en : es;
 
+// The reasons the server gives when central memory returns no answer.
+function memoryOutage(reason) {
+  if (reason === "stopped" || reason === "memory_unavailable") {
+    return tr("La memoria central está parada. Arráncala desde el Hub y vuelve a intentarlo.",
+      "Central memory is stopped. Start it from the Hub and try again.");
+  }
+  if (reason === "timeout") {
+    return tr("La memoria central tarda demasiado en contestar. Vuelve a intentarlo.",
+      "Central memory is taking too long to answer. Try again.");
+  }
+  if (reason === "indexing") {
+    return tr("La memoria central está preparando su índice. Vuelve a intentarlo en unos segundos.",
+      "Central memory is building its index. Try again in a few seconds.");
+  }
+  return tr("La memoria central está en marcha, pero ha devuelto un error.",
+    "Central memory is running but returned an error.");
+}
+const appUnreachable = () => tr("No se ha podido contactar con Dantzig.", "Could not reach Dantzig.");
+
 export function localize() {
   document.documentElement.lang = lang;
   if (lang === "en") {
@@ -190,7 +209,11 @@ export function familySearch() {
       const http = await fetch("/api/knowledge/search?" + new URLSearchParams({ query, offset }));
       const response = await http.json();
       if (current !== revision) return;
-      if (!http.ok || !response.ok) throw Error();
+      if (!http.ok) throw Error();
+      if (!response.ok) {
+        state.textContent = memoryOutage(response.reason);
+        return;
+      }
       for (const item of response.items) {
         const row = document.createElement("li");
         const link = document.createElement("a");
@@ -234,7 +257,7 @@ export function familySearch() {
         : response.cached ? tr("Resultados guardados de esta búsqueda.", "Saved results for this search.") : "";
     } catch {
       if (current === revision) {
-        state.textContent = tr("No se pudo consultar la memoria central.", "Could not reach central memory.");
+        state.textContent = appUnreachable();
       }
     }
   }
@@ -286,9 +309,12 @@ export function recordActions() {
           const response = await fetch(path, { method });
           const answer = response.ok && await response.json();
           if (answer?.queued) {
-            status.textContent = tr("Publicación en espera. Pulsa Publicar para reintentar.", "Publication queued. Select Publish to retry.");
-          } else if (!answer?.ok) {
-            status.textContent = tr("La memoria central no ha podido contestar.", "Central memory could not answer.");
+            status.textContent = (answer.ok ? "" : memoryOutage(answer.reason) + " ")
+              + tr("La publicación queda en espera.", "The publication is queued.");
+          } else if (!answer) {
+            status.textContent = appUnreachable();
+          } else if (!answer.ok) {
+            status.textContent = memoryOutage(answer.reason);
           } else if (method === "POST") {
             status.textContent = tr("Publicado en la memoria central.", "Published to central memory.");
           } else if (answer.title) {
@@ -300,7 +326,7 @@ export function recordActions() {
             status.textContent = tr("Este elemento aún no está en la memoria central.", "This item is not in central memory yet.");
           }
         } catch {
-          status.textContent = tr("La memoria central no ha podido contestar.", "Central memory could not answer.");
+          status.textContent = appUnreachable();
         } finally {
           control.disabled = false;
         }
@@ -405,6 +431,10 @@ export function relatedPanel() {
       link.dataset.hoardUri = link.dataset.uri;
     }
     shortcut.textContent = shortcutLabel + (links.length ? ` (${links.length})` : "");
+    if (event.detail.state === "unavailable") {
+      const note = shadow.querySelector(".note");
+      if (note) note.textContent = element._data?.reason ? memoryOutage(element._data.reason) : appUnreachable();
+    }
     if (event.detail.state === "loading") {
       timer = setTimeout(() => { waiting.textContent = tr("Sigue buscando…", "Still looking…"); }, 1200);
     }

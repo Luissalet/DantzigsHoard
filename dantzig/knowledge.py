@@ -64,6 +64,17 @@ def _check(uri):
             _pending = False
 
 
+OFFLINE = frozenset({"hub_down", "app_down", "app_missing", "tool_missing"})
+
+
+def outage(answer) -> str:
+    """Why central memory gave no answer: ``stopped``, ``timeout``, ``indexing`` or ``error``."""
+    kind = answer.get("kind")
+    if kind in OFFLINE:
+        return "stopped"
+    return {"timeout": "timeout", "not_available": "indexing"}.get(kind, "error")
+
+
 def search_family(query: str, offset: int = 0) -> dict:
     query = query.strip()
     if not query:
@@ -71,7 +82,7 @@ def search_family(query: str, offset: int = 0) -> dict:
     limit = 20
     answer = fam_know.recall(query, offset=offset, granularity="document", limit=limit, timeout_s=4.0)
     if not answer.get("ok"):
-        return {"ok": False, "items": [], "next_offset": None}
+        return {"ok": False, "reason": outage(answer), "items": [], "next_offset": None}
     data = answer["result"]
     items = []
     for hit in data.get("hits", []):
@@ -97,7 +108,7 @@ def memory_status(record_id: str) -> dict:
     record = service.load(record_id)
     answer = fam_know.get(record["uri"], scope=SCOPE, timeout_s=4.0)
     if not answer.get("ok"):
-        return {"ok": False}
+        return {"ok": False, "reason": outage(answer)}
     items = (answer.get("result") or {}).get("items", [])
     card = next((item for item in items if item.get("uri") == record["uri"]), None)
     return {"ok": True, "title": card.get("title") if card else None,
@@ -121,4 +132,5 @@ def publish(record_id: str) -> dict:
         "source": {"id": record_id},
     }
     answer = fam_know.remember(item, idempotency_key="dantzig:record:" + record_id, timeout_s=4.0)
-    return {"ok": bool(answer.get("ok")), "queued": bool(answer.get("queued")), "uri": record["uri"]}
+    published = {"ok": bool(answer.get("ok")), "queued": bool(answer.get("queued")), "uri": record["uri"]}
+    return published if published["ok"] else {**published, "reason": outage(answer)}
