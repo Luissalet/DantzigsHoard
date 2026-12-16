@@ -7,7 +7,7 @@ from urllib.parse import quote
 from uuid import uuid4
 
 from . import service
-from .models import LotComparison, LotDraft, LotRepeat, PreparationLot, Problem
+from .models import UNIT_SECONDS, LotComparison, LotDraft, LotRepeat, PreparationLot, Problem
 
 
 def demand(quantity, count):
@@ -157,14 +157,6 @@ def readiness(request: LotDraft) -> dict:
     missing, _ = material_shortages(problem.lot, request.available)
     jobs = problem.model_dump()["jobs"]
     return {"job_count": len(jobs), "blocked": blocked_orders(jobs, missing)}
-
-
-UNIT_SECONDS = {
-    **dict.fromkeys(("s", "sec", "seg", "second", "seconds", "segundo", "segundos"), 1),
-    **dict.fromkeys(("m", "min", "minute", "minutes", "minuto", "minutos"), 60),
-    **dict.fromkeys(("h", "hr", "hour", "hours", "hora", "horas"), 3600),
-    **dict.fromkeys(("d", "day", "days", "día", "días", "dia", "dias"), 86400),
-}
 
 
 def apply_requested_date(problem, start, unit_seconds):

@@ -1,6 +1,7 @@
 """Explain later completions using only the two recorded schedules and their constraints."""
 from pydantic import ValidationError
 
+from .calendars import change_time
 from .models import Problem
 from .solver import blocked_periods
 
@@ -59,7 +60,7 @@ def schedule_impacts(base: dict, variant: dict) -> dict:
             if prior and old["resource"] == resource:
                 parent = prior["job"]
                 earlier = before.get(parent)
-                gap = problem.family_change if jobs[parent].family != job.family else 0
+                gap = change_time(problem, resource, jobs[parent].family, job.family)
                 # Only propagate a later finish in an unchanged relative order.
                 # With a different sequence this is a bound for that sequence alone.
                 if prior["end"] + gap == row["start"] and (gap or parent not in job.after):

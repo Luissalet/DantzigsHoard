@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, NaiveDatetime, ValidationInfo, model_validator
 
@@ -62,6 +62,14 @@ class PurchaseTracking(BaseModel):
     only_uncovered: bool = False
 
 
+UNIT_SECONDS = {
+    **dict.fromkeys(("s", "sec", "seg", "second", "seconds", "segundo", "segundos"), 1),
+    **dict.fromkeys(("m", "min", "minute", "minutes", "minuto", "minutos"), 60),
+    **dict.fromkeys(("h", "hr", "hour", "hours", "hora", "horas"), 3600),
+    **dict.fromkeys(("d", "day", "days", "día", "días", "dia", "dias"), 86400),
+}
+
+
 class Job(Record):
     id: str = Field(min_length=1)
     durations: dict[str, Positive]
@@ -75,6 +83,7 @@ class Job(Record):
     weight: Positive = 1
     family: str = ""
     after: list[str] = Field(default_factory=list)
+    needs: dict[str, Positive] = Field(default_factory=dict)
 
 
 class Unavailable(Record):
@@ -93,6 +102,51 @@ class RecurringUnavailable(Unavailable):
     repetitions: Positive
 
 
+class ReducedCapacity(Unavailable):
+    capacity: Nonnegative = 0
+
+
+class SharedCapacity(Record):
+    """People or tools that several jobs use at once, whatever the machine."""
+    id: str = Field(min_length=1)
+    kind: Literal["operator", "tool"] = "operator"
+    capacity: Positive = 1
+    unavailability: list[ReducedCapacity] = Field(default_factory=list)
+
+
+class Setup(Record):
+    """Time to change from one family to another. ``None`` stands for any resource or family."""
+    resource: str | None = None
+    before: str | None = None
+    after: str | None = None
+    duration: Nonnegative
+
+
+class WeeklyShift(Record):
+    days: list[Annotated[int, Field(ge=0, le=6)]] = Field(min_length=1)
+    start: str = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    end: str = Field(pattern=r"^(([01]\d|2[0-3]):[0-5]\d|24:00)$")
+
+
+class WorkCalendar(Record):
+    """Opening hours by weekday (0 is Monday) from the instant the plan counts from. ``*`` covers every
+    machine, person or tool without hours of its own. A shift that ends before it starts crosses midnight."""
+    start: str
+    weekly: dict[str, list[WeeklyShift]] = Field(default_factory=dict)
+    holidays: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def dates(self):
+        try:
+            if datetime.fromisoformat(self.start).tzinfo is not None:
+                raise ValueError
+            for day in self.holidays:
+                date.fromisoformat(day)
+        except ValueError:
+            raise ValueError("El calendario necesita un comienzo en hora local y festivos con formato AAAA-MM-DD") from None
+        return self
+
+
 class Problem(Record):
     name: str = Field(min_length=1)
     source_uri: str | None = None
@@ -104,6 +158,12 @@ class Problem(Record):
     unavailability: dict[str, list[Unavailable]] = Field(default_factory=dict)
     recurring_unavailability: dict[str, list[RecurringUnavailable]] = Field(default_factory=dict)
     family_change: Nonnegative = 0
+    shared: list[SharedCapacity] = Field(default_factory=list)
+    setups: list[Setup] = Field(default_factory=list)
+    setup_occupies: bool = False
+    setup_needs: dict[str, Positive] = Field(default_factory=dict)
+    initial_family: dict[str, str] = Field(default_factory=dict)
+    calendar: WorkCalendar | None = None
     horizon: Positive | None = None
     objective: Literal["tardiness_then_makespan", "makespan_then_tardiness"] = "tardiness_then_makespan"
 
@@ -116,6 +176,23 @@ class Problem(Record):
             raise ValueError("Cada recurso necesita un nombre")
         if (self.unavailability.keys() | self.recurring_unavailability.keys()) - set(self.resources):
             raise ValueError("Periodo sin disponibilidad para un recurso desconocido")
+        pools = {pool.id: pool.capacity for pool in self.shared}
+        if len(pools) != len(self.shared) or pools.keys() & set(self.resources):
+            raise ValueError("Cada grupo de personas o útiles necesita un nombre propio, distinto del de los recursos")
+        for owner, needs in [("Las preparaciones", self.setup_needs), *((j.id, j.needs) for j in self.jobs)]:
+            for pool, amount in needs.items():
+                if pool not in pools:
+                    raise ValueError(f"{owner}: se pide «{pool}», que no está entre las personas y útiles")
+                if amount > pools[pool]:
+                    raise ValueError(f"{owner}: hacen falta {amount} de «{pool}» y solo hay {pools[pool]}")
+        if any(rule.resource is not None and rule.resource not in self.resources for rule in self.setups) or (
+                self.initial_family.keys() - set(self.resources)):
+            raise ValueError("Preparación para un recurso desconocido")
+        if self.calendar is not None:
+            if self.unit.strip().casefold() not in UNIT_SECONDS:
+                raise ValueError("El horario semanal necesita una unidad de tiempo: segundos, minutos, horas o días")
+            if self.calendar.weekly.keys() - {"*", *self.resources, *pools}:
+                raise ValueError("Horario semanal para un recurso desconocido")
         editable_lot = self.lot is not None and (info.context or {}).get("editable_lot", False)
         for j in self.jobs:
             if not j.durations and not editable_lot:

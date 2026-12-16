@@ -67,10 +67,39 @@ def convert_times(problem, factor, unit):
                 for key in ("start", "end", "every"):
                     if key in period:
                         period[key] *= factor
+    for pool in problem.get("shared", []):
+        for period in pool["unavailability"]:
+            period["start"] *= factor
+            period["end"] *= factor
+    for rule in problem.get("setups", []):
+        rule["duration"] *= factor
     problem["family_change"] *= factor
     if problem["horizon"] is not None:
         problem["horizon"] *= factor
     problem["unit"] = unit
+
+
+def combine_capacity(combined, problems, origin):
+    """The same people, tools, setups and opening hours serve every lot in the shared workshop."""
+    pools = {}
+    for problem in problems:
+        for pool in problem.get("shared", []):
+            known = pools.setdefault(pool["id"], {**pool, "unavailability": []})
+            known["capacity"] = max(known["capacity"], pool["capacity"])
+            known["unavailability"] += [period for period in pool["unavailability"] if period not in known["unavailability"]]
+    needs, initial, weekly, holidays, calendar = {}, {}, {}, [], None
+    for problem in problems:
+        for pool, amount in problem.get("setup_needs", {}).items():
+            needs[pool] = max(needs.get(pool, 0), amount)
+        initial = {**problem.get("initial_family", {}), **initial}
+        if problem.get("calendar"):
+            calendar = calendar or problem["calendar"]["start"]
+            weekly = {**problem["calendar"]["weekly"], **weekly}
+            holidays += [day for day in problem["calendar"]["holidays"] if day not in holidays]
+    rules = [rule for problem in problems for rule in problem.get("setups", [])]
+    combined.update(shared=list(pools.values()), setups=[rule for index, rule in enumerate(rules) if rule not in rules[:index]],
+                    setup_occupies=any(problem.get("setup_occupies") for problem in problems), setup_needs=needs, initial_family=initial,
+                    calendar={"start": origin.isoformat() if origin else calendar, "weekly": weekly, "holidays": holidays} if calendar else None)
 
 
 def dated_finish(origin, ticks, unit_seconds, requested_by):
@@ -135,6 +164,7 @@ def schedule(first_id: str, request: SharedWorkshop, *, reference: dict | None =
                        "shortages": [{**row, "available_at": row["available_at"] * factor} for row in shortages]})
         if materials is not None:
             groups[-1]["material_update"] = materials
+    combine_capacity(combined, [problem for _, problem, _, _ in prepared], origin)
     combined["family_change"] = max(problem["family_change"] for _, problem, _, _ in prepared)
     run = service.run_problem(combined, request.seconds)
     review = {"lots": groups, "jobs": origins}
