@@ -109,7 +109,8 @@
       "proxy": "/api/copilot/proxy",
       "launcher": "/api/copilot/launcher.js"
     },
-    "agent_contract": true
+    "agent_contract": true,
+    "link_check": {"health_tool": "dantzig_health"}
   },
   "skills": {"slugs": ["constraint-scheduling", "spec-driven-development", "verification-loop"], "limit": 3},
   "x-knowledge": {

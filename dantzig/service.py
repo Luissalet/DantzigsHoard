@@ -15,6 +15,8 @@ from .solver import schedule_summary, solve
 from .schedule_impacts import schedule_impacts
 
 
+VERSION = "0.1.0"
+
 ADDRESS_TYPES = {"problem": "plan", "run": "run", "catalog": "catalog",
                  "config_run": "configuration", "comparison": "comparison", "export": "export"}
 

@@ -34,7 +34,7 @@ def home():
 
 @app.get("/api/health")
 def health():
-    return {"service": "dantzig-hoard", "version": "0.1.0", "knowledge": knowledge.status()}
+    return {"service": "dantzig-hoard", "version": service.VERSION, "knowledge": knowledge.status()}
 
 
 @app.get("/api/example")

@@ -29,6 +29,12 @@ def dantzig_export(document: dict | list[dict], kind: str = "problem") -> dict:
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
+def dantzig_health() -> dict:
+    """Report that the planner answers, with its version. Opens no record and solves nothing."""
+    return {"ok": True, "service": "dantzig-hoard", "version": service.VERSION}
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
 def dantzig_example() -> dict:
     """Get an invented six-job problem and all explicit model fields."""
     return service.example()
