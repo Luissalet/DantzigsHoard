@@ -63,6 +63,17 @@ function editable(value) {
   );
 }
 const key = "dantzig.planner.v1";
+// Hours, setups and the family on the machine follow a resource when it is renamed or removed (next = null).
+function moveResource(resource, next) {
+  for (const map of [problem.calendar?.weekly, problem.initial_family]) {
+    if (!map || !Object.hasOwn(map, resource)) continue;
+    if (next !== null) Object.defineProperty(map, next, { value: map[resource], writable: true, enumerable: true, configurable: true });
+    delete map[resource];
+  }
+  if (!problem.setups) return;
+  problem.setups = next === null ? problem.setups.filter(rule => rule.resource !== resource)
+    : problem.setups.map(rule => rule.resource === resource ? { ...rule, resource: next } : rule);
+}
 function message(text, error = false) {
   $("notice").textContent = text;
   $("notice").className = error ? "error" : "";
@@ -1111,6 +1122,7 @@ function render(lotReview = null) {
           delete j.durations[resource];
         }
       }
+      moveResource(resource, next);
       restoreLotClosures(lotClosures().map(closure =>
         closure.resource === resource ? { ...closure, resource: next } : closure));
       for (const map of [problem.unavailability, problem.recurring_unavailability]) {
@@ -1134,6 +1146,7 @@ function render(lotReview = null) {
       }
       delete problem.unavailability[resource];
       delete problem.recurring_unavailability[resource];
+      moveResource(resource, null);
       restoreLotClosures(lotClosures().filter(closure => closure.resource !== resource));
       changed();
       render();
@@ -2042,6 +2055,13 @@ function drawPlan(run, heading) {
     for (const row of r.schedule
       .filter((x) => x.resource === resource)
       .sort((a, b) => a.start - b.start)) {
+      if (row.setup) {
+        const setup = node("span", undefined, "setup");
+        setup.style.left = `${(100 * row.setup.start) / r.makespan}%`;
+        setup.style.width = `${(100 * (row.setup.end - row.setup.start)) / r.makespan}%`;
+        setup.title = tr(`Preparación de ${row.job}: ${row.setup.start}–${row.setup.end} ${r.unit}`, `Setup for ${row.job}: ${row.setup.start}–${row.setup.end} ${r.unit}`);
+        track.append(setup);
+      }
       const bar = node("button", row.job, "bar");
       bar.type = "button";
       bar.setAttribute("aria-label", tr("Ver pedido ", "Show job ") + row.job);
@@ -2059,6 +2079,12 @@ function drawPlan(run, heading) {
   for (const resource of run.problem.resources)
     for (const period of windows(r.closed_periods || run.problem.unavailability, resource))
       calendarText.append(node("li", tr(`${resource}: sin disponibilidad ${period.start}–${period.end} ${r.unit}`, `${resource}: unavailable ${period.start}–${period.end} ${r.unit}`)));
+  for (const row of r.schedule.filter(item => item.setup))
+    calendarText.append(node("li", tr(`Preparación de ${row.job} en ${row.resource}: ${row.setup.start}–${row.setup.end} ${r.unit}`, `Setup for ${row.job} on ${row.resource}: ${row.setup.start}–${row.setup.end} ${r.unit}`)));
+  for (const pool of r.summary?.shared || []) {
+    const used = pool.available ? Math.round((100 * pool.work) / pool.available) : 0;
+    calendarText.append(node("li", tr(`${pool.id}: ocupación ${used} %, como mucho ${pool.peak} de ${pool.capacity} a la vez`, `${pool.id}: ${used}% busy, at most ${pool.peak} of ${pool.capacity} at once`)));
+  }
   if (calendarText.childElementCount) section.append(calendarText);
   const wrap = node("div", undefined, "table-scroll");
   wrap.tabIndex = 0;

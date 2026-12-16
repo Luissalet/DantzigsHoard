@@ -63,7 +63,11 @@ Interactive API documentation is at `/docs` and the schema is at `/openapi.json`
 - `durations` maps each compatible resource to a positive duration.
 - `release` is the earliest start. `after` lists jobs that must finish first.
 - `due` is a preferred finish time. Positive lateness is multiplied by `weight`. `deadline` is a hard limit.
-- `family_change` measures elapsed time between jobs and can run through downtime.
+- `family_change` measures elapsed time between jobs and can run through downtime. With `setup_occupies: true` the change is a setup that occupies the resource within its hours and, with `setup_needs: {"Ana": 1}`, whoever does it.
+- `setups: [{"resource": "Lathe", "before": "white", "after": "black", "duration": 5}]` gives the time of each change. An omitted field stands for any and the most specific rule wins. `initial_family` says what each resource already holds.
+- `shared: [{"id": "Operators", "kind": "operator", "capacity": 2}]` declares people or tools that several jobs use at once, and `needs: {"Operators": 1}` what each job takes. `unavailability` can leave less capacity for a period (`capacity`).
+- `calendar: {"start": "2027-01-04T08:00:00", "weekly": {"*": [{"days": [0, 1, 2, 3, 4], "start": "08:00", "end": "14:00"}]}, "holidays": ["2027-01-06"]}` sets the weekly hours (0 is Monday) of every resource and person, or of one by its name. A shift that ends before it starts crosses midnight.
+- These fields are written in the problem's JSON, through the API or MCP. The editor keeps them, and the result shows the setups and how busy each group is.
 - In a resource calendar, select Add recurring closure and enter the start, end, interval and total occurrences, including the first. The JSON field is `recurring_unavailability: {"Lathe": [{"start": 10, "end": 20, "every": 24, "repetitions": 5}]}`. Closures within the scheduled time appear in the timeline and reduce available capacity.
 - If a run with hard deadlines is infeasible, Calculate with flexible deadlines uses those deadlines as due times and prioritizes deliveries. The variant shows which jobs exceed their original deadlines and links to the original run.
 - On a saved problem or run, Save plan in Atlas registers its full scheduling conditions as JSON. Choose JSON plan in the Atlas picker to reopen the jobs, resources and calendars in an editable draft with links to the source file and earlier sources.

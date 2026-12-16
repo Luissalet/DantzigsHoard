@@ -475,6 +475,15 @@ tbody tr:last-child td {
 .resource-calendar table { table-layout: fixed; margin: 8px 0; }
 .resource-calendar input { min-width: 0; width: 100%; }
 .resource-calendar td, .resource-calendar th { padding: 4px; }
+.setup {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  min-width: 2px;
+  border: 1px solid var(--hoard-accent);
+  border-radius: 3px;
+  background: repeating-linear-gradient(135deg, transparent 0 4px, color-mix(in srgb, var(--hoard-accent) 45%, transparent) 4px 7px);
+}
 .unavailable {
   position: absolute;
   inset-block: 0;
