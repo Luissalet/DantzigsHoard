@@ -339,6 +339,11 @@ function refHref(ref) {
   return ref.locator ? ref.uri + "#" + encodeURIComponent(ref.locator) : ref.uri;
 }
 
+// The line as the sender named it: "R1 · 10kΩ ±1 %".
+function partName(part) {
+  return part.label ? part.line_id + " · " + part.label : part.line_id;
+}
+
 function referenceLink(ref, title) {
   const link = node("a", title);
   link.href = refHref(ref);
@@ -447,7 +452,7 @@ function refreshLotJobReadiness() {
         row.append(jobButton(item.job));
         if (item.parts.length) {
           row.append(" · " + tr("Faltan ", "Missing ") + item.parts
-            .map(part => part.line_id + " (" + number.format(part.missing) + " " + part.unit + ")").join(", "));
+            .map(part => partName(part) + " (" + number.format(part.missing) + " " + part.unit + ")").join(", "));
         }
         if (item.waiting_for.length) {
           row.append(" · " + tr("Espera a ", "Waiting for "));
@@ -884,7 +889,7 @@ function renderLot(review) {
   addressStatus.textContent = "";
   $("lot-quantities").replaceChildren(...lot.parts.map(part => {
     const required = part.quantity * lot.quantity;
-    const label = node("label", tr("Disponible para ", "Available for ") + part.line_id + " (" + number.format(required) + " " + part.unit + ")");
+    const label = node("label", tr("Disponible para ", "Available for ") + partName(part) + " (" + number.format(required) + " " + part.unit + ")");
     const input = node("input");
     input.type = "number";
     input.min = "0";
@@ -1620,7 +1625,7 @@ function sharedWorkshopSummary(run) {
       const shortages = node("ul");
       for (const part of lot.shortages) {
         const item = node("li");
-        item.append(referenceLink(part.part_ref, part.line_id), " · " + tr("Faltan ", "Missing ") +
+        item.append(referenceLink(part.part_ref, partName(part)), " · " + tr("Faltan ", "Missing ") +
           part.missing + " " + part.unit + tr(" · Llegada: ", " · Arrival: ") + time(part.available_at));
         shortages.append(item);
       }
@@ -2184,7 +2189,7 @@ function materialImpact(record, review, runs) {
     const shortages = node("ul", undefined, "lot-impact-parts");
     for (const part of pieces) {
       const shortage = node("li");
-      const source = referenceLink(part.part_ref, tr("Abrir pieza ", "Open part ") + part.line_id);
+      const source = referenceLink(part.part_ref, tr("Abrir pieza ", "Open part ") + partName(part));
       const arrival = part.available_at ?? review.available_at;
       shortage.append(source, tr(" · Faltan ", " · Missing ") + part.missing + " " + part.unit);
       if (!review.only_available) shortage.append(tr(". Llegada en ", ". Arrives at ") + arrival + " " + review.unit);

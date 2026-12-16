@@ -21,6 +21,7 @@ class Part(BaseModel):
     part_ref: FamilyRef
     quantity: float
     unit: str
+    label: str | None = None
 
 
 class Lot(Record):
@@ -35,6 +36,7 @@ class Lot(Record):
 
 
 class PartsPayload(BaseModel):
+    name: str | None = None
     parts: list[Part] = Field(min_length=1)
     quantity: Nonnegative
     requested_by: date

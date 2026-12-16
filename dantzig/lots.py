@@ -123,7 +123,8 @@ def material_shortages(lot, available_by_line):
         if shortfall > 0:
             missing[part.line_id] = {"line_id": part.line_id, "required": required, "available": available,
                                      "missing": float(shortfall), "unit": part.unit,
-                                     "part_ref": part.part_ref.model_dump(exclude_none=True)}
+                                     "part_ref": part.part_ref.model_dump(exclude_none=True),
+                                     **({"label": part.label} if part.label else {})}
     return missing, quantities
 
 

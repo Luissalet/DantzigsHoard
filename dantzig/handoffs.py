@@ -39,12 +39,13 @@ def receive_parts(request: PartsDelivery) -> dict:
         row = db.execute("SELECT arguments,response FROM family_inbox WHERE origin=? AND request_id=?", identity).fetchone()
         if row is not None:
             return json.loads(row[1]) if row[0] == encoded else failed(request.request_id, "request_mismatch")
-        part_list = envelope["payload"]["parts"]
+        payload = envelope["payload"]
+        name, part_list = payload.pop("name", "").strip(), payload["parts"]
         key = str(uuid4())
         reference = {"uri": service.record_uri("problem", key), "revision": "1"}
-        lot = {**envelope["payload"], "origin": envelope["origin"], "project": envelope["project"], "plan": reference,
+        lot = {**payload, "origin": envelope["origin"], "project": envelope["project"], "plan": reference,
                "scope": envelope["scope"], "flow_id": request.flow_id}
-        data = {"name": "Lote · " + ", ".join(part["line_id"] for part in part_list),
+        data = {"name": f"{name} × {request.payload.quantity}" if name else "Lote · " + ", ".join(part["line_id"] for part in part_list),
                 "source_uri": request.project.uri, "lot": lot, "unit": "min", "resources": ["Preparation"],
                 "jobs": [{"id": part["line_id"], "material_line": part["line_id"], "durations": {}} for part in part_list]}
         try:
@@ -218,7 +219,7 @@ def reservation_parts(lot, reserved=None):
         needed = Decimal(str(lots.demand(part["quantity"], lot["quantity"]))) - (reserved or {}).get(part["line_id"], 0)
         if reserved is None or needed > 0:
             source = {key: value for key, value in part["part_ref"].items() if value is not None}
-            parts.append({**part, "part_ref": source, "quantity": float(needed)})
+            parts.append({"line_id": part["line_id"], "part_ref": source, "quantity": float(needed), "unit": part["unit"]})
     return parts
 
 
