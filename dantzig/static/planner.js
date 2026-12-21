@@ -567,7 +567,7 @@ async function refreshLotDeliveries(lot, applyReservation = true, revealPending 
     if (response.status === "done" && response.result?.uri) {
       const link = referenceLink(response.result, reserve ? tr("Abrir reserva de inventario", "Open inventory reservation")
         : tr("Abrir seguimiento de compras", "Open purchase tracking"));
-      item.append(link, ", " + tr("Confirmado · Revisión ", "Confirmed · Revision ") + response.result.revision);
+      item.append(link, ", " + tr("Confirmado. Revisión ", "Confirmed. Revision ") + response.result.revision);
       if (reserve) {
         const number = new Intl.NumberFormat(lang);
         const amounts = (response.details?.lines || []).filter(line => line.reserved > 0)
