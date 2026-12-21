@@ -4,13 +4,15 @@ from fastapi.responses import FileResponse, Response
 import json
 from typing import Literal
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 from pathlib import Path
-from . import atlas, family_related, handoffs, knowledge, lots, orders, service, workshop
+from . import atlas, family_materials, family_related, fit, handoffs, knowledge, lots, orders, service, workshop
 from .models import CompareRequest, DuplicateJobs, ExportRequest, FamilyRef, ImportOrders, InventoryReservation, LotComparison, LotDraft, LotRepeat, PartsDelivery, PreparationLot, Problem, PurchaseTracking, RecordReference, SharedWorkshop, SharedWorkshopPurchase, SharedWorkshopVariant, SolveRequest
 from .solver import VerificationError
 from .configurator.api import router as configurator_router
 from .hoard_link.copilot import install_copilot
-from .hoard_link import fam_open, family
+from .hoard_link import fam_gestures, fam_open, fam_proposals, family
+from .plan_proposals import proposals
 from .agent_bridge import router as agent_router
 
 app = FastAPI(title="Dantzig's Hoard")
@@ -25,6 +27,9 @@ install_copilot(app, "dantzig", DATA_DIR, app_name="Dantzig's Hoard")
 family.configure("dantzig", DATA_DIR)   # who asks the hub (the related panel relays through this app's token)
 fam_open.install_fastapi(app)
 family_related.install(app)
+family_materials.install(app)
+fam_proposals.install_fastapi(app, proposals)
+fam_gestures.install_fastapi(app, root=Path(__file__).parent)
 
 
 @app.get("/")
@@ -213,6 +218,48 @@ def duplicate_jobs(request: DuplicateJobs):
 @app.post("/api/problems")
 def save(problem: Problem):
     return service.save_problem(problem.model_dump())
+
+
+@app.put("/api/problems/{key}")
+def update_problem(key: str, problem: Problem):
+    try:
+        return service.update_problem(key, problem.model_dump())
+    except KeyError:
+        raise HTTPException(404, "Este plan ya no está")
+
+
+@app.get("/api/problems/{key}/revisions")
+def plan_revisions(key: str):
+    try:
+        return service.plan_revisions(key)
+    except KeyError:
+        raise HTTPException(404, "Este plan ya no está")
+
+
+@app.post("/api/problems/{key}/revisions/{n}/restore")
+def restore_plan(key: str, n: int):
+    try:
+        return service.restore_plan(key, n)
+    except KeyError:
+        raise HTTPException(404, "Esa versión ya no está")
+
+
+class FitTasks(BaseModel):
+    tasks: list | dict | str
+    name: str | None = None
+    hours_per_day: float = 3
+    start: str | None = None
+    days: list[int] | None = None
+    day_start: str = "09:00"
+    source_uri: str | None = None
+
+
+@app.post("/api/fit")
+def fit_tasks(request: FitTasks):
+    try:
+        return fit.plan_tasks(**request.model_dump())
+    except ValueError as error:
+        raise HTTPException(422, str(error))
 
 
 @app.post("/api/validate")

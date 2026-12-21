@@ -65,6 +65,44 @@ def import_csv(text: str, name: str = "Pedidos") -> dict:
     return Problem(name=name or "Pedidos", unit=unit or "min", resources=list(resources), jobs=list(jobs.values())).model_dump()
 
 
+def import_table(text: str, name: str = "Pedidos") -> dict:
+    """An order sheet, or any table with a task name and a length or a date: then one person does them all."""
+    header = text.lstrip("\ufeff\r\n").partition("\n")[0]
+    try:
+        dialect = csv.Sniffer().sniff(header, delimiters=",;\t")
+    except csv.Error:
+        raise ValueError("La tabla necesita una columna con el nombre de cada tarea y otra con su duración o su fecha.") from None
+    fields = {_header(field) for field in next(csv.reader([header], dialect), [])}
+    if {"job", "resource"} <= fields and ("duration" in fields or {"start", "end"} <= fields):
+        return import_csv(text, name)
+    from datetime import datetime
+    from . import fit
+    today = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+    rows = list(csv.DictReader(io.StringIO(text.lstrip("\ufeff\r\n"), newline=""), dialect=dialect))
+    tasks = fit.normalise(rows, today.date(), 60)
+    if not tasks:
+        raise ValueError("La tabla necesita una columna con el nombre de cada tarea: «tarea», «título» o «name».")
+    people = list(dict.fromkeys(task["who"] or "Yo" for task in tasks))
+    minutes = lambda moment: max(0, int((moment - today).total_seconds() // 60)) if moment else None
+    names = {task["title"] for task in tasks}
+    return Problem(name=name or "Tareas", unit="minutos", resources=people, calendar={"start": today.isoformat()}, jobs=[
+        {"id": task["title"], "durations": {task["who"] or "Yo": max(1, round(task["minutes"]))}, "due": minutes(task["due"]),
+         "release": minutes(task["start"]) or 0, "after": [item for item in task["after"] if item in names and item != task["title"]]}
+        for task in tasks]).model_dump()
+
+
+def export_csv(problem: dict) -> str:
+    """The plan as an order sheet that :func:`import_csv` reads back."""
+    columns = ["job", "resource", "duration", "unit", "release", "due", "deadline", "weight", "family", "after", "fixed_resource", "fixed_start"]
+    buffer = io.StringIO(newline="")
+    writer = csv.DictWriter(buffer, fieldnames=columns, extrasaction="ignore")
+    writer.writeheader()
+    for job in problem["jobs"]:
+        for resource, duration in job["durations"].items() or [("", "")]:
+            writer.writerow({**job, "job": job["id"], "resource": resource, "duration": duration, "unit": problem["unit"], "after": "|".join(job["after"])})
+    return buffer.getvalue()
+
+
 def distinct_jobs(jobs: list[dict], occupied: set[str]) -> list[dict]:
     """Assign unused IDs and remap dependencies within the incoming group."""
     reserved = occupied | {job["id"] for job in jobs}

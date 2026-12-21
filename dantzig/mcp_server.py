@@ -4,7 +4,7 @@ from typing import Literal
 from mcp.server.mcpserver import MCPServer
 from mcp_types import ToolAnnotations
 from pydantic import NaiveDatetime
-from . import atlas, handoffs, knowledge, lots, orders, service, workshop
+from . import atlas, fit, handoffs, knowledge, lots, orders, service, workshop
 from .hoard_link import family
 from .models import (
     FamilyRef, LotComparison, LotDraft, LotRepeat, Nonnegative, PartsDelivery, PartsPayload,
@@ -50,6 +50,43 @@ def dantzig_save_problem(problem: dict) -> dict:
 def dantzig_solve(problem: dict, seconds: float = 10) -> dict:
     """Schedule alternative resources, release dates, deadlines, precedence, family changes and one-off and recurring resource closures. Unavailable periods are half-open, jobs cannot cross them. Returns optimal/feasible/infeasible/unknown and persists the exact input with its result."""
     return service.solve_problem(problem, seconds)
+
+
+@mcp.tool()
+def dantzig_edit_plan(plan_id: str, changes: dict | None = None, jobs: list[dict] | None = None, remove_jobs: list[str] | None = None) -> dict:
+    """Change a saved plan in place: changes = fields of the plan (name, resources, unavailability, objective…); jobs = [{id, durations, due, after, …}] with only the fields that change, new ids are added; remove_jobs = ids. The earlier version is kept (dantzig_plan_revisions). In a proposal, each field is a change the person keeps or discards."""
+    return service.edit_plan(plan_id, changes, jobs, remove_jobs)
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
+def dantzig_plan_revisions(plan_id: str) -> list[dict]:
+    """Earlier versions of a saved plan, newest first."""
+    return service.plan_revisions(plan_id)
+
+
+@mcp.tool()
+def dantzig_restore_plan(plan_id: str, n: int) -> dict:
+    """Go back to an earlier version of a plan (n from dantzig_plan_revisions). The one there is now is kept too."""
+    return service.restore_plan(plan_id, n)
+
+
+@mcp.tool()
+def dantzig_solve_plan(plan_id: str, seconds: float = 10) -> dict:
+    """Calculate a saved plan as it is now and save the run."""
+    return service.solve_plan(plan_id, seconds)
+
+
+@mcp.tool()
+def dantzig_plan_from_table(text: str, name: str = "Pedidos") -> dict:
+    """Save a plan from a CSV table. With job/resource/duration columns it is a workshop plan; with a task name and hours, minutes or a due date, a list of tasks for one person."""
+    return service.save_problem(orders.import_table(text, name))
+
+
+@mcp.tool()
+def dantzig_fit_tasks(tasks: list | dict | str, name: str | None = None, hours_per_day: float = 3, start: str | None = None,
+                      days: list[int] | None = None, day_start: str = "09:00", source_uri: str | None = None) -> dict:
+    """Say whether some tasks can be done before their dates, and in which order (¿llego a tiempo?). tasks: [{title, hours or minutes, due (ISO date), after, who}] or a text list ("- Informe (3 h) para 24/12"). hours_per_day: the time there is each day; days: 0 is Monday. Saves the dated plan and answers yes or no in one sentence, with what is late and by how much."""
+    return fit.plan_tasks(tasks, name, hours_per_day, start, days, day_start, source_uri)
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))

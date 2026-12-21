@@ -10,11 +10,20 @@ Local workshop planner and constraint-based catalog configurator.
 
 Dantzig's Hoard uses the in-process CP-SAT solver from OR-Tools. Its two modules share a SQLite store and are available through HTTP and MCP. The **planner** schedules jobs on alternative resources. The **configurator** selects catalog components subject to compatibility rules.
 
-The planner checks every returned schedule independently of the solver. Saved problems are immutable. Saving a variant creates a new ID, and each run stores the normalized problem it solved. The planner and configurator calculate results without a language model.
+The planner checks every returned schedule independently of the solver. A saved plan changes in place and keeps its earlier versions; each run stores the problem it solved and never changes. The planner and configurator calculate results without a language model.
 
 ## Features
 
+**Will I make it?**
+
+- `dantzig_fit_tasks` (in the app, New plan, From a list of tasks) takes tasks with a length and a date, as JSON or written by hand (`- Script (2 h) by Friday`), and the hours there are each day. It spreads long work over several days, orders it and answers in one sentence: whether everything fits and when it ends, or what is late, by how much and how many hours are missing. The plan is saved with its dates and exports as an ICS calendar.
+- In any app of the family, the question appears next to a thing that has tasks or deadlines.
+
 **Planner** (`/`)
+
+- A run shows the order drawn by resource, with readable lengths (10 h 35 min) or dates when the plan has opening hours. Pointing at a job keeps lit what it waits for and what waits for it. Hours when everything is closed take no room.
+- Save writes over the same plan and keeps the earlier version (`GET /api/problems/{id}/revisions`, Earlier versions). Save as new creates another.
+- An agent can propose changes to a plan: each length, date or job shows in its cell and is kept or discarded on its own.
 
 - Open a saved run and select **Use as baseline**. Open a second run and select **Compare with baseline**. **Jobs finishing later** links both positions and shows closures, direct changes and waits for predecessors or a shared resource. The analysis applies to the recorded sequence and flags unexplained waits. Timing comparisons require verified feasible plans with matching units.
 - Assigns each job to exactly one compatible resource, without interruption, using integer times. Supports precedence, release times, due dates with weighted tardiness, hard deadlines, and minimum gaps between successive jobs from different families on the same resource.
@@ -26,6 +35,8 @@ The planner checks every returned schedule independently of the solver. Saved pr
 - Imports a problem or the problem from a single run. Exports the current problem, a single run, or compared runs as JSON. `POST /api/exports` saves the document and returns a download link.
 
 **Configurator** (`/configurator`)
+
+- Options shows every option of every position with its price, which still fit and which do not. Press one to choose it.
 
 - In the configurator, search the positions by name or select Pending only. Changing the filters preserves existing selections.
 - In a saved configuration, Compare materials shows the options, quantities and costs that differ from another configuration. It shows both totals and the difference when the currencies match.
@@ -91,7 +102,9 @@ On a lot with a project, Inventory and purchasing finds rooms or containers by n
 
 Incoming family lots appear as saved plans with their parts, units, requested date, and project. Save lot draft keeps the jobs, resources, and availability assumptions while you prepare the plan. Reopen the original address to resume the draft, even if some durations are still missing. Repeat lot uses the saved operations for another batch with its own quantity, requested date, inventory, and purchases. Open latest comparison jumps to the last saved result for that batch. The result links back to the batch. In Saved documents, Only received lots lists the original records by requested date. Schedule several lots builds a queue on shared resources and compares each finish with its independent run. Add another lot extends the queue. The picker previews the chosen preparation, batch quantity, requested date, missing durations and record link. The saved preparations use a common time zero. The result keeps material shortages, arrivals and links to the source lots. Recalculate from source lots uses the same queue and start time, reads current preparations and confirmed deliveries, and compares each new finish with the reference. Complete inventory reservation finds a location, reserves quantities still unreserved in Home Hoard, and shows the amounts and reservation link. Track outstanding purchases checks coverage, sends the uncovered amounts to Hermes and links to the confirmed tracking record. Simulate a resource closure saves a variant and shows how each lot’s finish changes from the reference run. An optional cutoff preserves the resource and start time of orders already underway. Open latest shared schedule goes back to the saved result from any participating lot. Check confirmed reservations and receipts brings reserved and received quantities into the run and shows the amounts, sources and unread shipments. A workshop start adds local finish times and shows whether each run meets its requested day. Final orders with no due time use the end of that day as their target. The summary searches lot names and combines the search with filters for shortages, late finishes and delays from the reference run. It also opens each lot’s finishing order in the schedule. Each shared assignment opens the exact order in its original lot. Download the dated schedule as an ICS file or save a calendar in each Atlas project with its orders, resources and source links. Save CSV per project registers that project’s assignments with time intervals, available dates and order addresses. Link schedule in source projects saves the result address in the source lots’ Atlas projects and provides links to the confirmed projects.
 
-**Family addresses.** Search across the family (Ctrl+K) queries central memory from the planner and configurator. Results link to their exact records, and Atlas CSVs can be imported from the list. In the Atlas file picker, Add orders to draft preserves existing jobs, resources and calendar. It matches resources by name, distinguishes repeated job IDs and keeps the source links. CSV values are added in draft units, and a message flags any difference in the import unit. Addresses for saved problems, calculations, comparisons, catalogs, configurations and exports open the exact record. Open a saved item to copy its address or browse related items across the family. Related searches use the saved title across all spheres and show the project or sphere of each result. From the record you can check and publish its reference in central memory. Start a draft from an Atlas project, choose a registered CSV from an Atlas project or import it by address, or link a saved record to an existing or newly created project.
+**Materials and gestures.** Plans, schedules, bills of materials, catalogues and comparisons are things of the family: Space looks at one, Ctrl K does something with what is selected, and they can be dragged to another app. A plan exports as a CSV that can be imported back; a schedule, as CSV, ICS or a drawing. The app takes CSV tables of orders or of tasks (`x-family.materials`).
+
+**Family addresses.** Search in memory queries central memory from the planner and configurator. Results link to their exact records, and Atlas CSVs can be imported from the list. In the Atlas file picker, Add orders to draft preserves existing jobs, resources and calendar. It matches resources by name, distinguishes repeated job IDs and keeps the source links. CSV values are added in draft units, and a message flags any difference in the import unit. Addresses for saved problems, calculations, comparisons, catalogs, configurations and exports open the exact record. Open a saved item to copy its address or browse related items across the family. Related searches use the saved title across all spheres and show the project or sphere of each result. From the record you can check and publish its reference in central memory. Start a draft from an Atlas project, choose a registered CSV from an Atlas project or import it by address, or link a saved record to an existing or newly created project.
 
 Use Saved references to attach a family address to a record, or select Link to record from a search result. The saved reference keeps its locator. You can reopen or remove it from the record.
 
@@ -104,6 +117,7 @@ The MCP stdio entry point is `python -m dantzig.mcp_server`. Discovery of its na
 | Group | Tools |
 | --- | --- |
 | Planning, read-only hints for Plan mode | `dantzig_example`, `dantzig_validate` |
+| Plans and tasks | `dantzig_fit_tasks`, `dantzig_plan_from_table`, `dantzig_edit_plan`, `dantzig_solve_plan`, `dantzig_plan_revisions`, `dantzig_restore_plan` |
 | Planning, calculation and records | `dantzig_solve`, `dantzig_save_problem`, `dantzig_export`, `dantzig_records`, `dantzig_record` |
 | Configuration, catalogs | `dantzig_config_examples`, `dantzig_config_example`, `dantzig_config_save_catalog`, `dantzig_config_catalogs` |
 | Configuration, calculation | `dantzig_config_propagate`, `dantzig_config_complete`, `dantzig_config_repair`, `dantzig_config_explain`, `dantzig_config_verify` |
@@ -118,6 +132,8 @@ The planner displays the result first when opening a saved calculation and filte
 | --- | --- |
 | `dantzig/solver.py`, `dantzig/models.py`, `dantzig/service.py` | Planner model, schemas, and service |
 | `dantzig/app.py`, `dantzig/static/` | HTTP app and planner interface |
+| `dantzig/fit.py` | Loose tasks into a dated plan, and the answer in one sentence |
+| `dantzig/family_materials.py`, `plan_proposals.py` | Things and materials for the family; changes proposed to a plan |
 | `dantzig/configurator/` | Configurator catalog, rules, solver, verification, API, MCP tools, and interface |
 | `dantzig/mcp_server.py` | MCP server |
 | `dantzig/hoard_link/` | Shared Hoard family code |

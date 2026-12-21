@@ -9,6 +9,7 @@ import unicodedata
 import uuid
 from collections import defaultdict
 from contextlib import contextmanager
+from contextvars import ContextVar
 from urllib.parse import quote
 from .models import Problem, SolveRequest, ExportRequest
 from .solver import schedule_summary, solve
@@ -30,8 +31,15 @@ def data_dir():
     return Path(os.environ.get("DANTZIG_DATA", Path(__file__).resolve().parents[1] / "data"))
 
 
+_shared = ContextVar("dantzig_shared_connection", default=None)
+
+
 @contextmanager
 def connect(timeout=30):
+    shared = _shared.get()
+    if shared is not None:
+        yield shared
+        return
     root = data_dir()
     root.mkdir(parents=True, exist_ok=True)
     db = sqlite3.connect(root / "dantzig.db", timeout=timeout)
@@ -40,6 +48,28 @@ def connect(timeout=30):
             db.execute("CREATE TABLE IF NOT EXISTS records (id TEXT PRIMARY KEY, kind TEXT NOT NULL, body TEXT NOT NULL, created TEXT DEFAULT CURRENT_TIMESTAMP)")
             yield db
     finally:
+        db.close()
+
+
+@contextmanager
+def sandbox():
+    """One transaction that every call to :func:`connect` joins; an exception undoes all of it."""
+    with connect() as ready:
+        ready.execute("SELECT 1 FROM records LIMIT 1")
+    db = sqlite3.connect(data_dir() / "dantzig.db", timeout=30, check_same_thread=False, isolation_level=None)
+    token = None
+    try:
+        db.execute("BEGIN IMMEDIATE")
+        token = _shared.set(db)
+        yield db
+        db.execute("COMMIT")
+    except BaseException:
+        if db.in_transaction:
+            db.execute("ROLLBACK")
+        raise
+    finally:
+        if token is not None:
+            _shared.reset(token)
         db.close()
 
 
@@ -162,6 +192,70 @@ def catalog(kind=None, query=None, received_lots=False):
 
 def save_problem(problem: dict):
     return save("problem", Problem.model_validate(problem).model_dump())
+
+
+REVISIONS = """CREATE TABLE IF NOT EXISTS plan_revisions (
+    record_id TEXT NOT NULL, n INTEGER NOT NULL, body TEXT NOT NULL, saved TEXT DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (record_id, n)
+)"""
+
+
+def plan_body(key: str) -> dict:
+    """The saved problem itself, without the fields that identify the record."""
+    record = load(key)
+    if record["kind"] != "problem":
+        raise KeyError(key)
+    return {name: value for name, value in record.items() if name not in ("id", "kind", "uri")}
+
+
+def update_problem(key: str, problem: dict) -> dict:
+    """Change a saved plan in place. The earlier version stays in ``plan_revisions``; runs keep their own input."""
+    before = plan_body(key)
+    clean = Problem.model_validate(problem, context={"editable_lot": True}).model_dump()
+    if clean != Problem.model_validate(before, context={"editable_lot": True}).model_dump():
+        with connect() as db:
+            db.execute(REVISIONS)
+            number = db.execute("SELECT COALESCE(MAX(n), 0) + 1 FROM plan_revisions WHERE record_id=?", (key,)).fetchone()[0]
+            db.execute("INSERT INTO plan_revisions(record_id, n, body) VALUES(?,?,?)", (key, number, json.dumps(before, ensure_ascii=False)))
+            db.execute("UPDATE records SET body=? WHERE id=?", (json.dumps(clean, ensure_ascii=False), key))
+    return {**clean, "id": key, "uri": record_uri("problem", key)}
+
+
+def edit_plan(key: str, changes: dict | None = None, jobs: list[dict] | None = None, remove_jobs: list[str] | None = None) -> dict:
+    """Apply fields of the plan, jobs by id (new ids are added) and removals to a saved plan."""
+    draft = plan_body(key)
+    draft.update({name: value for name, value in (changes or {}).items() if name != "jobs"})
+    gone = set(remove_jobs or [])
+    current = {job["id"]: dict(job) for job in draft["jobs"] if job["id"] not in gone}
+    for job in current.values():
+        job["after"] = [parent for parent in job.get("after", []) if parent not in gone]
+    for job in jobs or []:
+        if not job.get("id"):
+            raise ValueError("Cada pedido necesita su identificador en «id».")
+        current[job["id"]] = {**current.get(job["id"], {}), **job}
+    return update_problem(key, {**draft, "jobs": list(current.values())})
+
+
+def plan_revisions(key: str) -> list[dict]:
+    plan_body(key)
+    with connect() as db:
+        db.execute(REVISIONS)
+        rows = db.execute("SELECT n, saved, json_array_length(body, '$.jobs') FROM plan_revisions WHERE record_id=? ORDER BY n DESC", (key,)).fetchall()
+    return [{"n": n, "saved": saved, "jobs": jobs} for n, saved, jobs in rows]
+
+
+def restore_plan(key: str, n: int) -> dict:
+    with connect() as db:
+        db.execute(REVISIONS)
+        row = db.execute("SELECT body FROM plan_revisions WHERE record_id=? AND n=?", (key, n)).fetchone()
+    if row is None:
+        raise KeyError(key)
+    return update_problem(key, json.loads(row[0]))
+
+
+def solve_plan(key: str, seconds: float = 10) -> dict:
+    """Calculate a saved plan as it is now; the run remembers which plan it came from."""
+    return save("run", {**run_problem(plan_body(key), seconds), "plan_uri": record_uri("problem", key)})
 
 
 def export_document(document: dict | list[dict], kind: str = "problem"):

@@ -2,6 +2,12 @@
 
 Motor de planificación con editor, resolución lexicográfica en dos etapas, calendarios de indisponibilidad y tema oscuro común. Configurador finito con completado, reparación mínima y lista de materiales. Estado exacto de aprobación e integración de1938/1941/1942/1980 en el Ágora del espacio dantzig; una prueba positiva no equivale a un voto de revisión.
 
+¿Llego a tiempo?: `dantzig_fit_tasks` ordena tareas con duración y fecha en las horas que hay al día y contesta sí o no en una frase, con lo que se pasa y las horas que faltan. Acepta JSON o una lista escrita. Es lo que se usa para «¿me da tiempo?».
+
+Planes: `dantzig_edit_plan` cambia un plan guardado en su sitio y conserva la versión anterior; en propuesta, cada campo es un cambio que se conserva o se descarta. `dantzig_solve_plan` calcula un plan guardado. `dantzig_plan_from_table` crea un plan desde un CSV de pedidos o de tareas.
+
+Familia: cosas, vista previa y exportación en `/api/family/things`, `/api/family/things/preview` y `/api/family/material`; propuestas en `/api/family/proposals`.
+
 MCP: `dantzig_example` y `dantzig_validate` declaran lectura pura para su descubrimiento en modo Plan. No crean datos. Guardar, resolver y exportar siguen siendo operaciones persistentes; no se marcan como lectura.
 
 Siete herramientas nativas de planificación: dantzig_validate, dantzig_export, dantzig_example, dantzig_save_problem, dantzig_solve, dantzig_records, dantzig_record. Comparten servicio con HTTP. Descubrimiento/validación no inician HTTP ni abren datos. Sin Sparks ni GPU para calcular.

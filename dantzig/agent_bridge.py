@@ -12,7 +12,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from . import service
+from . import plan_proposals, service
 from .hoard_link.agentkit import UnknownTool, make_agent_router
 from .hoard_link.tokens import read_or_create_token
 
@@ -63,5 +63,6 @@ def token() -> str:
     return read_or_create_token(Path(service.data_dir()) / "mcp-token")
 
 
+plan_proposals.wire(call_tool)
 router = make_agent_router(tools_fn=tool_catalog, call_fn=call_tool, token_fn=token, instructions=INSTRUCTIONS,
-                           app_name="dantzig", data_dir=lambda: str(service.data_dir()))
+                           app_name="dantzig", data_dir=lambda: str(service.data_dir()), proposals=plan_proposals.proposals)

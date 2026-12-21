@@ -1,5 +1,6 @@
 import { enhance } from "/api/family/uri-links.js";
 import "/api/family/related.js";
+import { reveal } from "./shell.js";
 
 const requested = new URLSearchParams(location.search).get("lang");
 export const lang = /^en(?:-|$)/i.test(requested || "") ? "en" : "es";
@@ -33,6 +34,7 @@ export function localize() {
     for (const element of document.querySelectorAll("[data-en-label]")) {
       element.setAttribute("aria-label", element.dataset.enLabel);
     }
+    for (const element of document.querySelectorAll("[data-en-placeholder]")) element.placeholder = element.dataset.enPlaceholder;
     for (const link of document.querySelectorAll("[data-app-page]")) {
       const url = new URL(link.href);
       url.searchParams.set("lang", lang);
@@ -56,6 +58,7 @@ export function localize() {
 const arrivalTimers = new WeakMap();
 
 export function moveTo(target) {
+  reveal(target);
   const smooth = !matchMedia("(prefers-reduced-motion: reduce)").matches;
   target.scrollIntoView({ block: "center", behavior: smooth ? "smooth" : "instant" });
   target.focus({ preventScroll: true });
@@ -221,7 +224,7 @@ export function familySearch() {
           ? item.uri + "#" + encodeURIComponent(item.locator)
           : item.uri;
         link.textContent = item.title;
-        row.append(link, document.createTextNode(" · " + item.app));
+        row.append(link, document.createTextNode(", " + item.app));
         if (item.snippet) {
           const snippet = document.createElement("p");
           snippet.textContent = item.snippet;
@@ -267,13 +270,9 @@ export function familySearch() {
     void search();
   };
   more.onclick = () => void search(nextOffset);
-  document.addEventListener("keydown", event => {
-    if (!event.defaultPrevented && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
-      event.preventDefault();
-      panel.open = true;
-      field.focus();
-    }
-  });
+  // Ctrl K is the family's palette; the words typed there reach this search too.
+  window.hoardGestures = Object.assign(window.hoardGestures || {}, { ctrlK: true });
+
 }
 
 export function recordActions() {
