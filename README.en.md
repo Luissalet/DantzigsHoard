@@ -55,10 +55,24 @@ The planner checks every returned schedule independently of the solver. A saved 
 
 Requires Python 3.11 or later.
 
+Windows:
+
 ```powershell
+git clone https://github.com/Luissalet/DantzigsHoard.git
+cd DantzigsHoard
 python -m venv .venv
-.venv\Scripts\pip install -e .
-.venv\Scripts\python -m dantzig          # http://127.0.0.1:5241/
+.venv\Scripts\python -m pip install -e .
+.venv\Scripts\python -m dantzig   # http://127.0.0.1:5241
+```
+
+Linux and macOS:
+
+```sh
+git clone https://github.com/Luissalet/DantzigsHoard.git
+cd DantzigsHoard
+python3 -m venv .venv
+.venv/bin/python -m pip install -e .
+.venv/bin/python -m dantzig   # http://127.0.0.1:5241
 ```
 
 `--port` changes the listening port. `DANTZIG_DATA` changes the folder for the SQLite store and the copilot's data-space ID. In a checkout, the default is `data/` beside the project files, ignored by Git.

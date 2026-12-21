@@ -49,10 +49,24 @@ Cada solución se comprueba fuera del solver. Un plan guardado se cambia en su s
 
 Requiere Python 3.11 o superior.
 
+Windows:
+
 ```powershell
+git clone https://github.com/Luissalet/DantzigsHoard.git
+cd DantzigsHoard
 python -m venv .venv
-.venv\Scripts\pip install -e .
-.venv\Scripts\python -m dantzig          # http://127.0.0.1:5241/
+.venv\Scripts\python -m pip install -e .
+.venv\Scripts\python -m dantzig   # http://127.0.0.1:5241
+```
+
+Linux y macOS:
+
+```sh
+git clone https://github.com/Luissalet/DantzigsHoard.git
+cd DantzigsHoard
+python3 -m venv .venv
+.venv/bin/python -m pip install -e .
+.venv/bin/python -m dantzig   # http://127.0.0.1:5241
 ```
 
 `--port` cambia el puerto. `DANTZIG_DATA` selecciona otra carpeta de datos; por defecto se usa `data/`, ignorada por Git.
