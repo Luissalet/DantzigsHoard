@@ -18,7 +18,7 @@ Verificación del conjunto con calendarios y anotaciones:118pruebas positivas en
 
 Registro nativo comprobado: Hub puerto5241, conector Faustus53af00d1 y servidorMCPc00af948,16herramientas conectadas desde la instalación permanente. Un turno real del modelo global deepseek-v4.1-flash leyó y validó el ejemplo mediante dos llamadas MCP, con entrada y resultado coincidentes;37,34s y3rondas, sin herramientas persistentes. Es un caso de integración, no una evaluación de competencia general. Evidencia DANTZIG-MODELO-HERRAMIENTAS-QA.json en Research.
 
-Coordinación: dantzig1938 y1939, programa ecosystem1937. Investigación: E:/Development/IA/Research/Hangar-2026-11-02.
+
 
 Los pedidos admiten `fixed_resource`, `fixed_start` o ambos. La validación y el cálculo por API y MCP aceptan los mismos campos que la importación JSON del planificador. Las asignaciones fijadas se conservan al recolocar los demás pedidos y el verificador comprueba ambos valores en el resultado.
 

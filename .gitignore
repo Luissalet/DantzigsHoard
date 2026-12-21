@@ -14,3 +14,14 @@ PENDIENTES.md
 .codex/
 .playwright-mcp/
 .hoard-integration.json
+
+# Local notes, run output and databases: never published
+.env
+*.log
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+.agora/
+node_modules/
