@@ -8,7 +8,7 @@
 .app-nav a:hover { color: var(--hoard-tinta); }
 .app-nav a[aria-current] { color: var(--hoard-tinta); }
 .app-nav a[aria-current]::after { content: ""; position: absolute; inset: auto 10px 0; height: 2px; background: var(--hoard-tinta); }
-.h-app > .h-lateral { flex-direction: column; gap: 8px; overflow: hidden; padding: 10px 8px 0; }
+.h-app > .h-lateral { flex-direction: column; gap: 8px; overflow: visible; z-index: 5; padding: 10px 8px 0; }
 @media (min-width: 761px) { .h-app > .h-lateral { display: flex; } }
 .side-top { display: flex; justify-content: space-between; }
 .new-plan { width: 330px; color: var(--hoard-tinta-2); }

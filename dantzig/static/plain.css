@@ -50,7 +50,7 @@
 
 /* «+», «…»: a menu that hangs from its key */
 :where(.h) .hang { position: relative; }
-:where(.h) .hang > .h-suelto { position: absolute; z-index: 40; top: calc(100% + 6px); left: 0; min-width: 280px; padding: 6px; border-radius: var(--hoard-r3); }
+:where(.h) .hang > .h-suelto { position: absolute; z-index: 40; top: calc(100% + 6px); left: 0; min-width: 280px; padding: 6px; border-radius: var(--hoard-r3); background: var(--hoard-alza); }
 :where(.h) .hang.to-right > .h-suelto { left: auto; right: 0; }
 @media (pointer: coarse), (max-width: 760px) {
   :where(.h) summary:not(.key) { min-height: 40px; display: flex; align-items: center; }
@@ -59,3 +59,4 @@
 }
 :where(.h) :where(h1, h2, h3, [role=region])[tabindex="-1"]:focus-visible { outline: none; }
 :where(.h) :where(a.h-fila) { text-decoration: none; }
+:where(.h) :where(b, strong) { font-weight: 600; }
