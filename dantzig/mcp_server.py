@@ -428,5 +428,23 @@ except Exception:  # noqa: BLE001 - the bridge works without them
     pass
 
 
+def application():
+    """The app's own route by itself, for the calls that arrive while it is closed. Making it writes nothing."""
+    from fastapi import FastAPI
+
+    from dantzig.agent_bridge import router
+    app = FastAPI()
+    app.include_router(router)
+    return app
+
+
+def main() -> None:
+    """Serve over stdio through the app's own route: in the running app when it is open, here when it is closed. Either way what
+    an agent does is in the history of the app, can be undone, and an agent that only proposes leaves a proposal."""
+    from dantzig.hoard_link.bridge import CatalogBridge
+    CatalogBridge(app="dantzig", service="dantzig-hoard", package="dantzig", default_port=5241, title="Dantzig's Hoard", root=__file__,
+                  token_file=service.data_dir() / "mcp-token", default_timeout=3600, local=application).run_bridge()
+
+
 if __name__ == "__main__":
-    mcp.run(transport="stdio")
+    main()

@@ -35,4 +35,5 @@ async def test_pure_tools_are_readonly_but_persisting_tools_are_not(tmp_path):
             assert not result.is_error
             validated = json.loads(next(block.text for block in result.content if block.type == 'text'))
             assert validated['name'] == problem['name']
-    assert not data.exists(), 'Pure example/validation unexpectedly created application data'
+    kept = [f.name for f in data.glob('*') if not f.name.startswith('mcp-token')]      # the name the app gives the Hub is no data
+    assert not kept, 'Pure example/validation unexpectedly created application data'
