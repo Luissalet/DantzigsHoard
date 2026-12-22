@@ -106,8 +106,9 @@ def gantt(run, width=1200) -> str:
                 continue
             size = max(2, (row["end"] - row["start"]) * scale - 2)
             late = due.get(row["job"]) is not None and row["end"] > due[row["job"]]
+            edge = ' stroke="#e0705f" stroke-width="2"' if late else ""
             label = escape(row["job"][:max(0, int(size / 8.2))])
-            out.append(f'<rect x="{left + row["start"] * scale:.1f}" y="{y + 7}" width="{size:.1f}" height="{lane - 15}" rx="3" fill="oklch(.5 .06 {family[row["job"]]})"{" stroke=\"#e0705f\" stroke-width=\"2\"" if late else ""}/>'
+            out.append(f'<rect x="{left + row["start"] * scale:.1f}" y="{y + 7}" width="{size:.1f}" height="{lane - 15}" rx="3" fill="oklch(.5 .06 {family[row["job"]]})"{edge}/>'
                        f'<text x="{left + row["start"] * scale + 7:.1f}" y="{y + 28}" fill="#f2f1ee">{label}</text>')
     return "".join(out) + "</svg>"
 
