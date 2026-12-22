@@ -5,13 +5,15 @@ shared people and tools have a whole capacity. A changeover is a minimum elapsed
 gap, or an operation that occupies the resource and its people when the problem
 says so (``setup_occupies``).
 """
-from ortools.sat.python import cp_model
 from time import perf_counter
 from math import floor, isfinite, nextafter, inf
 from datetime import date, datetime, timedelta
 
 from .calendars import capacity_reductions, change_time, merge, opening_hours, shift_bounds, weekly_closures
+from .lazy import lazy
 from .models import UNIT_SECONDS, Problem
+
+cp_model = lazy("ortools.sat.python.cp_model")          # brings pandas: half of what the app took to start
 
 
 class VerificationError(RuntimeError):

@@ -14,19 +14,16 @@ from math import lcm
 from time import monotonic
 from typing import Any, Iterable
 
-from ortools.sat.python import cp_model
-
+from ..lazy import lazy
 from .catalog import NONE, Catalog, CatalogError, to_fraction
 from .rules import Assignment, compare_pair, selector_values, violations
 
+cp_model = lazy("ortools.sat.python.cp_model")
 DEFAULT_TIME_LIMIT = 10.0
-_STATUS = {
-    cp_model.OPTIMAL: "optimal",
-    cp_model.FEASIBLE: "feasible",
-    cp_model.INFEASIBLE: "infeasible",
-    cp_model.UNKNOWN: "inconclusive",
-    cp_model.MODEL_INVALID: "inconclusive",
-}
+
+
+def _status(code: Any) -> str:
+    return {cp_model.OPTIMAL: "optimal", cp_model.FEASIBLE: "feasible", cp_model.INFEASIBLE: "infeasible"}.get(code, "inconclusive")
 
 
 def _scale(values: Iterable[Fraction]) -> int:
@@ -286,7 +283,7 @@ def check(cat: Catalog, selections: dict[str, Any] | None = None, *, time_limit:
     model = ConfigModel(cat, time_limit)
     lits = [model.selection_literal(k, v) for k, v in sel.items()]
     s, st = model.solve(lits + _all_guards(model))
-    status = _STATUS[st]
+    status = _status(st)
     out: dict[str, Any] = {"status": "feasible" if status in ("optimal", "feasible") else status, "selections": sel}
     if status in ("optimal", "feasible"):
         asg = model.assignment(s)
