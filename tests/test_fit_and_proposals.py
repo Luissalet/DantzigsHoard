@@ -74,6 +74,28 @@ def test_a_tool_call_in_a_proposal_is_rehearsed_and_changes_nothing():
     assert kept["ok"] and [job["id"] for job in service.plan_body(plan["id"])["jobs"]] == ["A", "B", "C", "D", "E", "G"]
 
 
+@pytest.mark.parametrize("by_tool", [False, True])
+def test_a_removed_job_comes_back_with_what_waited_for_it(by_tool):
+    from fastapi.testclient import TestClient
+    from dantzig import agent_bridge
+    from dantzig.app import app
+    problem = service.example()
+    problem["jobs"][1]["after"], problem["jobs"][3]["after"] = ["A"], ["A", "C"]
+    plan = service.save_problem(problem)
+    before, store = service.plan_body(plan["id"])["jobs"], plan_proposals.proposals
+    if by_tool:
+        TestClient(app).post("/api/agent/call", headers={"Authorization": f"Bearer {agent_bridge.token()}", "X-Hoard-Mode": "propose", "X-Agent-Session": "s2"},
+                             json={"name": "dantzig_edit_plan", "reason": "Quitar A", "arguments": {"plan_id": plan["id"], "remove_jobs": ["A"]}})
+        pid = store.list(uri=plan["uri"])["proposals"][0]["id"]
+    else:
+        pid = store.open(plan["uri"], "Quitar A", changes=[{"path": "jobs/A", "op": "delete"}])["id"]
+    store.decide(pid, keep="all")
+    now = {job["id"]: job for job in service.plan_body(plan["id"])["jobs"]}
+    assert "A" not in now and (now["B"]["after"], now["D"]["after"]) == ([], ["C"])
+    undone = store.undo(pid)
+    assert undone["conflicts"] == [] and service.plan_body(plan["id"])["jobs"] == before
+
+
 def test_a_removed_job_leaves_no_dangling_dependency():
     problem = service.example()
     problem["jobs"][1]["after"] = ["A"]

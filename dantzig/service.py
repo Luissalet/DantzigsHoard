@@ -244,6 +244,17 @@ def plan_revisions(key: str) -> list[dict]:
     return [{"n": n, "saved": saved, "jobs": jobs} for n, saved, jobs in rows]
 
 
+def last_plan_with(key: str, job_id: str) -> dict | None:
+    """The newest earlier version of a plan that had this job."""
+    with connect() as db:
+        db.execute(REVISIONS)
+        for (body,) in db.execute("SELECT body FROM plan_revisions WHERE record_id=? ORDER BY n DESC", (key,)):
+            plan = json.loads(body)
+            if any(job["id"] == job_id for job in plan["jobs"]):
+                return plan
+    return None
+
+
 def restore_plan(key: str, n: int) -> dict:
     with connect() as db:
         db.execute(REVISIONS)

@@ -33,6 +33,8 @@ def apply(_ctx, ref, value):
         if not missing or len(ref.parts) == 3:
             place = next((index + 1 for index, job in enumerate(rest) if job["id"] == before), 0 if before is None else len(rest))
             rest.insert(place, moved)
+            if len(ref.parts) == 2:
+                _wait_again(service.last_plan_with(ref.id, ref.parts[1]), rest, ref.parts[1])
         else:
             for job in rest:
                 job["after"] = [parent for parent in job["after"] if parent != ref.parts[1]]
@@ -50,6 +52,14 @@ def apply(_ctx, ref, value):
     except ValueError as error:
         errors = getattr(error, "errors", None)
         raise AppError("invalid", errors()[0]["msg"].removeprefix("Value error, ") if errors else str(error)) from None
+
+
+def _wait_again(before, jobs, back):
+    """A job that comes back after being taken out: the ones that waited for it wait for it again."""
+    waited = {job["id"]: job["after"] for job in (before or {}).get("jobs", []) if back in job["after"]}
+    for job in jobs:
+        if job["id"] in waited and back not in job["after"]:
+            job["after"] = [parent for parent in waited[job["id"]] if parent == back or parent in job["after"]] + [parent for parent in job["after"] if parent not in waited[job["id"]]]
 
 
 def label(_doc, path):
