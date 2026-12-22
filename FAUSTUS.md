@@ -18,8 +18,6 @@ Verificación del conjunto con calendarios y anotaciones:118pruebas positivas en
 
 Registro nativo comprobado: Hub puerto5241, conector Faustus53af00d1 y servidorMCPc00af948,16herramientas conectadas desde la instalación permanente. Un turno real del modelo global deepseek-v4.1-flash leyó y validó el ejemplo mediante dos llamadas MCP, con entrada y resultado coincidentes;37,34s y3rondas, sin herramientas persistentes. Es un caso de integración, no una evaluación de competencia general. Evidencia DANTZIG-MODELO-HERRAMIENTAS-QA.json en Research.
 
-
-
 Los pedidos admiten `fixed_resource`, `fixed_start` o ambos. La validación y el cálculo por API y MCP aceptan los mismos campos que la importación JSON del planificador. Las asignaciones fijadas se conservan al recolocar los demás pedidos y el verificador comprueba ambos valores en el resultado.
 
 Los resultados del cálculo incluyen `summary` con entregas en plazo, pedidos con retraso y tiempos de trabajo, disponibilidad y cierre por recurso. Los resultados guardados anteriores se completan al leerlos.
@@ -36,7 +34,7 @@ En las nuevas comparaciones, `schedule_impacts.jobs` detalla los pedidos que ter
 
 `dantzig_atlas_publish_csv` guarda una secuencia o lista de materiales como archivo registrado en el proyecto de Atlas. `dantzig_record_csv` y `GET /api/records/{id}/table.csv` devuelven la secuencia de un cálculo o la lista de materiales de una configuración guardada.
 
-## Configurador (tarea1939)
+## Configurador
 
 Herramientas: `dantzig_config_examples`, `dantzig_config_example`, `dantzig_config_save_catalog`, `dantzig_config_catalogs`, `dantzig_config_propagate`, `dantzig_config_complete`, `dantzig_config_repair`, `dantzig_config_explain`, `dantzig_config_verify`. Aceptan `catalog_id` (guardado o de ejemplo, p. ej. `drive-kit`) o `catalog` en línea y `selections` `{hueco: opción | null}`.
 
@@ -44,17 +42,15 @@ El configurador expone `batch_size` en el campo «Unidades del lote» para una s
 
 Para un encargo de configurador: formular el catálogo como JSON (huecos, opciones con atributos, reglas requires/excludes/compare/sum), guardarlo, usar propagate mientras se elige, complete para cerrar, repair cuando el cliente pide algo imposible y explain para justificarlo. Con catálogos pequeños, verify demuestra el resultado por enumeración. El configurador se abre en `/configurator`.
 
-## Integración de familia1941
+## Integración con la familia
 
-Copiloto común con biblioteca canónica; /api/copilot/info y launcher200, panel abierto enBrave sin invocar modelo. Contexto propio del borrador definido en window.hoardCopilot. No se afirma lectura viva de ese objeto desde el evaluador de navegador. Manifiesto arrancable y puerto adaptable, validado con el parser real delHub. MCPstdio probado con16herramientas desde el cliente nativo McpManager de Faustus en un entorno aislado. Esto no acredita por sí mismo una conexión operativa registrada en el panel.
+La app lleva el copiloto común de la familia (`/api/copilot/info`) y le pasa el borrador abierto como contexto en `window.hoardCopilot`. El Hub la arranca con el manifiesto y puede cambiarle el puerto.
 
-Exportación1942: preparación JSON persistente por API y dantzig_export, descargaHTTP con nombre controlado. API/MCP y selector de importación probados; descarga en disco desde el navegador sin certificar. Consultar README para límites de la verificación. El total de herramientas del candidato es16 (7planificación/exportación y9configurador).
+`dantzig_export` y la API preparan la exportación en JSON, que se descarga con un nombre fijado por la app. El README dice qué límites tiene la verificación.
 
-## Calendarios candidatos1980
+## Calendarios
 
-Campo opcional del problema: `unavailability: {recurso: [{start, end}]}`. Periodos sin disponibilidad semiabiertos, enteros, sin interrupción del trabajo; recursos desconocidos y ventanas inválidas se rechazan explícitamente. Las herramientas validate/solve y la API aceptan el mismo campo. El editor y el contexto del copiloto conservan el calendario, incluido un borrador incompleto. Ejemplo: un trabajo de12unidades y cierre10–20 se planifica20–32.
-
-117pruebas positivas en esta rama, incluidas25de calendarios y24contrastes exhaustivos. MCPstdio/HTTP y Brave probados, móvil390px. No afirmar capacidad integrada: tarea1980 pendiente de revisión propia y de integrar su base1938/1942.
+Campo opcional del problema: `unavailability: {recurso: [{start, end}]}`. Periodos sin disponibilidad semiabiertos, enteros, sin interrupción del trabajo; recursos desconocidos y ventanas inválidas se rechazan explícitamente. Las herramientas validate/solve y la API aceptan el mismo campo. El editor y el contexto del copiloto conservan el calendario, incluido un borrador incompleto. Ejemplo: un trabajo de 12 unidades con un cierre de 10 a 20 se planifica de 20 a 32.
 
 Cada recurso admite cierres puntuales y series finitas en `recurring_unavailability` con `start`, `end`, `every` y `repetitions`. Las ocurrencias se cuentan desde el primer cierre. El editor, la API y MCP comparten el campo. Los resultados incluyen los cierres de la secuencia y descuentan su duración de la capacidad.
 
@@ -90,4 +86,4 @@ Cuando la memoria central no contesta, `GET /api/knowledge/search` y `/api/recor
 
 This app carries procedures from the skill library of the family's workspace for the agents that connect to it: `constraint-scheduling`, `spec-driven-development`, `verification-loop`. They are named in what an agent reads on connecting, read with `skills_list` and `skill_read`, searched and assigned with `skills_library` and `skills_assign`, and offered as prompts. The person chooses them on the skills page (`/api/agent/skills/page`) or in the hub's Skills tab; the `skills` block of `faustus-plugin.json` holds what the app asks for by default.
 
-13-12-2026 (#5060): el proxy del Hub hacia Dantzig devolvía 404 porque la app solo tenía MCP stdio y el Hub habla HTTP (`/api/agent/tools`, `/api/agent/call`). `dantzig/agent_bridge.py` sirve esa ruta común sobre el mismo servidor MCP en proceso (token `data/mcp-token`, diario de agentes en `data/`); el manifiesto pasa a `agent_contract: true`. Comprobado: `tests/test_agent_bridge.py` y, en vivo, `hub_app_tools` lista 73 herramientas y `hub_call_app` ejecuta `dantzig_example` y `family_delivery_get`.
+El Hub llama a las herramientas por HTTP: `dantzig/agent_bridge.py` sirve `/api/agent/tools` y `/api/agent/call` sobre el mismo servidor MCP en proceso, con el token `data/mcp-token` y el diario de agentes en `data/`. El manifiesto lo declara con `agent_contract: true`.
