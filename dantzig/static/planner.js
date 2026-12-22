@@ -1,5 +1,4 @@
 import { arrive, familySearch, lang, linkReadOnly, localize, moveTo, projectFileAction, recordActions, relatedPanel, tr } from "./family-ui.js";
-import { panel, reviewViews, show } from "./shell.js";
 
 localize();
 familySearch();
@@ -20,31 +19,6 @@ const labels = {
   infeasible: tr("Sin plan posible", "No feasible plan"),
   unknown: tr("Búsqueda inconclusa", "Inconclusive search"),
 };
-const UNIT_MINUTES = { min: 1, minuto: 1, minutos: 1, minute: 1, minutes: 1, m: 1, h: 60, hora: 60, horas: 60, hour: 60, hours: 60, d: 1440, dia: 1440, dias: 1440, day: 1440, days: 1440 };
-const minutesOf = unit => UNIT_MINUTES[searchText(String(unit)).trim()];
-// «635 minutos» reads as «10 h 35 min»; units that are not time stay as they are.
-function span(value, unit) {
-  const step = minutesOf(unit);
-  if (value == null) return "—";
-  if (!step || !Number.isFinite(value)) return `${value} ${unit}`;
-  let left = Math.abs(value * step);
-  if (!left) return "0 min";
-  const parts = [];
-  for (const [size, name] of [[1440, "d"], [60, "h"], [1, "min"]]) {
-    const count = size === 1 ? left : Math.floor(left / size);
-    left -= count * size;
-    if (count) parts.push(`${count} ${name}`);
-  }
-  return (value < 0 ? "−" : "") + parts.join(" ");
-}
-// With a calendar, an instant is a date; without one, the time since the start.
-function instant(plan, value, unit = plan.unit) {
-  const step = minutesOf(unit);
-  if (value == null) return "—";
-  if (!plan.calendar?.start || !step) return span(value, unit);
-  return new Intl.DateTimeFormat(lang, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
-    .format(new Date(new Date(plan.calendar.start).getTime() + value * step * 60000));
-}
 let problem,
   epoch = 0,
   runs = [],
@@ -103,8 +77,6 @@ function moveResource(resource, next) {
 function message(text, error = false) {
   $("notice").textContent = text;
   $("notice").className = error ? "error" : "";
-  clearTimeout(message.timer);
-  if (text && !error) message.timer = setTimeout(() => { if ($("notice").textContent === text) $("notice").textContent = ""; }, 7000);
 }
 async function api(path, body) {
   const response = await fetch(path, {
@@ -137,16 +109,11 @@ function stash() {
     );
   }
 }
-// The plan being edited: saving writes over it and keeps the earlier version.
-let editing = null;
 function changed() {
   epoch++;
   runs = [];
   $("results").hidden = true;
-  const plan = editing;
   setRecord(null);
-  editing = plan;
-  showSaving();
   message(tr("Borrador modificado. Calcula para obtener un plan actualizado.", "Draft edited. Calculate to update the plan."));
   stash();
   refreshLotJobReadiness();
@@ -167,7 +134,6 @@ function cellInput(row, value, label, type, update) {
   const td = node("td");
   const input = node("input");
   input.type = type;
-  input.setAttribute("form", "planner");
   input.value = value ?? "";
   input.setAttribute("aria-label", label);
   if (type === "number") {
@@ -198,7 +164,6 @@ function showJobCard(index = jobSelector.selectedIndex) {
   for (const row of rows) row.hidden = jobMode.checked && row.sectionRowIndex !== selected;
 }
 
-jobMode.checked = matchMedia("(max-width: 760px)").matches;
 jobMode.onchange = jobSelector.onchange = () => showJobCard();
 $("job-previous").onclick = () => showJobCard(jobSelector.selectedIndex - 1);
 $("job-next").onclick = () => showJobCard(jobSelector.selectedIndex + 1);
@@ -387,7 +352,7 @@ function refHref(ref) {
 
 // The line as the sender named it: "R1 · 10kΩ ±1 %".
 function partName(part) {
-  return part.label ? part.line_id + ", " + part.label : part.line_id;
+  return part.label ? part.line_id + " · " + part.label : part.line_id;
 }
 
 function referenceLink(ref, title) {
@@ -497,11 +462,11 @@ function refreshLotJobReadiness() {
         const row = node("li");
         row.append(jobButton(item.job));
         if (item.parts.length) {
-          row.append(", " + tr("Faltan ", "Missing ") + item.parts
+          row.append(" · " + tr("Faltan ", "Missing ") + item.parts
             .map(part => partName(part) + " (" + number.format(part.missing) + " " + part.unit + ")").join(", "));
         }
         if (item.waiting_for.length) {
-          row.append(", " + tr("Espera a ", "Waiting for "));
+          row.append(" · " + tr("Espera a ", "Waiting for "));
           item.waiting_for.forEach((name, index) => {
             if (index) row.append(", ");
             row.append(jobButton(name));
@@ -567,20 +532,20 @@ async function refreshLotDeliveries(lot, applyReservation = true, revealPending 
     if (response.status === "done" && response.result?.uri) {
       const link = referenceLink(response.result, reserve ? tr("Abrir reserva de inventario", "Open inventory reservation")
         : tr("Abrir seguimiento de compras", "Open purchase tracking"));
-      item.append(link, ", " + tr("Confirmado. Revisión ", "Confirmed. Revision ") + response.result.revision);
+      item.append(link, " · " + tr("Confirmado · Revisión ", "Confirmed · Revision ") + response.result.revision);
       if (reserve) {
         const number = new Intl.NumberFormat(lang);
         const amounts = (response.details?.lines || []).filter(line => line.reserved > 0)
           .map(line => line.line_id + " " + number.format(line.reserved) + " " + line.unit);
-        if (amounts.length) item.append(", " + amounts.join(", "));
+        if (amounts.length) item.append(" · " + amounts.join(", "));
       }
     } else {
       hasPending = true;
       const pending = response.status === "pending";
-      item.append(node("strong", title), pending ? tr(", pendiente", ", pending") : tr(", fallido", ", failed"));
+      item.append(node("strong", title), pending ? tr(" · Pendiente", " · Pending") : tr(" · Fallido", " · Failed"));
       const button = node("button", pending ? tr("Consultar envío", "Check delivery") : tr("Reintentar envío", "Retry delivery"));
       button.type = "button";
-      button.setAttribute("aria-label", button.textContent + ", " + title);
+      button.setAttribute("aria-label", button.textContent + " · " + title);
       button.onclick = () => sendLotAction(lot, "handoffs/" + encodeURIComponent(request_id) + "/resume", {}, button, reserve);
       item.append(" ", button);
     }
@@ -629,11 +594,11 @@ async function refreshPurchaseReceipts() {
     coverageList.replaceChildren(...coverage.map(line => {
       const quantity = amount => number.format(amount) + " " + line.unit;
       const row = node("li");
-      row.append(node("strong", line.line_id), ", " +
+      row.append(node("strong", line.line_id), " · " +
         tr("Disponible: ", "Available: ") + quantity(line.available) +
-        tr(", por recibir: ", ", awaiting receipt: ") + quantity(line.pending) +
-        tr(", por comprar: ", ", still to order: ") + quantity(line.uncovered));
-      if (line.checking) row.append(tr(", por confirmar: ", ", awaiting confirmation: ") + quantity(line.checking));
+        tr(" · Por recibir: ", " · Awaiting receipt: ") + quantity(line.pending) +
+        tr(" · Por comprar: ", " · Still to order: ") + quantity(line.uncovered));
+      if (line.checking) row.append(tr(" · Por confirmar: ", " · Awaiting confirmation: ") + quantity(line.checking));
       const evidence = sources?.[line.line_id] || [];
       if (evidence.length) {
         const links = node("ul");
@@ -641,11 +606,11 @@ async function refreshPurchaseReceipts() {
           const entry = node("li");
           if (source.kind === "reservation") {
             entry.append(referenceLink(source.ref, tr("Abrir reserva", "Open reservation")),
-              ", " + quantity(source.reserved));
+              " · " + quantity(source.reserved));
           } else {
-            const order = [tr("Abrir envío", "Open shipment"), source.order_ref].filter(Boolean).join(", ");
-            entry.append(referenceLink(source.ref, order), ", " + tr("Recibido: ", "Received: ") + quantity(source.received) +
-              tr(", por recibir: ", ", awaiting receipt: ") + quantity(source.pending));
+            const order = [tr("Abrir envío", "Open shipment"), source.order_ref].filter(Boolean).join(" · ");
+            entry.append(referenceLink(source.ref, order), " · " + tr("Recibido: ", "Received: ") + quantity(source.received) +
+              tr(" · Por recibir: ", " · Awaiting receipt: ") + quantity(source.pending));
           }
           links.append(entry);
         }
@@ -664,15 +629,15 @@ async function refreshPurchaseReceipts() {
     })));
     if (lot !== visibleLot) return;
     list.replaceChildren(...lines.map(line => {
-      const row = node("li", line.line_id + ", " + tr("Recibido: ", "Received: ") +
-        number.format(line.received) + " " + line.unit + tr(", por recibir: ", ", still to receive: ") +
+      const row = node("li", line.line_id + " · " + tr("Recibido: ", "Received: ") +
+        number.format(line.received) + " " + line.unit + tr(" · Por recibir: ", " · Still to receive: ") +
         number.format(line.pending) + " " + line.unit);
       if (line.receipts?.length) {
         const receipts = node("ul");
         for (const receipt of line.receipts) {
           const item = node("li");
           const timestamp = date.format(new Date(receipt.received_at));
-          const label = [tr("Recepción", "Receipt"), timestamp, receipt.order_ref].filter(Boolean).join(", ");
+          const label = [tr("Recepción", "Receipt"), timestamp, receipt.order_ref].filter(Boolean).join(" · ");
           const target = targets.get(receipt.ref.uri);
           const link = target && receipt.path ? node("a", label) : referenceLink(receipt.ref, label);
           if (target && receipt.path) {
@@ -680,7 +645,7 @@ async function refreshPurchaseReceipts() {
             link.target = "_blank";
             link.rel = "noopener";
           }
-          item.append(link, ", " + number.format(receipt.quantity) + " " + line.unit);
+          item.append(link, " · " + number.format(receipt.quantity) + " " + line.unit);
           receipts.append(item);
         }
         row.append(receipts);
@@ -773,7 +738,7 @@ function previewWorkshopChoice(select = otherLot) {
   text.push(choice.without_duration
     ? tr("Sin duración: ", "Missing duration: ") + choice.without_duration
     : tr("Duraciones completas", "All durations entered"));
-  $("lot-shared-preview-text").textContent = text.join(", ");
+  $("lot-shared-preview-text").textContent = text.join(" · ");
   $("lot-shared-preview-open").href = "#/record/" + encodeURIComponent(choice.id);
 }
 
@@ -790,13 +755,13 @@ function syncWorkshopSelection() {
 
 function populateWorkshopSelect(select) {
   const previous = select.value;
-  const label = item => [item.name, item.requested_by].filter(Boolean).join(", ");
+  const label = item => [item.name, item.requested_by].filter(Boolean).join(" · ");
   const counts = new Map();
   for (const item of workshopChoices) counts.set(label(item), (counts.get(label(item)) || 0) + 1);
   const placeholder = select === otherLot ? [] : [new Option(tr("Elegir lote", "Choose lot"), "")];
   select.replaceChildren(...placeholder, ...workshopChoices.map(item => {
     const title = label(item);
-    return new Option(counts.get(title) > 1 ? title + ", " + item.id.slice(0, 8) : title, item.id);
+    return new Option(counts.get(title) > 1 ? title + " · " + item.id.slice(0, 8) : title, item.id);
   }));
   if (workshopChoices.some(item => item.id === previous)) select.value = previous;
   select.disabled = workshopChoices.length === 0;
@@ -914,14 +879,14 @@ function renderLot(review) {
   repeatLotForm.elements.requested_by.value = lot.requested_by || "";
   $("lot-repeat-status").textContent = "";
   $("lot-summary").textContent = tr("Unidades del lote: ", "Batch quantity: ") + lot.quantity +
-    (lot.requested_by ? tr(", fecha solicitada: ", ", requested date: ") + lot.requested_by : "");
+    (lot.requested_by ? tr(" · Fecha solicitada: ", " · Requested date: ") + lot.requested_by : "");
   const origin = $("lot-origin");
   origin.replaceChildren();
   origin.hidden = !lot.origin;
   if (lot.origin) {
     const title = lot.origin.uri.startsWith("hoard://dantzig/plan/")
       ? tr("Abrir lote anterior", "Open previous lot") : tr("Abrir origen del lote", "Open lot source");
-    origin.append(referenceLink(lot.origin, title), ", " + tr("Revisión ", "Revision ") + lot.origin.revision);
+    origin.append(referenceLink(lot.origin, title), " · " + tr("Revisión ", "Revision ") + lot.origin.revision);
   }
   const available = review?.available || Object.fromEntries((review?.shortages || [])
     .map(line => [line.line_id, line.available]));
@@ -962,7 +927,7 @@ function renderLot(review) {
       const title = tr("Copiar dirección del material", "Copy material address");
       const copy = node("button", title);
       copy.type = "button";
-      copy.setAttribute("aria-label", title + ", " + part.line_id);
+      copy.setAttribute("aria-label", title + " · " + part.line_id);
       copy.onclick = async () => {
         const uri = refHref({ uri: lot.plan.uri, locator: "material:" + part.line_id });
         try {
@@ -1116,7 +1081,7 @@ function render(lotReview = null) {
   source.hidden = !addresses.length;
   source.replaceChildren();
   addresses.forEach((address, index) => {
-    if (index) source.append(", ");
+    if (index) source.append(" · ");
     if (address.startsWith("hoard://")) {
       const file = tr("Archivo de origen", "Source file");
       const sourceLabel = address.startsWith("hoard://dantzig/configuration/")
@@ -1134,10 +1099,11 @@ function render(lotReview = null) {
   $("resources").replaceChildren();
   for (const resource of problem.resources) {
     const group = node("div", undefined, "resource");
+    const label = node("label", tr("Nombre del recurso", "Resource name"));
     const input = node("input");
     input.value = resource;
-    input.setAttribute("aria-label", tr("Nombre del recurso", "Resource name"));
-    group.append(input);
+    label.append(input);
+    group.append(label);
     input.addEventListener("change", () => {
       const next = input.value.trim();
       if (!next || (problem.resources.includes(next) && next !== resource)) {
@@ -1238,14 +1204,14 @@ function render(lotReview = null) {
   for (const title of [
     tr("Pedido", "Job"),
     tr("Familia", "Family"),
-    ...problem.resources.map((r) => tr(`Duración en ${r}`, `Duration on ${r}`)),
+    ...problem.resources.map((r) => tr(`Duración · ${r}`, `Duration · ${r}`)),
     tr("Disponible desde", "Available from"),
     tr("Entrega deseada", "Due time"),
     tr("Límite obligatorio", "Hard deadline"),
     tr("Peso del retraso", "Lateness weight"),
     tr("Recurso fijado", "Fixed resource"),
     tr("Inicio fijado", "Fixed start"),
-    tr("Después de", "After"),
+    tr("Después de (IDs separados por comas)", "After (comma-separated IDs)"),
     ...(problem.lot?.parts.length ? [tr("Materiales", "Materials")] : []),
     tr("Acciones", "Actions"),
   ]) {
@@ -1253,7 +1219,6 @@ function render(lotReview = null) {
     th.scope = "col";
     head.append(th);
   }
-  for (const field of $("resources").querySelectorAll("input, select")) field.setAttribute("form", "planner");
   $("jobs").querySelector("thead").replaceChildren(head);
   const body = $("jobs").querySelector("tbody");
   body.replaceChildren();
@@ -1317,7 +1282,7 @@ function render(lotReview = null) {
       const input = cellInput(
         row,
         j[field],
-        tr(`${title} pedido ${index + 1}`, `Job ${index + 1}, ${title}`),
+        tr(`${title} pedido ${index + 1}`, `Job ${index + 1} · ${title}`),
         "number",
         (v) => (j[field] = number(v)),
       );
@@ -1355,11 +1320,6 @@ function render(lotReview = null) {
     };
     td.append(remove);
     row.append(td);
-    const places = ["", "family", ...problem.resources.map(name => "durations/" + encodeURIComponent(name)), "release", "due", "deadline", "weight", "fixed_resource", "fixed_start", "after"];
-    places.forEach((place, at) => {
-      const field = row.cells[at].firstElementChild;
-      if (field) field.dataset.proposalPath = "jobs/" + encodeURIComponent(j.id) + (place ? "/" + place : "");
-    });
     for (const cell of row.cells) cell.dataset.caption = head.cells[cell.cellIndex].textContent;
     body.append(row);
   });
@@ -1375,12 +1335,10 @@ function install(value, { keepAddress = false, lotReview = null } = {}) {
   $("results").hidden = true;
   setRecord(null, !keepAddress);
   render(lotReview);
-  show("edit");
   stash();
 }
 function formValid() {
-  show("edit");
-  for (const input of [...$("planner").elements].filter(field => field.type === "number")) {
+  for (const input of $("planner").querySelectorAll('input[type="number"]')) {
     const exact =
       input.id === "seconds" ||
       input.value === "" ||
@@ -1391,8 +1349,6 @@ function formValid() {
         : tr("Este entero no se puede representar sin perder cifras en el editor. Importa el documento desde una herramienta MCP o utiliza otra unidad de tiempo.", "This integer is too large for the editor to represent exactly. Use an MCP tool or a different time unit."),
     );
   }
-  const wrong = [...$("planner").elements].find(field => !field.checkValidity());
-  if (wrong) moveTo(wrong);
   if (!$("planner").reportValidity()) return false;
   if (!problem.jobs.length) {
     message(tr("Añade al menos un pedido.", "Add at least one job."), true);
@@ -1404,43 +1360,47 @@ function setBusy(value) {
   busy = value;
   for (const id of ["compare", "save", "example", "import"])
     $(id).disabled = value;
-  $("solve").disabled = value;
-  $("save-as").disabled = value;
-}
-function shortcutTo(label, action, title) {
-  const shortcut = node("button", label, "quiet");
-  shortcut.type = "button";
-  if (title) shortcut.setAttribute("aria-label", title);
-  shortcut.onclick = action;
-  return shortcut;
+  $("planner").querySelector("[type=submit]").disabled = value;
 }
 function drawCapacity(result, showSequence) {
   const panel = node("div", undefined, "plan-capacity");
+  const { due, on_time, late, resources } = result.summary;
+  panel.append(node("h4", tr("Entregas", "Deliveries")));
+  const deliveries = node("p", due
+    ? tr(on_time + " a tiempo", on_time + " on time")
+    : tr("Sin fechas de entrega.", "No due times."), "plan-deliveries");
+  if (due) {
+    const label = tr(late.length + " con retraso", late.length + " late");
+    deliveries.append(", ");
+    if (late.length) {
+      const shortcut = node("button", label);
+      shortcut.type = "button";
+      shortcut.onclick = () => showSequence({ lateOnly: true });
+      deliveries.append(shortcut);
+    } else {
+      deliveries.append(label);
+    }
+  }
+  panel.append(deliveries);
   panel.append(node("h4", tr("Carga por recurso", "Resource load")));
   const capacity = node("ul", undefined, "resource-usage");
   const percent = new Intl.NumberFormat(lang, { style: "percent", maximumFractionDigits: 0 });
-  for (const entry of result.summary.resources) {
+  for (const entry of resources) {
     const item = node("li");
-    const used = entry.available ? entry.work / entry.available : 0;
-    const amount = node("span", entry.available ? percent.format(used) : tr("Cerrado", "Closed"));
-    amount.title = entry.available ? span(entry.work, result.unit) + tr(" de ", " of ") + span(entry.available, result.unit) : "";
-    const meter = node("div", undefined, "h-prog h-neutro");
-    meter.style.setProperty("--v", Math.min(1, used));
-    item.append(shortcutTo(entry.resource, () => showSequence({ name: entry.resource }), tr("Ver pedidos de ", "Show jobs on ") + entry.resource), amount, meter);
+    const amount = entry.available
+      ? entry.work + " / " + entry.available + " " + result.unit + " (" + percent.format(entry.work / entry.available) + ")"
+      : tr("Sin capacidad disponible", "No available capacity");
+    const shortcut = node("button", entry.resource);
+    shortcut.type = "button";
+    shortcut.setAttribute("aria-label", tr("Ver pedidos de ", "Show jobs on ") + entry.resource);
+    shortcut.onclick = () => showSequence({ name: entry.resource });
+    item.append(shortcut, node("span", amount));
     capacity.append(item);
   }
   panel.append(capacity);
   return panel;
 }
-function figures(rows) {
-  const list = node("dl", undefined, "figures");
-  for (const [label, value] of rows.filter(Boolean)) {
-    const data = node("dd");
-    data.append(value);
-    list.append(node("dt", label), data);
-  }
-  return list;
-}
+
 function sequenceFilters(resources, rows, table) {
   const panel = node("div", undefined, "sequence-filters");
   const queryLabel = node("label", tr("Buscar pedido", "Find a job"), "sequence-query");
@@ -1450,7 +1410,7 @@ function sequenceFilters(resources, rows, table) {
   const clear = node("button", tr("Quitar filtros", "Clear filters"));
   clear.type = "button";
   clear.hidden = true;
-  const resourceLabel = node("label", tr("Recurso", "Resource"));
+  const resourceLabel = node("label", tr("Recurso de la secuencia", "Schedule resource"));
   const resource = node("select");
   resource.append(new Option(tr("Todos los recursos", "All resources"), ""),
     ...resources.map(name => new Option(name, name)));
@@ -1557,7 +1517,7 @@ function deadlineVariantAction(run) {
     button.disabled = true;
     status.textContent = tr("Calculando variante…", "Calculating variant…");
     try {
-      const query = new URLSearchParams({ name: run.name + tr(", plazos flexibles", ", flexible deadlines") });
+      const query = new URLSearchParams({ name: run.name + tr(" · Plazos flexibles", " · Flexible deadlines") });
       const variant = await api("/api/records/" + encodeURIComponent(run.id) + "/deadline-variant?" + query, {});
       if (epoch === version && panel.isConnected) await openRecord(variant.id);
       await history();
@@ -1614,8 +1574,8 @@ function sharedWorkshopSummary(run) {
   function finishStatus({ finish_at, on_time }) {
     if (!finish_at) return tr("Sin asignar", "Unscheduled");
     const status = on_time === null ? "" : on_time
-      ? tr(", en plazo", ", on time")
-      : tr(", fuera de plazo", ", late");
+      ? tr(" · En plazo", " · On time")
+      : tr(" · Fuera de plazo", " · Late");
     return localClock(finish_at) + status;
   }
   const list = node("ul", undefined, "shared-workshop-lots");
@@ -1627,21 +1587,21 @@ function sharedWorkshopSummary(run) {
     base.href = "#/record/" + encodeURIComponent(comparison.base_id);
     const description = node("p", closure
       ? tr("Cierre simulado: ", "Simulated closure: ") + closure.resource +
-        ", " + closure.start + "–" + closure.end + " " + unit + ", "
+        " · " + closure.start + "–" + closure.end + " " + unit + " · "
       : tr("Cola recalculada desde los lotes. ", "Queue recalculated from source lots. "));
     description.append(base);
     panel.append(description);
     if (comparison.cutoff != null) {
       panel.append(node("p", tr("Corte de trabajo: ", "Work cutoff: ") + time(comparison.cutoff) +
-        tr(", pedidos fijados: ", ", fixed orders: ") + comparison.fixed_jobs));
+        tr(" · Pedidos fijados: ", " · Fixed orders: ") + comparison.fixed_jobs));
     }
   }
   for (const lot of lots) {
     const row = node("li");
     const link = node("a", lot.name);
     link.href = "#/record/" + lot.uri.split("/").at(-1);
-    row.append(link, ", " + tr("Por separado: ", "Separate: ") + time(lot.alone_finish) +
-      tr(", en conjunto: ", ", shared: ") + time(lot.shared_finish));
+    row.append(link, " · " + tr("Por separado: ", "Separate: ") + time(lot.alone_finish) +
+      tr(" · En conjunto: ", " · Shared: ") + time(lot.shared_finish));
     if (lot.delta != null) {
       row.append(" (" + (lot.delta > 0 ? "+" : "") + lot.delta + " " + unit + ")");
     }
@@ -1651,7 +1611,7 @@ function sharedWorkshopSummary(run) {
         (delta > 0 ? "+" : "") + delta + " " + unit;
       const reference = lot.reference_finish == null ? time(null) : lot.reference_finish + " " + (comparison.reference_unit || unit);
       row.append(node("p", tr("Base: ", "Reference: ") + reference +
-        tr(", cambio: ", ", change: ") + change, "shared-workshop-change"));
+        tr(" · Cambio: ", " · Change: ") + change, "shared-workshop-change"));
     }
     if (lot.calendar) {
       const calendar = node("ul", undefined, "shared-workshop-dates");
@@ -1667,7 +1627,7 @@ function sharedWorkshopSummary(run) {
     if (orders.length) {
       const links = node("div", undefined, "shared-workshop-finish-links");
       for (const job of orders) {
-        const link = node("a", tr("Último pedido", "Finishing order") + ", " + jobs[job].job);
+        const link = node("a", tr("Último pedido", "Finishing order") + " · " + jobs[job].job);
         link.href = "#/record/" + encodeURIComponent(run.id) + "?job=" + encodeURIComponent(job);
         links.append(link);
       }
@@ -1678,8 +1638,8 @@ function sharedWorkshopSummary(run) {
       const shortages = node("ul");
       for (const part of lot.shortages) {
         const item = node("li");
-        item.append(referenceLink(part.part_ref, partName(part)), ", " + tr("Faltan ", "Missing ") +
-          part.missing + " " + part.unit + tr(", llegada: ", ", arrival: ") + time(part.available_at));
+        item.append(referenceLink(part.part_ref, partName(part)), " · " + tr("Faltan ", "Missing ") +
+          part.missing + " " + part.unit + tr(" · Llegada: ", " · Arrival: ") + time(part.available_at));
         shortages.append(item);
       }
       row.append(shortages);
@@ -1807,8 +1767,8 @@ function sharedWorkshopReservation(run, lot) {
         status.append(" ", referenceLink(result.result, tr("Abrir reserva de inventario", "Open inventory reservation")));
         const number = new Intl.NumberFormat(lang);
         for (const line of result.details?.lines || []) {
-          amounts.append(node("li", line.line_id + ", " + tr("Reservado: ", "Reserved: ") + number.format(line.reserved) +
-            " " + line.unit + tr(", pendiente: ", ", remaining: ") + number.format(line.missing) + " " + line.unit));
+          amounts.append(node("li", line.line_id + " · " + tr("Reservado: ", "Reserved: ") + number.format(line.reserved) +
+            " " + line.unit + tr(" · Pendiente: ", " · Remaining: ") + number.format(line.missing) + " " + line.unit));
         }
       }
     } catch {
@@ -1910,7 +1870,7 @@ function sharedWorkshopClosure(run) {
   cutoff.min = "0";
   cutoff.step = "1";
   if (run.result.schedule.length) {
-    const label = node("label", tr("Corte opcional, ", "Optional cutoff, ") + run.result.unit);
+    const label = node("label", tr("Corte opcional · ", "Optional cutoff · ") + run.result.unit);
     cutoff.setAttribute("aria-describedby", "shared-cutoff-" + run.id);
     label.append(cutoff);
     form.append(label);
@@ -1960,22 +1920,22 @@ function sharedWorkshopMaterials(update) {
   const items = node("ul", undefined, "shared-workshop-materials");
   for (const line of update.lines) {
     const quantity = value => numbers.format(value) + " " + line.unit;
-    const item = node("li", line.line_id + ", " + tr("Usado: ", "Used: ") + quantity(line.available) +
-      tr(", reservado: ", ", reserved: ") + quantity(line.reserved) +
-      tr(", recibido: ", ", received: ") + quantity(line.received));
+    const item = node("li", line.line_id + " · " + tr("Usado: ", "Used: ") + quantity(line.available) +
+      tr(" · Reservado: ", " · Reserved: ") + quantity(line.reserved) +
+      tr(" · Recibido: ", " · Received: ") + quantity(line.received));
     if (line.checking) {
-      item.append(tr(", por comprobar: ", ", to check: ") + quantity(line.checking));
-      if (line.estimated) item.append(tr(", se mantuvo la estimación", ", saved estimate retained"));
+      item.append(tr(" · Por comprobar: ", " · To check: ") + quantity(line.checking));
+      if (line.estimated) item.append(tr(" · Se mantuvo la estimación", " · Saved estimate retained"));
     }
     for (const source of line.sources) {
       const label = source.kind === "reservation" ? tr("Abrir reserva", "Open reservation") :
-        tr("Abrir envío", "Open shipment") + (source.order_ref ? ", " + source.order_ref : "");
-      item.append(", ", referenceLink(source.ref, label));
+        tr("Abrir envío", "Open shipment") + (source.order_ref ? " · " + source.order_ref : "");
+      item.append(" · ", referenceLink(source.ref, label));
     }
     items.append(item);
   }
   for (const ref of update.unread) {
-    const item = node("li", tr("Envío pendiente de lectura", "Shipment could not be read") + ", ");
+    const item = node("li", tr("Envío pendiente de lectura", "Shipment could not be read") + " · ");
     item.append(referenceLink(ref, tr("Abrir envío", "Open shipment")));
     items.append(item);
   }
@@ -2021,7 +1981,7 @@ function sharedWorkshopProjects(run, endpoint = "projects") {
         if (project.ok) {
           row.append(referenceLink(project, linkLabel + project.title));
         } else {
-          row.textContent = project.title + tr(", pendiente de reintento", ", retry needed");
+          row.textContent = project.title + tr(" · Pendiente de reintento", " · Retry needed");
         }
         return row;
       }));
@@ -2041,161 +2001,79 @@ function sharedWorkshopProjects(run, endpoint = "projects") {
   return panel;
 }
 
-const HUES = [75, 200, 25, 140, 300, 250];
-function niceStep(total, unit) {
-  const minutes = minutesOf(unit) || 1;
-  const steps = minutesOf(unit) ? [5, 10, 15, 30, 60, 120, 180, 240, 360, 480, 720, 1440, 2880, 7200, 10080, 20160, 43200].map(step => step / minutes) : [];
-  return steps.find(step => step >= 1 && total / step <= 9) || Math.max(1, 10 ** Math.floor(Math.log10(total / 2)) * (total / 10 ** Math.floor(Math.log10(total / 2)) > 9 ? 5 : 1));
-}
-// Hours when everything is closed take no room, so two hours of work a day still read as work.
-function timeScale(run) {
-  const r = run.result, plan = run.problem, end = r.makespan;
-  let shut = plan.resources.map(name => windows(r.closed_periods || plan.unavailability, name))
-    .reduce((left, right) => left.flatMap(a => right.map(b => ({ start: Math.max(a.start, b.start), end: Math.min(a.end, b.end) })).filter(gap => gap.start < gap.end)))
-    .map(gap => ({ start: gap.start, end: Math.min(gap.end, end) })).filter(gap => gap.start < gap.end);
-  const lost = shut.reduce((sum, gap) => sum + gap.end - gap.start, 0);
-  if (lost < end * .3) shut = [];
-  const total = end - (shut.length ? lost : 0) || 1;
-  const at = value => `${100 * (value - shut.reduce((sum, gap) => sum + Math.max(0, Math.min(value, gap.end) - gap.start), 0)) / total}%`;
-  const start = plan.calendar?.start ? new Date(plan.calendar.start) : null;
-  const minutes = minutesOf(r.unit);
-  const marks = [];
-  if (start && minutes) {
-    const day = new Intl.DateTimeFormat(lang, { weekday: "short", day: "numeric" }), hour = new Intl.DateTimeFormat(lang, { hour: "2-digit", minute: "2-digit" });
-    const when = value => new Date(start.getTime() + value * minutes * 60000);
-    const short = end * minutes < 2160;
-    const step = short ? niceStep(end, r.unit) : 1440 / minutes;
-    const midnight = short ? 0 : (1440 - start.getHours() * 60 - start.getMinutes()) / minutes;
-    marks.push([shut[0]?.start === 0 ? shut[0].end : 0, short ? hour.format(start) : day.format(start)]);
-    for (let value = midnight || step; value < end; value += step) {
-      const gap = shut.find(gap => gap.start <= value && value < gap.end);
-      const place = gap ? gap.end : value;
-      if (place < end) marks.push([place, short ? hour.format(when(value)) : day.format(when(value))]);
-    }
-  } else {
-    const step = niceStep(end, r.unit);
-    for (let value = 0; value <= end; value += step) marks.push([value, value ? span(value, r.unit) : "0"]);
-  }
-  return { at, marks };
-}
-function drawTimeline(run) {
+function drawPlan(run, heading) {
   const r = run.result;
-  const timeline = node("div", undefined, "timeline");
-  timeline.dataset.look = "data";
-  timeline.setAttribute("aria-label", tr("Cronograma por recurso", "Resource timeline"));
-  const { at, marks } = timeScale(run);
-  const ticks = node("div", undefined, "ticks");
-  let previous = -1;
-  for (const [value, label] of marks) {
-    const place = parseFloat(at(value));
-    if (place - previous < 9 && previous >= 0) continue;
-    previous = place;
-    const mark = node("span", label);
-    mark.style.left = at(value);
-    if (place > 94) mark.className = "last";
-    ticks.append(mark);
+  const section = node("article", undefined, "plan");
+  section.append(
+    node(
+      "h3",
+      heading || (run.problem.objective === "tardiness_then_makespan"
+        ? tr("Prioridad: entregas", "Priority: due times")
+        : tr("Prioridad: tiempo total", "Priority: total time")),
+    ),
+  );
+  section.append(node("p", labels[r.status] || r.status, "status"));
+  if (run.deadline_review) section.append(deadlineReview(run));
+  if (run.shared_workshop) section.append(sharedWorkshopSummary(run));
+  if (!r.schedule.length) {
+    section.append(node("p", lang === "en"
+      ? (r.status === "infeasible" ? "No plan fits the constraints and horizon." : "The search reached its time limit.")
+      : r.message));
+    if (r.status === "infeasible" && run.problem.jobs.some(job => job.deadline != null)) {
+      section.append(deadlineVariantAction(run));
+    }
+    return section;
   }
+  const summary = node("p", undefined, "summary");
+  summary.append(
+    node("span", tr(`Retraso ponderado: ${r.weighted_tardiness} ${r.unit}`, `Weighted lateness: ${r.weighted_tardiness} ${r.unit}`)),
+    node("span", tr(`Finalización: ${r.makespan} ${r.unit}`, `Completion: ${r.makespan} ${r.unit}`)),
+    node("span", r.verified ? tr("Restricciones comprobadas", "Constraints verified") : tr("Sin comprobación", "Not verified")),
+  );
+  section.append(summary);
+  section.append(replanControls(run));
+  const timeline = node("div", undefined, "timeline");
+  timeline.setAttribute("aria-label", tr("Cronograma por recurso", "Resource timeline"));
+  const ticks = node("div", undefined, "ticks");
+  for (let i = 0; i <= 4; i++)
+    ticks.append(node("span", String(Math.round((i * r.makespan) / 4))));
   timeline.append(ticks);
-  const families = [...new Set(run.problem.jobs.map(job => job.family || ""))].sort();
-  const jobs = new Map(run.problem.jobs.map(job => [job.id, job]));
   const bars = new Map();
   for (const resource of run.problem.resources) {
     const lane = node("div", undefined, "lane");
-    const name = node("span", resource);
-    name.title = resource;
+    lane.append(node("span", resource));
     const track = node("div", undefined, "track");
-    for (const [value] of marks.slice(1)) {
-      const line = node("i");
-      line.style.left = at(value);
-      track.append(line);
-    }
     for (const period of windows(r.closed_periods || run.problem.unavailability, resource)) {
       const end = Math.min(period.end, r.makespan);
-      const size = parseFloat(at(end)) - parseFloat(at(period.start));
-      if (period.start >= end || size < .05) continue;
+      if (period.start >= end) continue;
       const block = node("span", undefined, "unavailable");
-      block.dataset.word = size > 6 ? tr("cerrado", "closed") : "";
-      block.style.left = at(period.start);
-      block.style.width = size + "%";
-      block.title = tr("Cerrado: ", "Closed: ") + instant(run.problem, period.start, r.unit) + " – " + instant(run.problem, period.end, r.unit);
+      block.style.left = `${(100 * period.start) / r.makespan}%`;
+      block.style.width = `${(100 * (end - period.start)) / r.makespan}%`;
+      block.title = tr(`Sin disponibilidad: ${period.start}–${period.end} ${r.unit}`, `Unavailable: ${period.start}–${period.end} ${r.unit}`);
       track.append(block);
     }
-    for (const row of r.schedule.filter(x => x.resource === resource).sort((a, b) => a.start - b.start)) {
+    for (const row of r.schedule
+      .filter((x) => x.resource === resource)
+      .sort((a, b) => a.start - b.start)) {
       if (row.setup) {
         const setup = node("span", undefined, "setup");
-        setup.style.left = at(row.setup.start);
-        setup.style.width = parseFloat(at(row.setup.end)) - parseFloat(at(row.setup.start)) + "%";
-        setup.title = tr(`Preparación de ${row.job}: `, `Setup for ${row.job}: `) + span(row.setup.end - row.setup.start, r.unit);
+        setup.style.left = `${(100 * row.setup.start) / r.makespan}%`;
+        setup.style.width = `${(100 * (row.setup.end - row.setup.start)) / r.makespan}%`;
+        setup.title = tr(`Preparación de ${row.job}: ${row.setup.start}–${row.setup.end} ${r.unit}`, `Setup for ${row.job}: ${row.setup.start}–${row.setup.end} ${r.unit}`);
         track.append(setup);
       }
-      const job = jobs.get(row.job);
-      const bar = node("button", undefined, "bar");
-      bar.append(node("span", row.job));
+      const bar = node("button", row.job, "bar");
       bar.type = "button";
-      bar.style.setProperty("--hue", HUES[families.indexOf(job.family || "") % HUES.length]);
       bar.setAttribute("aria-label", tr("Ver pedido ", "Show job ") + row.job);
-      bar.setAttribute("aria-pressed", "false");
-      if (job.due != null && row.end > job.due) bar.classList.add("late");
       bars.set(row.job, bar);
-      bar.style.left = at(row.start);
-      bar.style.width = parseFloat(at(row.end)) - parseFloat(at(row.start)) + "%";
-      bar.title = `${row.job}\n${instant(run.problem, row.start, r.unit)} – ${instant(run.problem, row.end, r.unit)}`
-        + (job.due != null ? `\n${tr("Entrega", "Due")}: ${instant(run.problem, job.due, r.unit)}` : "") + (job.family ? `\n${job.family}` : "");
+      bar.style.left = `${(100 * row.start) / r.makespan}%`;
+      bar.style.width = `${(100 * (row.end - row.start)) / r.makespan}%`;
+      bar.title = `${row.job}: ${row.start}–${row.end} ${r.unit}`;
       track.append(bar);
     }
-    lane.append(name, track);
+    lane.append(track);
     timeline.append(lane);
   }
-  // Pointing at a job leaves lit what it waits for and what waits for it.
-  function trace(id) {
-    const kin = new Set(id == null ? [] : [...jobs.get(id).after, ...run.problem.jobs.filter(job => job.after.includes(id)).map(job => job.id)]);
-    for (const [key, bar] of bars) bar.classList.toggle("kin", kin.has(key) || key === id);
-    timeline.classList.toggle("tracing", kin.size > 0);
-  }
-  for (const [id, bar] of bars) {
-    bar.onpointerenter = bar.onfocus = () => trace(id);
-    bar.onpointerleave = bar.onblur = () => trace(null);
-  }
-  return { timeline, bars };
-}
-function fitReview(run) {
-  const block = node("div", undefined, "plan-side-fit");
-  const said = node("p", run.fit.answer.text[lang], "fit-answer");
-  said.dataset.verdict = run.fit.answer.verdict;
-  block.append(said);
-  return block;
-}
-
-function drawPlan(run, heading, alone = false) {
-  const r = run.result;
-  const section = node("article", undefined, "plan");
-  const side = node("div", undefined, "plan-side");
-  const priority = run.problem.objective === "tardiness_then_makespan" ? tr("Entregas primero", "Due times first") : tr("Tiempo total primero", "Total time first");
-  if (alone) $("run-side").replaceChildren(side);
-  else section.append(side);
-  if (!alone) side.append(node("h3", heading || priority));
-  if (run.fit) side.append(fitReview(run));
-  const status = node("p", labels[r.status] || r.status, "status");
-  status.dataset.state = r.status;
-  if (!run.fit) side.append(status);
-  if (run.deadline_review) side.append(deadlineReview(run));
-  if (run.shared_workshop) section.append(sharedWorkshopSummary(run));
-  if (!r.schedule.length) {
-    const empty = node("div", undefined, "h-vacio");
-    empty.append(node("b", labels[r.status] || r.status), node("p", r.status === "infeasible"
-      ? tr("Los límites obligatorios, los cierres y el horizonte no se pueden cumplir a la vez.", "The hard deadlines, closures and horizon cannot all be met.")
-      : tr("La búsqueda ha llegado a su límite de tiempo. Dale más segundos.", "The search reached its time limit. Give it more seconds.")));
-    if (r.status === "infeasible" && run.problem.jobs.some(job => job.deadline != null)) {
-      empty.append(deadlineVariantAction(run));
-    }
-    const back = node("button", tr("Cambiar los pedidos", "Change the jobs"));
-    back.type = "button";
-    back.onclick = () => show("edit");
-    empty.append(back);
-    section.append(empty);
-    return section;
-  }
-  const { timeline, bars } = drawTimeline(run);
   section.append(timeline);
   const calendarText = node("ul", undefined, "calendar-summary");
   for (const resource of run.problem.resources)
@@ -2207,14 +2085,14 @@ function drawPlan(run, heading, alone = false) {
     const used = pool.available ? Math.round((100 * pool.work) / pool.available) : 0;
     calendarText.append(node("li", tr(`${pool.id}: ocupación ${used} %, como mucho ${pool.peak} de ${pool.capacity} a la vez`, `${pool.id}: ${used}% busy, at most ${pool.peak} of ${pool.capacity} at once`)));
   }
-  const closures = calendarText.childElementCount;
+  if (calendarText.childElementCount) section.append(calendarText);
   const wrap = node("div", undefined, "table-scroll");
   wrap.tabIndex = 0;
   wrap.setAttribute("role", "region");
   wrap.setAttribute("aria-label", tr("Tabla del resultado", "Result table"));
   const table = node("table");
   const header = node("tr");
-  for (const title of [tr("Pedido", "Job"), tr("Recurso", "Resource"), tr("Inicio", "Start"), tr("Fin", "End"), tr("Retraso", "Lateness"), ""])
+  for (const title of [tr("Pedido", "Job"), tr("Recurso", "Resource"), tr("Inicio", "Start"), tr("Fin", "End"), tr("Retraso", "Lateness"), tr("Acciones", "Actions")])
     header.append(node("th", title));
   const thead = node("thead");
   thead.append(header);
@@ -2236,11 +2114,11 @@ function drawPlan(run, heading, alone = false) {
     for (const v of [
       row.job,
       row.resource,
-      instant(run.problem, row.start, r.unit),
-      instant(run.problem, row.end, r.unit),
-      due == null ? tr("Sin fecha", "No date") : delay ? span(delay, r.unit) : tr("A tiempo", "On time"),
+      row.start,
+      row.end,
+      delay ?? "—",
     ])
-      tableRow.append(node("td", String(v), delay && tableRow.cells.length === 4 ? "late" : undefined));
+      tableRow.append(node("td", String(v)));
     const pin = node("button", pinLabel);
     pin.type = "button";
     pin.setAttribute("aria-label", pinLabel + " \u00b7 " + row.job);
@@ -2257,7 +2135,7 @@ function drawPlan(run, heading, alone = false) {
     const shareLabel = tr("Copiar dirección", "Copy address");
     const share = node("button", shareLabel);
     share.type = "button";
-    share.setAttribute("aria-label", shareLabel + ", " + row.job);
+    share.setAttribute("aria-label", shareLabel + " · " + row.job);
     share.onclick = async () => {
       const uri = run.uri + "#" + encodeURIComponent("job:" + row.job);
       try {
@@ -2282,42 +2160,16 @@ function drawPlan(run, heading, alone = false) {
   table.append(tbody);
   wrap.append(table);
   const filters = sequenceFilters(run.problem.resources, sequence, wrap);
-  function choose(id) {
-    for (const [key, bar] of bars) bar.setAttribute("aria-pressed", String(key === id));
-    for (const row of sequence) row.element.setAttribute("aria-selected", String(row.job === id));
-  }
-  for (const row of sequence) {
-    bars.get(row.job).onclick = () => { choose(row.job); filters.reveal(row); };
-    row.element.onclick = () => choose(row.job);
-  }
+  for (const row of sequence) bars.get(row.job).onclick = () => filters.reveal(row);
   section.append(filters.panel, wrap, linkStatus);
-  if (closures) {
-    const more = node("details", undefined, "plan-out");
-    more.append(node("summary", tr("Cierres y preparaciones", "Closures and setups")), calendarText);
-    section.append(more);
-  }
-  const { due, on_time, late } = r.summary || { due: 0, late: [] };
-  side.append(run.fit ? figures(run.fit.answer.facts.map(fact => [fact.label[lang], fact.value])) : figures([
-    [tr("Acaba en", "Finishes in"), run.problem.calendar?.start ? instant(run.problem, r.makespan, r.unit) : span(r.makespan, r.unit)],
-    [tr("Entregas", "Due dates"), !due ? tr("Ninguna", "None") : late.length
-      ? shortcutTo(tr(`${late.length} con retraso de ${due}`, `${late.length} late of ${due}`), () => filters.show({ lateOnly: true })) : tr(`${on_time} a tiempo`, `${on_time} on time`)],
-    r.weighted_tardiness ? [tr("Retraso ponderado", "Weighted lateness"), span(r.weighted_tardiness, r.unit)] : null,
-    alone ? [tr("Prioridad", "Priority"), priority] : null,
-    r.verified ? null : [tr("Comprobación", "Check"), tr("Sin comprobar", "Not verified")],
-  ]));
-  if (run.fit?.tasks.some(task => task.late_minutes)) {
-    const list = node("ul");
-    for (const task of run.fit.tasks.filter(task => task.late_minutes)) list.append(node("li", task.title + ", " + span(task.late_minutes, "min") + tr(" tarde", " late")));
-    side.append(list);
-  }
-  if (r.summary && r.summary.resources.length > 1) side.append(drawCapacity(r, filters.show));
-  side.append(replanControls(run));
-  const csvLink = node("a", tr("Descargar CSV", "Download CSV"), "h-btn");
+  if (r.summary) summary.after(drawCapacity(r, filters.show));
+  const csvLink = node("a", tr("Descargar secuencia completa (CSV)", "Download full schedule (CSV)"));
   csvLink.href = "/api/records/" + encodeURIComponent(run.id) + "/table.csv";
   csvLink.download = "";
-  const out = node("div", undefined, "plan-out");
-  out.append(csvLink, projectFileAction(run.id));
-  section.append(out);
+  section.append(csvLink, projectFileAction(run.id));
+  section.append(node("p", lang === "en"
+    ? "Integral times, indivisible jobs and one job at a time per resource."
+    : r.scope, "help"));
   return section;
 }
 let comparisonBase = null;
@@ -2365,7 +2217,7 @@ function materialImpact(record, review, runs) {
       const shortage = node("li");
       const source = referenceLink(part.part_ref, tr("Abrir pieza ", "Open part ") + partName(part));
       const arrival = part.available_at ?? review.available_at;
-      shortage.append(source, tr(", faltan ", ", missing ") + part.missing + " " + part.unit);
+      shortage.append(source, tr(" · Faltan ", " · Missing ") + part.missing + " " + part.unit);
       if (!review.only_available) shortage.append(tr(". Llegada en ", ". Arrives at ") + arrival + " " + review.unit);
       const adjust = node("button", tr("Ajustar cantidad", "Adjust quantity"));
       adjust.type = "button";
@@ -2376,7 +2228,7 @@ function materialImpact(record, review, runs) {
       if (lotId) {
         const material = node("a", tr("Ver material del lote", "Open material in lot"));
         material.href = "#/record/" + encodeURIComponent(lotId) + "?material=" + encodeURIComponent(part.line_id);
-        shortage.append(", ", material);
+        shortage.append(" · ", material);
       }
       shortages.append(shortage);
     }
@@ -2391,14 +2243,14 @@ function materialImpact(record, review, runs) {
     const scenarios = [[record.base_id, tr("Base", "Baseline")], [record.variant_id, tr("Variante", "Variant")]];
     for (const [index, [runId, title]] of scenarios.entries()) {
       if (index === 1 && deferred.has(job)) {
-        timings.append(node("span", title + ", " + tr("Aplazado", "Deferred")));
+        timings.append(node("span", title + " · " + tr("Aplazado", "Deferred")));
         continue;
       }
       const allocation = allocations[index].get(job);
       const time = allocation ? allocation.start + "–" + allocation.end + " " + review.unit
         : tr("Sin asignar", "Unscheduled");
       const link = jobLink(runId, job, title + " " + time);
-      link.setAttribute("aria-label", title + ", " + job + ", " + time);
+      link.setAttribute("aria-label", title + " · " + job + " · " + time);
       timings.append(link);
     }
     row.append(timings);
@@ -2458,7 +2310,7 @@ function scheduleImpacts(record) {
       : tr("Se necesitan dos planes factibles verificados para explicar los cambios.", "Two verified feasible plans are required to explain changes.")));
     return section;
   }
-  const time = value => span(value, impact.unit);
+  const time = value => value + " " + impact.unit;
   const kinds = {
     direct: tr("Directo", "Direct"),
     indirect: tr("Indirecto", "Indirect"),
@@ -2472,7 +2324,7 @@ function scheduleImpacts(record) {
   for (const item of impact.jobs) {
     const entry = node("li", undefined, "lot-impact-job");
     entry.dataset.impact = item.kind;
-    entry.append(jobLink(record.variant_id, item.job, item.job), ", +" + time(item.finish_delta) + ", " + kinds[item.kind]);
+    entry.append(jobLink(record.variant_id, item.job, item.job), " · +" + time(item.finish_delta) + " · " + kinds[item.kind]);
     const times = node("p", undefined, "lot-impact-times");
     times.append(jobLink(record.base_id, item.job, tr("Fin anterior ", "Previous finish ") + time(item.base_finish)),
       jobLink(record.variant_id, item.job, tr("Nuevo fin ", "New finish ") + time(item.variant_finish)));
@@ -2482,7 +2334,7 @@ function scheduleImpacts(record) {
     for (const b of item.blockers) {
       const line = node("p");
       if (b.kind === "closure") {
-        line.append(tr("Cierre de ", "Closure on ") + b.resource + ", " + tr("de ", "from ") + time(b.start) + tr(" a ", " to ") + time(b.until));
+        line.append(tr("Cierre de ", "Closure on ") + b.resource + " · " + b.start + "–" + time(b.until));
       } else if (b.kind === "release" || b.kind === "fixed_start") {
         line.append((b.kind === "release" ? tr("Disponible desde ", "Available from ") : tr("Inicio fijado en ", "Start fixed at ")) + time(b.until));
       } else if (b.kind === "precedence" || b.kind === "new_precedence") {
@@ -2490,8 +2342,8 @@ function scheduleImpacts(record) {
           jobLink(record.variant_id, b.job, b.job), tr(" que termina en ", " finishing at ") + time(b.until));
       } else {
         line.append(b.resource + tr(" después de ", " after "), jobLink(record.variant_id, b.job, b.job),
-          b.gap ? tr(", cambio de familia ", ", changeover ") + time(b.gap) : "",
-          tr(", disponible en ", ", available at ") + time(b.until));
+          b.gap ? tr(" · cambio de familia ", " · changeover ") + time(b.gap) : "",
+          tr(" · disponible en ", " · available at ") + time(b.until));
       }
       entry.append(line);
     }
@@ -2515,7 +2367,7 @@ function drawComparison(record, runs) {
       section.append(node("p", tr("Cierres adicionales en la variante", "Extra closures in the variant")));
       const periods = node("ul");
       periods.append(...lot.variant_closures.map(({ resource, start, end }) =>
-        node("li", resource + ", " + start + "–" + end + " " + lot.unit)));
+        node("li", resource + " · " + start + "–" + end + " " + lot.unit)));
       section.append(periods);
     }
     if (lot.deferred?.length) {
@@ -2524,12 +2376,12 @@ function drawComparison(record, runs) {
         : tr(count + " pedidos en la variante", count + " orders in the variant");
       const deferred = lot.deferred.length === 1 ? tr("1 aplazado", "1 deferred")
         : tr(lot.deferred.length + " aplazados", lot.deferred.length + " deferred");
-      section.append(node("p", included + ", " + deferred));
+      section.append(node("p", included + " · " + deferred));
     } else {
       const delta = value => value == null ? tr("sin diferencia medible", "no measurable difference")
         : (value > 0 ? "+" : "") + value + " " + lot.unit;
       section.append(node("p", tr("Finalización: ", "Completion: ") + delta(lot.finish_delta) +
-        tr(", retraso ponderado: ", ", weighted lateness: ") + delta(lot.tardiness_delta)));
+        tr(" · Retraso ponderado: ", " · Weighted lateness: ") + delta(lot.tardiness_delta)));
     }
     if (lot.planning_start) section.append(lotCalendarSummary(lot));
     section.append(materialImpact(record, lot, runs));
@@ -2577,9 +2429,9 @@ function drawComparison(record, runs) {
     for (const side of [change.base, change.variant]) {
       row.insertCell().textContent = side
         ? [
-            side.resource, tr("acaba en ", "finishes in ") + span(side.end, side.unit),
-            ...(side.tardiness ? [tr("retraso ", "late ") + span(side.tardiness, side.unit)] : []),
-          ].join(", ")
+            side.resource, tr("Fin", "Finish") + " " + side.end + " " + side.unit,
+            ...(side.tardiness === null ? [] : [tr("Retraso", "Lateness") + " " + side.tardiness + " " + side.unit]),
+          ].join(" · ")
         : tr("Sin asignar", "Unscheduled");
     }
   }
@@ -2598,7 +2450,7 @@ function comparisonControls(run) {
   };
   controls.append(base);
   if (!comparisonBase) return controls;
-  controls.append(node("p", tr("Base: ", "Baseline: ") + comparisonBase.name));
+  controls.append(node("p", tr("Base", "Baseline") + " · " + comparisonBase.name));
   if (comparisonBase.id !== run.id) {
     const compare = node("button", tr("Comparar con la base", "Compare with baseline"));
     compare.type = "button";
@@ -2629,23 +2481,18 @@ function showRuns(value, comparison = null) {
       ? tr("Variante de taller", "Workshop variant")
       : lot.only_available ? tr("Material disponible", "Available materials") : tr("Reserva parcial", "Partial reservation")]
     : [];
-  $("run-side").replaceChildren();
-  $("export-run").hidden = false;
-  if (comparison && !lot) headings.push(tr("Antes", "Before"), tr("Después", "After"));
-  $("plans").replaceChildren(...runs.map((run, index) => drawPlan(run, headings[index], runs.length === 1)));
+  $("plans").replaceChildren(...runs.map((run, index) => drawPlan(run, headings[index])));
   $("comparison").replaceChildren();
-  if (lot) $("plans").before($("comparison"));
+  if (comparison?.lot_review) $("plans").before($("comparison"));
   else $("plans").after($("comparison"));
-  show("result");
   if (comparison) $("comparison").append(drawComparison(comparison, runs));
   const [a, b] = runs;
   if (a && !b) $("comparison").append(comparisonControls(a));
   if (a?.result.schedule.length && b?.result.schedule.length && !comparison?.lot_review?.deferred?.length) {
-    $("plans").prepend(
+    $("comparison").append(
       node(
         "p",
-        tr(`Antes acababa en ${span(a.result.makespan, a.result.unit)} con ${span(a.result.weighted_tardiness, a.result.unit)} de retraso ponderado; ahora, en ${span(b.result.makespan, b.result.unit)} con ${span(b.result.weighted_tardiness, b.result.unit)}.`, `It finished in ${span(a.result.makespan, a.result.unit)} with ${span(a.result.weighted_tardiness, a.result.unit)} of weighted lateness; now in ${span(b.result.makespan, b.result.unit)} with ${span(b.result.weighted_tardiness, b.result.unit)}.`),
-        "comparison-lead",
+        tr(`Base: retraso ${a.result.weighted_tardiness}, fin ${a.result.makespan} ${a.result.unit}; variante: retraso ${b.result.weighted_tardiness}, fin ${b.result.makespan}. Unidad de la variante: ${b.result.unit}.`, `Baseline: lateness ${a.result.weighted_tardiness}, finish ${a.result.makespan} ${a.result.unit}. Variant: lateness ${b.result.weighted_tardiness}, finish ${b.result.makespan}. Variant unit: ${b.result.unit}.`),
       ),
     );
   }
@@ -2675,7 +2522,7 @@ async function calculate(compare = false) {
         const saved = await api("/api/comparisons", {
           base_id: results[0].id,
           variant_id: results[1].id,
-          name: snapshot.name + ", " + tr("Comparación de prioridades", "Priority comparison"),
+          name: snapshot.name + " · " + tr("Comparación de prioridades", "Priority comparison"),
         });
         if (epoch !== version) return;
         showRuns(results, saved);
@@ -2740,25 +2587,20 @@ function drawHistory() {
   }
   if (lotsOnly) items.sort((a, b) => (a.requested_by || "9999").localeCompare(b.requested_by || "9999"));
   const labels = {
-    problem: tr("Plan", "Plan"), run: tr("Orden", "Schedule"),
+    problem: tr("Problema", "Problem"), run: tr("Cálculo", "Run"),
     export: tr("Exportación", "Export"), comparison: tr("Comparación", "Comparison"),
   };
-  const day = new Intl.DateTimeFormat(lang, { day: "numeric", month: "short" });
   target.replaceChildren(...items.map(item => {
-    const row = node("button", undefined, "h-fila history-row");
-    row.type = "button";
+    const row = node("div", undefined, "history-row");
+    const label = node("div", item.name);
     const detail = item.received_lot ? tr("Lote recibido", "Received lot") : labels[item.kind];
-    const date = item.requested_by ? tr("para el ", "for ") + day.format(new Date(item.requested_by + "T12:00")) : day.format(new Date(item.created.replace(" ", "T") + "Z"));
-    row.append(node("span", item.name), node("small", detail + ", " + date));
-    row.title = item.name;
-    row.dataset.record = item.id;
-    if (item.kind !== "export") {
-      row.dataset.hoardThing = item.uri;
-      row.dataset.hoardType = item.kind === "comparison" ? "data" : "task";
-      row.dataset.hoardTitle = item.name;
-    }
-    row.setAttribute("aria-current", String(current.endsWith("/" + item.id) || current.includes("/" + item.id + "?")));
-    row.onclick = () => { panel(null); void openRecord(item.id, item.kind === "export" ? "export" : "record"); };
+    const date = item.requested_by ? tr("Fecha solicitada: ", "Requested date: ") + item.requested_by : item.created + " UTC";
+    label.append(node("small", detail + " · " + date));
+    const open = node("button", tr("Abrir", "Open"));
+    open.type = "button";
+    open.setAttribute("aria-label", open.textContent + " · " + item.name);
+    open.onclick = () => openRecord(item.id, item.kind === "export" ? "export" : "record");
+    row.append(label, open);
     return row;
   }));
 }
@@ -2852,49 +2694,15 @@ function setRecord(record, syncHash = true, { job, material } = {}) {
   const editor = $("planner");
   const results = $("results");
   editor.hidden = !problem || kind === "export";
-  if (!["run", "comparison"].includes(kind) && !runs.length) results.hidden = true;
-  if (kind === "export") results.hidden = true;
-  $("plan-heading").textContent = record?.name || problem?.name || tr("Plan de trabajo", "Work plan");
-  document.title = (record?.name ? record.name + ", " : "") + "Dantzig";
-  editing = kind === "problem" ? { id: record.id, uri: record.uri } : null;
-  showSaving();
-  for (const row of $("history").querySelectorAll("[data-record]")) row.setAttribute("aria-current", String(row.dataset.record === record?.id));
+  if (kind === "run" || kind === "comparison") editor.before(results);
+  else editor.after(results);
+  const defaultTitle = tr("Plan de trabajo", "Work plan");
+  $("plan-heading").textContent = kind === "problem" ? record.name : defaultTitle;
   $("results-heading").textContent = ["run", "comparison"].includes(kind) ? record.name : tr("Resultado", "Result");
   setRecordActions(record?.uri, { memory: kind !== "export", plan: kind === "problem" || kind === "run" });
   setRelated(kind === "export" ? null : record?.uri, record?.name);
   showLatestLotResults(record);
-  if (kind === "problem") $("plan-proposal").setAttribute("uri", record.uri);
-  else if (!record) $("plan-proposal").removeAttribute("uri");
-  if (kind === "run" || kind === "comparison") show("result");
-  else if (kind === "problem") show(material ? "lot" : "edit");
-  else reviewViews();
 }
-
-const count = (total, es, en) => `${total} ${tr(es, en)}${total === 1 ? "" : "s"}`;
-function showSaving() {
-  $("save-as").hidden = !editing;
-  $("plan-versions").hidden = !editing;
-  $("state-line").textContent = problem ? count(problem.jobs.length, "pedido", "job") + ", " + count(problem.resources.length, "recurso", "resource")
-    + (editing && !current ? tr(", cambios sin guardar", ", unsaved changes") : "") : "";
-}
-$("plan-versions").ontoggle = async event => {
-  if (!event.target.open || !editing) return;
-  const plan = editing, list = event.target.querySelector("ul");
-  const found = await api(`/api/problems/${plan.id}/revisions`).catch(() => []);
-  list.replaceChildren(...found.map(version => {
-    const row = node("li", new Intl.DateTimeFormat(lang, { dateStyle: "medium", timeStyle: "short" }).format(new Date(version.saved.replace(" ", "T") + "Z")));
-    const back = node("button", tr("Recuperar", "Restore"));
-    back.type = "button";
-    back.onclick = async () => {
-      await api(`/api/problems/${plan.id}/revisions/${version.n}/restore`, {});
-      await openRecord(plan.id);
-      message(tr("Versión recuperada. La anterior también se conserva.", "Version restored. The one before is kept too."));
-    };
-    row.append(back);
-    return row;
-  }));
-  if (!found.length) list.replaceChildren(node("li", tr("Este plan no ha cambiado desde que se guardó.", "This plan has not changed since it was saved.")));
-};
 
 window.addEventListener("hashchange", () => {
   const route = routeRecord();
@@ -2977,7 +2785,7 @@ async function openRecord(id, type = "record", { job, material } = {}) {
       message(received
         ? tr("Lote recibido. Indica los tiempos por recurso de cada pedido para calcular.",
           "Lot received. Enter each job's resource times to calculate.")
-        : "");
+        : tr("Documento recuperado. Puedes editar una nueva versión.", "Saved document opened. You can edit a new version."));
     }
     if (kind === "problem" && material) {
       if (adjustLotQuantity(material, true)) return;
@@ -3043,75 +2851,21 @@ $("add-job").onclick = () => {
   render();
   showJobCard(problem.jobs.length - 1);
 };
-async function savePlan(over) {
+$("save").onclick = async () => {
   if (busy || !formValid()) return;
   setBusy(true);
   try {
     const version = epoch;
-    let saved;
-    if (over) {
-      const response = await fetch(`/api/problems/${over.id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(problem) });
-      if (!response.ok) throw Error((await response.json().catch(() => ({}))).detail || tr("No se pudo guardar", "Could not save"));
-      saved = await response.json();
-    } else saved = await api("/api/problems", structuredClone(problem));
+    const saved = await api("/api/problems", structuredClone(problem));
     if (version === epoch) setRecord({ ...saved, kind: "problem" });
     await history();
-    message(over ? tr("Guardado. La versión anterior se conserva.", "Saved. The earlier version is kept.") : tr("Guardado como plan nuevo.", "Saved as a new plan."));
+    message(tr("Problema guardado como un nuevo documento.", "Problem saved as a new document."));
   } catch (e) {
     message(e.message, true);
   } finally {
     setBusy(false);
   }
-}
-$("save").onclick = () => savePlan(editing);
-$("save-as").onclick = () => savePlan(null);
-$("blank").onclick = () => {
-  const resource = tr("Recurso 1", "Resource 1");
-  install({ name: tr("Plan nuevo", "New plan"), unit: "minutos", resources: [resource], jobs: [{ id: "P1", durations: {}, release: 0, due: null, deadline: null, weight: 1, family: "", after: [] }],
-    unavailability: {}, recurring_unavailability: {}, family_change: 0, horizon: null, objective: "tardiness_then_makespan" });
-  $("new-plan").open = false;
-  moveTo($("name"));
 };
-const taskList = $("task-list");
-$("from-list").onclick = () => { $("new-plan").open = false; $("task-error").textContent = ""; taskList.showModal(); $("task-text").focus(); };
-$("task-cancel").onclick = () => taskList.close();
-taskList.querySelector("form").onsubmit = async event => {
-  event.preventDefault();
-  const button = event.submitter;
-  button.disabled = true;
-  $("task-error").textContent = "";
-  try {
-    const answer = await api("/api/fit", { tasks: $("task-text").value, name: $("task-name").value.trim() || null, hours_per_day: Number($("task-hours").value) });
-    taskList.close();
-    await openRecord(answer.run_id);
-    await history();
-  } catch (error) {
-    $("task-error").textContent = error.message;
-  } finally {
-    button.disabled = false;
-  }
-};
-document.addEventListener("hoard-proposal-applied", () => { if (editing && current) void openRecord(editing.id); });
-document.addEventListener("hoard-proposal-select", event => {
-  const field = $("jobs").querySelector(`[data-proposal-path="${CSS.escape(event.detail?.change?.path || "")}"]`);
-  if (field) { show("edit"); field.scrollIntoView({ block: "center", inline: "center" }); }
-});
-document.addEventListener("hoard-look", event => { const row = $("history").querySelector(`[data-hoard-thing="${CSS.escape(event.detail?.uri || "")}"]`); row?.focus({ preventScroll: true }); });
-const command = (id, es, en, run, extra = {}) => ({ id, title: { es, en }, run, ...extra });
-window.hoardGestures = Object.assign(window.hoardGestures || {}, {
-  actions: things => [
-    command("solve", "Calcular el plan", "Calculate the plan", () => calculate(), { icon: "play", keywords: "resolver orden solve schedule" }),
-    command("priorities", "Comparar prioridades", "Compare priorities", () => calculate(true), { icon: "chart" }),
-    command("save", "Guardar el plan", "Save the plan", () => savePlan(editing), { icon: "save" }),
-    command("list", "Ver si llego a una lista de tareas", "See if a list of tasks fits", () => $("from-list").click(), { icon: "plus", keywords: "tiempo plazo encaje fit time" }),
-    command("blank", "Empezar un plan vacío", "Start an empty plan", () => $("blank").click(), { icon: "plus" }),
-    ...(things.length === 1 && things[0].app === "dantzig" && things[0].kind === "plan"
-      ? [command("solve-saved", "Calcular este plan guardado", "Calculate this saved plan", async () => { await openRecord(things[0].id); await calculate(); }, { icon: "play" })] : []),
-    ...(things.length === 1 && things[0].app === "dantzig" && things[0].kind === "run"
-      ? [command("as-base", "Usar como base para comparar", "Use as the baseline", async () => { comparisonBase = await api("/api/records/" + things[0].id); message(tr("Base: ", "Baseline: ") + comparisonBase.name); }, { icon: "chart" })] : []),
-  ],
-  open: thing => { if (thing.app !== "dantzig" || !["plan", "run", "comparison"].includes(thing.kind)) return false; void openRecord(thing.id); },
-});
 $("save-lot-draft").onclick = async event => {
   const lot = problem?.lot;
   if (!lotRecordId(lot) || !formValid()) return;
@@ -3132,7 +2886,6 @@ $("save-lot-draft").onclick = async event => {
 };
 $("example").onclick = async () => {
   try {
-    $("new-plan").open = false;
     install(await api("/api/example"));
     message(
       tr("Ejemplo inventado cargado: seis pedidos, dos máquinas y cambio de familia.", "Example loaded with six jobs, two machines and a family changeover."),
@@ -3176,9 +2929,8 @@ $("import").onchange = async (e) => {
       return;
     }
     install(clean);
-    $("new-plan").open = false;
     message(
-      tr("Plan importado. Calcula para obtener un resultado actualizado.", "Problem imported. Calculate to get an updated result."),
+      tr("Problema importado. Calcula para obtener un resultado actualizado.", "Problem imported. Calculate to get an updated result."),
     );
   } catch (error) {
     message(tr("No se pudo importar: ", "Could not import: ") + error.message, true);

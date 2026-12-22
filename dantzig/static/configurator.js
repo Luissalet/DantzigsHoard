@@ -1,5 +1,4 @@
 import { arrive, familySearch, lang, linkReadOnly, localize, moveTo, projectFileAction, recordActions, relatedPanel, tr } from "./family-ui.js";
-import { panel, show } from "./shell.js";
 
 localize();
 familySearch();
@@ -59,8 +58,6 @@ function label(slot, id) {
 function clearResult() {
   resultRevision++;
   $("#out").replaceChildren();
-  $("#result-pane").hidden = true;
-  show("board");
 }
 
 function setAddress(type, id, uri, title, syncHash = true) {
@@ -84,7 +81,7 @@ async function loadList() {
   const [examples, saved] = await Promise.all([api("/api/configurator/examples"), api("/api/configurator/catalogs")]);
   $("#cat").replaceChildren(
     ...examples.map(item => new Option(`${item.name} (${tr("ejemplo", "example")})`, `ex:${item.id}`)),
-    ...saved.map(item => new Option(`${item.name}, ${item.created}`, `db:${item.id}`)),
+    ...saved.map(item => new Option(`${item.name} · ${item.created}`, `db:${item.id}`)),
   );
 }
 
@@ -99,20 +96,12 @@ async function loadHistory() {
       return;
     }
     const list = document.createElement("ul");
-    const day = new Intl.DateTimeFormat(lang, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
     for (const entry of entries) {
       if (!idPattern.test(entry.id)) continue;
       const row = list.appendChild(document.createElement("li"));
       const link = row.appendChild(document.createElement("a"));
-      link.className = "h-fila";
       link.href = `#/run/${entry.id}`;
-      const name = link.appendChild(document.createElement("span"));
-      name.className = "h-crece";
-      name.textContent = entry.name.replace(/ · (complete|repair)$/, (_, kind) => kind === "repair" ? tr(", reparada", ", repaired") : "").replaceAll(" · ", ", ");
-      link.appendChild(document.createElement("small")).textContent = day.format(new Date(entry.created.replace(" ", "T") + "Z"));
-      Object.assign(link.dataset, { hoardThing: entry.uri, hoardType: "table", hoardTitle: entry.name });
-      link.setAttribute("aria-current", String(location.hash.startsWith(`#/run/${entry.id}`)));
-      link.addEventListener("click", () => panel(null));
+      link.textContent = entry.name;
     }
     target.replaceChildren(list);
   } catch {
@@ -135,7 +124,7 @@ function applyCatalog(value, id, choice, initial = {}) {
 }
 
 function setControls(inert) {
-  for (const control of [$("#slots"), $("#slot-filters"), $("#catalog-actions"), $("#catalog-checks"), $("#batch-controls")]) control.inert = inert;
+  for (const control of [$("#slots"), $("#slot-filters"), $("#catalog-actions"), $("#batch-controls")]) control.inert = inert;
 }
 
 async function pick(choice, fromAddress = false) {
@@ -187,40 +176,6 @@ function filterSlots() {
   else count.textContent = tr("No hay posiciones que coincidan.", "No positions match.");
 }
 
-// Every option of every position at once: what is chosen, what still fits and what it costs.
-function renderBoard(rows, choose) {
-  const body = $("#board").tBodies[0];
-  const focused = body.contains(document.activeElement) ? document.activeElement.dataset.option : null;
-  body.replaceChildren(...catalog.slots.map(slot => {
-    const row = document.createElement("tr");
-    const name = row.insertCell();
-    name.textContent = slot.label;
-    if (!slot.required) name.appendChild(document.createElement("small")).textContent = tr("opcional", "optional");
-    const options = row.insertCell().appendChild(document.createElement("div"));
-    options.className = "options";
-    const known = rows.get(slot.id);
-    for (const option of slot.options) {
-      const button = options.appendChild(document.createElement("button"));
-      const chosen = selections[slot.id] === option.id;
-      const out = Boolean(known) && !known.viable.includes(option.id);
-      button.type = "button";
-      button.dataset.option = slot.id + "/" + option.id;
-      button.append(option.label);
-      const notes = [fmt(num(option.price) * (option.qty || 1) * (catalog.batch_size ?? 1), catalog.currency)];
-      if (option.stock === 0) notes.push(tr("sin existencias", "out of stock"));
-      button.appendChild(document.createElement("small")).textContent = notes.join(", ");
-      button.classList.toggle("no", out);
-      button.title = out ? tr("No encaja con lo elegido", "Does not fit what is chosen") : "";
-      button.setAttribute("aria-pressed", String(chosen));
-      button.onclick = () => choose(slot.id, chosen ? "__unset__" : option.id);
-    }
-    return row;
-  }));
-  if (focused) body.querySelector(`[data-option="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
-  const picked = catalog.slots.filter(slot => selections[slot.id] !== undefined).length;
-  $("#state-line").textContent = tr(`${picked} de ${catalog.slots.length} posiciones elegidas`, `${picked} of ${catalog.slots.length} positions chosen`);
-}
-
 function renderSlots(result) {
   const focused = document.activeElement?.dataset.slot;
   const rows = new Map((result?.slots || []).map(slot => [slot.slot, slot]));
@@ -230,15 +185,15 @@ function renderSlots(result) {
     const cross = id => row && !viable.has(id) ? "✕ " : "";
     const empty = selections[slot.id] === null;
     const unset = slot.required ? tr("Sin elegir", "Unselected") : tr("Sin elegir (opcional)", "Unselected (optional)");
-    const options = [`<option value="__unset__">${unset}</option>`];
+    const options = [`<option value="__unset__">— ${unset} —</option>`];
     if (!slot.required) {
-      options.push(`<option value="__none__" ${empty ? "selected" : ""}>${cross(null)}${tr("Vacío", "Empty")}</option>`);
+      options.push(`<option value="__none__" ${empty ? "selected" : ""}>${cross(null)}— ${tr("Vacío", "Empty")} —</option>`);
     }
     for (const option of slot.options) {
       const price = fmt(num(option.price) * (option.qty || 1) * (catalog.batch_size ?? 1), catalog.currency);
-      const stock = option.stock === 0 ? tr(", sin existencias", ", out of stock") : "";
+      const stock = option.stock === 0 ? tr(" · sin existencias", " · out of stock") : "";
       const selected = selections[slot.id] === option.id ? "selected" : "";
-      options.push(`<option value="${esc(option.id)}" ${selected}>${cross(option.id)}${esc(option.label)}, ${price}${stock}</option>`);
+      options.push(`<option value="${esc(option.id)}" ${selected}>${cross(option.id)}${esc(option.label)} · ${price}${stock}</option>`);
     }
     const flag = selections[slot.id] !== undefined
       ? (row?.selection_ok === false ? '<span class="bad">✕</span>' : '<span class="good">✓</span>')
@@ -247,15 +202,16 @@ function renderSlots(result) {
     return `<div class="slot"><label for="s-${id}">${esc(slot.label)}</label>
       <select id="s-${id}" data-slot="${id}">${options.join("")}</select><span class="flag" aria-hidden="true">${flag}</span></div>`;
   }).join("");
-  function choose(key, value) {
-    if (value === "__unset__") delete selections[key];
-    else selections[key] = value === "__none__" ? null : value;
-    setAddress(null);
-    clearResult();
-    void refresh();
+  for (const select of $("#slots").querySelectorAll("select")) {
+    select.onchange = () => {
+      const key = select.dataset.slot;
+      if (select.value === "__unset__") delete selections[key];
+      else selections[key] = select.value === "__none__" ? null : select.value;
+      setAddress(null);
+      clearResult();
+      void refresh();
+    };
   }
-  for (const select of $("#slots").querySelectorAll("select")) select.onchange = () => choose(select.dataset.slot, select.value);
-  renderBoard(rows, choose);
   filterSlots();
   if (focused) {
     const former = document.getElementById("s-" + focused);
@@ -287,7 +243,7 @@ async function refresh() {
         : tr("Las elecciones no encajan entre sí.", "The selections conflict.");
     $("#state").replaceChildren(state);
     if (forced.length) {
-      $("#state").append(` ${tr("Obligado", "Required")}: ${forced.join(", ")}`);
+      $("#state").append(` ${tr("Obligado", "Required")}: ${forced.join(" · ")}`);
     }
   } catch (error) {
     if (revision !== propagationRevision) return;
@@ -303,7 +259,7 @@ const statuses = new Map([
 ]);
 const statusPill = status => {
   const [text, color] = statuses.get(status) || [tr("Estado desconocido", "Unknown status"), "muted"];
-  return `<span class="h-ins ${color}">${text}</span>`;
+  return `<span class="pill ${color}">${text}</span>`;
 };
 
 function conflicts(list = []) {
@@ -312,7 +268,7 @@ function conflicts(list = []) {
       const slot = catalog.slots.find(entry => entry.id === choice.slot);
       return `<b>${esc(slot?.label)}</b>: ${esc(label(choice.slot, choice.option))}`;
     }).join(" + ");
-    const rules = conflict.rules.map(rule => esc(rule.label)).join(", ");
+    const rules = conflict.rules.map(rule => esc(rule.label)).join(" · ");
     return `<div class="conf">${choices}<div class="muted">${rules}</div></div>`;
   }).join("");
 }
@@ -363,7 +319,7 @@ function resultMarkup(result) {
       return `<h2>${tr("Comprobación independiente", "Independent check")}</h2>
         <p class="${result.agrees ? "good" : "bad"}">${summary}</p>
         <p>${Number(result.space).toLocaleString(lang)} ${tr("combinaciones revisadas.", "combinations checked.")}
-        ${tr("Completar", "Complete")}: ${agreement(result.complete.agrees)}, ${tr("Reparar", "Repair")}: ${agreement(result.repair.agrees)}.</p>`;
+        ${tr("Completar", "Complete")}: ${agreement(result.complete.agrees)} · ${tr("Reparar", "Repair")}: ${agreement(result.repair.agrees)}.</p>`;
     }
   }
   return "";
@@ -372,7 +328,7 @@ function resultMarkup(result) {
 function comparisonMarkup({ base, variant, total_delta, changes }) {
   const title = tr("Configuración de referencia", "Reference configuration");
   const current = tr("Configuración actual", "Current configuration");
-  const total = item => esc(fmt(item.total, item.currency)) + ", " +
+  const total = item => esc(fmt(item.total, item.currency)) + " · " +
     esc(item.batch_size) + " " + tr("ud.", "units");
   const summary = '<p><a href="#/run/' + esc(base.id) + '">' + title + '</a>: ' +
     total(base) + "<br>" + current + ": " + total(variant) + "</p>";
@@ -416,7 +372,7 @@ function materialsComparison(id) {
       choicesLoaded = true;
       select.replaceChildren(new Option(tr("Elige una configuración", "Choose a configuration"), ""));
       for (const run of runs) {
-        select.append(new Option([run.name, fmt(run.total, run.currency), run.created + " UTC"].join(", "), run.id));
+        select.append(new Option([run.name, fmt(run.total, run.currency), run.created + " UTC"].join(" · "), run.id));
       }
       select.disabled = !runs.length;
       state.textContent = runs.length ? "" : tr("Guarda otra configuración con materiales para compararlas.",
@@ -559,8 +515,6 @@ async function act(operation) {
   const revision = ++resultRevision;
   setAddress(null);
   $("#out").textContent = tr("Calculando…", "Calculating…");
-  $("#result-pane").hidden = false;
-  show("result");
   try {
     const result = await api(`/api/configurator/${operation}`, request({ save: operation === "complete" || operation === "repair" }));
     if (revision !== resultRevision) return;
@@ -595,8 +549,6 @@ async function openSavedRun(id, part = null) {
     $("#cat").value = choice;
     renderSlots();
     $("#state").textContent = "";
-    $("#result-pane").hidden = false;
-    show("result");
     $("#out").innerHTML = resultMarkup(saved.result);
     materialsDownload(saved.result, id);
     const row = part && [...$("#out").querySelectorAll("[data-bom-part]")].find(item => item.dataset.bomPart === part);

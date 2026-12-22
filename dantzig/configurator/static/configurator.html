@@ -3,83 +3,147 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title data-en="Dantzig, configurator">Dantzig, configurador</title>
+<title data-en="Configurator · Dantzig’s Hoard">Configurador · Dantzig’s Hoard</title>
 <link rel="stylesheet" href="/configurator/hoard-theme.css">
 <link rel="icon" href="/static/app-icon.png">
-<link rel="stylesheet" href="/static/plain.css">
-<link rel="stylesheet" href="/static/planner.css">
 <link rel="stylesheet" href="/static/family.css">
+<style>
+:root{--bg:var(--hoard-deep,#171919);--sf:var(--hoard-surface,#1e2121);--el:var(--hoard-elevated,#282b2c);--bd:var(--hoard-border,#3a3d3e);--tx:var(--hoard-text,#e1eaec);--mu:var(--hoard-text-muted,#b4bcbe);--ac:var(--hoard-accent,#c9a24a);--ok:var(--hoard-success,#4a9e6d);--wa:var(--hoard-warning,#d4a843);--er:var(--hoard-danger,#c4463a)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 var(--hoard-font-sans,system-ui,sans-serif)}
+header{min-height:64px;display:flex;flex-wrap:wrap;align-items:center;gap:16px;padding:0 20px;border-bottom:1px solid var(--bd)}
+header .brand{font-family:var(--hoard-font-serif,Georgia,serif);color:var(--ac);font-size:20px}
+header nav a{color:var(--mu);text-decoration:none;margin-right:14px}header nav a.on{color:var(--tx)}
+main{display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);gap:18px;padding:18px 20px}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+h1{font-family:var(--hoard-font-serif,Georgia,serif);font-size:26px;margin:0 0 12px}
+h2{font-size:15px;text-transform:uppercase;letter-spacing:.06em;color:var(--mu);margin:18px 0 8px}
+.card{background:var(--sf);border:1px solid var(--bd);border-radius:10px;padding:14px}
+select,button,textarea,input{font:inherit;color:var(--tx);background:var(--el);border:1px solid var(--bd);border-radius:6px}
+select{padding:6px 8px;width:100%;min-width:0}button{padding:7px 12px;cursor:pointer}button:hover{border-color:var(--ac)}
+button.primary{background:var(--ac);color:#111;border-color:var(--ac);font-weight:600}
+.batch-size { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-block:12px }
+.batch-size input { width:7rem; min-height:40px; padding:6px 8px }
+textarea{width:100%;min-height:260px;font-family:var(--hoard-font-mono,monospace);font-size:12px;padding:8px}
+.slot{display:grid;grid-template-columns:minmax(0,120px) minmax(0,1fr) 26px;gap:8px;align-items:center;margin:6px 0}
+#slot-filters { display:flex; flex-wrap:wrap; align-items:end; gap:8px 14px; margin-block:8px }
+#slot-filters .slot-search { display:grid; gap:4px; flex:1 1 11rem; min-inline-size:0 }
+.slot-search input { inline-size:100%; min-inline-size:0; padding:6px 8px }
+.slot-pending { display:flex; align-items:center; gap:6px; min-height:34px }
+#slot-count { flex-basis:100%; margin:0 }
+#slot-count:empty, .slot[hidden] { display:none }
+.slot label{color:var(--mu)}.slot .flag{text-align:center}
+.bad{color:var(--er)}.good{color:var(--ok)}.warn{color:var(--wa)}.muted{color:var(--mu)}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+table{border-collapse:collapse;width:100%}td,th{padding:5px 8px;border-bottom:1px solid var(--bd);text-align:left}th{color:var(--mu);font-weight:500}
+td.n{text-align:right;font-variant-numeric:tabular-nums}
+.pill{display:inline-block;padding:1px 8px;border-radius:99px;border:1px solid var(--bd);font-size:12px;margin-left:6px}
+.conf{border-left:1px solid var(--er);padding:6px 10px;margin:8px 0;background:var(--el);border-radius:0 6px 6px 0}
+details summary{cursor:pointer;color:var(--mu)}
+.card, #active-catalog, #saved-configurations { overflow-wrap:anywhere }
+.workshop-lot, .material-comparison { margin-block:14px }
+.workshop-lot form { display:flex; flex-wrap:wrap; align-items:end; gap:8px 14px; margin-block:8px }
+.workshop-lot label { display:grid; gap:4px; min-inline-size:0 }
+.workshop-lot :is(input, select) { padding:6px 8px; max-inline-size:100% }
+.workshop-lot label:has(select) { max-inline-size:min(100%, 28rem) }
+.workshop-lot [role="status"]:empty { display:none }
+.material-comparison label { display:grid; gap:4px; margin-block:8px; max-inline-size:34rem }
+.material-comparison [role="status"]:empty { display:none }
+.material-diff { overflow-x:auto; overflow-wrap:anywhere }
+.bom-scroll { overflow-x:auto }
+.bom-scroll table { min-width:440px }
+.bom-part-address { display:block; font-size:.8rem; margin-block:4px 2px; padding:4px 6px; min-block-size:32px; text-align:start }
+.material-address-status { overflow-wrap:anywhere; margin-block:6px }
+.material-address-status:empty { display:none }
+#saved-configurations { margin:0 20px 72px }
+#saved-configurations a { color:var(--ac) }
+#related-section { margin-top:18px }
+#related-shortcut:not([hidden]) { margin-bottom:12px }
+header nav { display:flex; flex-wrap:wrap; gap:4px 12px }
+header nav a { margin:0; padding-block:6px }
+:focus-visible { outline:2px solid var(--ac); outline-offset:2px }
+@media(max-width:600px){
+  header { gap:2px 12px; padding:8px 16px }
+  main { padding-inline:16px }
+  .slot { grid-template-columns:minmax(0,1fr) 26px }
+  .slot label { grid-column:1/-1 }
+  .bom-scroll table { min-width:0 }
+  .bom-scroll :is(th, td) { padding-inline:5px }
+  .bom-scroll :is(th, td):last-child {
+    position:sticky;
+    inset-inline-end:0;
+    background:var(--sf);
+    white-space:nowrap;
+  }
+}
+</style>
 </head>
-<body class="h">
-<div class="h-app configurator" id="shell" data-view="board">
-  <header class="h-barra h-arriba">
-    <button type="button" class="h-btn h-btn-0 only-narrow" data-panel="lateral" data-en="Choices">Elegir</button>
-    <i class="h-canal only-wide"></i><b class="only-wide">Dantzig</b>
-    <nav class="app-nav" aria-label="Módulos de Dantzig" data-en-label="Dantzig modules"><a href="/" data-app-page data-en="Planner">Planificador</a><a href="/configurator" data-app-page aria-current="page" data-en="Configurator">Configurador</a></nav>
-    <span class="h-crece"></span>
-    <details class="hang to-right" id="family-search"><summary class="key" data-en="Search in memory">Buscar en la memoria</summary><div class="h-suelto family-search"><form class="family-search-form">
+<body>
+<header><span class="brand">Dantzig's Hoard</span><nav><a href="/" data-app-page data-en="Planner">Planificador</a><a class="on" href="/configurator" data-app-page aria-current="page" data-en="Configurator">Configurador</a><a href="/docs">API</a><a id="language" href="?lang=en" lang="en">English</a></nav></header>
+<main>
+<section>
+  <h1 data-en="Configurator">Configurador</h1>
+      <details class="family-search" id="family-search">
+        <summary data-en="Search across the family">Buscar en la familia</summary>
+        <form class="family-search-form">
           <label><span data-en="Words to search">Palabras de búsqueda</span><input type="search" id="family-query"></label>
           <button type="submit" data-en="Search">Buscar</button>
         </form>
         <p id="family-search-state" role="status"></p>
         <ul id="family-search-results"></ul>
         <button type="button" id="family-search-more" hidden data-en="More results">Más resultados</button>
-      </div></details>
-    <a class="h-btn h-btn-0 only-wide" href="/docs">API</a>
-    <a class="h-btn h-btn-0 only-wide" id="language" href="?lang=en" lang="en">English</a>
-    <button type="button" class="h-btn h-btn-0 only-narrow" data-panel="inspector" data-en="Details">Ficha</button>
-  </header>
-  <aside class="h-lateral h-panel" aria-label="Elecciones" data-en-label="Selections">
-    <section>
-      <label class="h-dato" for="cat"><span data-en="Catalog">Catálogo</span><select id="cat"></select></label>
-      <label class="batch-size" id="batch-controls" inert><span data-en="Units per batch">Unidades del lote</span><input id="batch-size" type="number" min="1" step="1" value="1"></label>
-      <div id="slot-filters" inert>
-        <label class="slot-search"><span data-en="Find a position">Buscar posición</span><input id="slot-query" type="search"></label>
-        <label class="slot-pending"><input id="slot-pending" type="checkbox"><span data-en="Pending only">Solo pendientes</span></label>
-        <p id="slot-count" class="muted" role="status" tabindex="-1"></p>
-      </div>
-      <div id="slots" inert></div>
-      <div id="state" class="muted" role="status"></div>
-      <div class="row" id="catalog-checks" inert>
-        <button id="b-clear" data-en="Clear">Limpiar</button>
-        <button id="b-explain" data-en="Explain conflicts">¿Por qué no encaja?</button>
-        <button id="b-verify" data-en="Verify by enumeration">Comprobar por enumeración</button>
-      </div>
-      <details><summary data-en="Edit catalog (JSON)">Editar catálogo (JSON)</summary>
-        <textarea id="json" spellcheck="false" aria-label="Catálogo en JSON" data-en-label="Catalog JSON"></textarea>
-        <div class="row"><button id="b-save" data-en="Save as new catalog">Guardar como catálogo nuevo</button><span id="save-msg" class="muted" role="status"></span></div>
       </details>
-    </section>
-  </aside>
-  <main class="h-centro">
-    <div class="h-herr">
-      <h1 class="h-corta" id="active-catalog" tabindex="-1" data-en="Configurator">Configurador</h1>
-      <span class="h-crece"></span>
-      <div class="h-seg" id="views" role="group" aria-label="Qué se ve" data-en-label="What is shown"><button type="button" data-show="board" data-en="Options">Opciones</button><button type="button" data-show="result" data-en="Result">Resultado</button></div>
-      <div class="row" id="catalog-actions" inert>
-        <button id="b-repair" class="h-btn" data-en="Repair">Reparar</button>
-        <button id="b-complete" class="h-btn h-btn-1" data-en="Complete at lowest cost">Completar al menor precio</button>
-      </div>
+  <p class="visually-hidden" id="arrival-status" role="status"></p>
+  <div id="catalog-error" tabindex="-1" hidden>
+    <p id="catalog-error-message"></p>
+    <a id="back-to-list" href="#saved-configurations" data-en="Back to saved items">Volver a los elementos guardados</a>
+  </div>
+  <div class="card">
+    <label class="muted" for="cat"><span data-en="Catalog">Catálogo</span></label>
+    <select id="cat"></select>
+    <h2 id="active-catalog" tabindex="-1" hidden></h2>
+    <label class="batch-size" id="batch-controls" inert>
+      <span data-en="Units per batch">Unidades del lote</span>
+      <input id="batch-size" type="number" min="1" step="1" value="1">
+    </label>
+    <h2><span data-en="Selections">Elecciones</span></h2>
+    <div id="slot-filters" inert>
+    <label class="slot-search"><span data-en="Find a position">Buscar posición</span><input id="slot-query" type="search"></label>
+    <label class="slot-pending"><input id="slot-pending" type="checkbox"><span data-en="Pending only">Solo pendientes</span></label>
+    <p id="slot-count" class="muted" role="status" tabindex="-1"></p>
+  </div>
+  <div id="slots" inert></div>
+    <div id="state" class="muted" role="status"></div>
+    <div class="row" id="catalog-actions" inert>
+      <button class="primary" id="b-complete"><span data-en="Complete at lowest cost">Completar al menor precio</span></button>
+      <button id="b-repair"><span data-en="Repair">Reparar</span></button>
+      <button id="b-explain"><span data-en="Explain conflicts">¿Por qué no encaja?</span></button>
+      <button id="b-verify"><span data-en="Verify by enumeration">Comprobar por enumeración</span></button>
+      <button id="b-clear"><span data-en="Clear">Limpiar</span></button>
     </div>
-    <p class="visually-hidden" id="arrival-status" role="status"></p>
-    <div class="h-rueda" id="stage">
-      <div id="catalog-error" class="h-vacio" tabindex="-1" hidden><b id="catalog-error-message"></b><a id="back-to-list" href="#saved-configurations" data-en="Back to saved items">Volver a los elementos guardados</a></div>
-      <div data-pane="board"><table id="board"><thead><tr><th data-en="Position">Posición</th><th data-en="Options">Opciones</th></tr></thead><tbody></tbody></table></div>
-      <div data-pane="result" id="result-pane" hidden><div id="out" tabindex="-1" aria-live="polite"></div></div>
+  </div>
+  <details style="margin-top:14px"><summary><span data-en="Edit catalog (JSON)">Editar catálogo (JSON)</span></summary>
+    <div class="card" style="margin-top:8px">
+      <textarea id="json" spellcheck="false" aria-label="Catálogo en JSON" data-en-label="Catalog JSON"></textarea>
+      <div class="row"><button id="b-save"><span data-en="Save as new catalog">Guardar como catálogo nuevo</span></button><span id="save-msg" class="muted" role="status"></span></div>
     </div>
-  </main>
-  <aside class="h-inspector h-panel" aria-label="Ficha" data-en-label="Details">
-    <div class="h-rueda" id="side">
-      <section id="saved-configurations" tabindex="-1"><h2 data-en="Saved configurations">Configuraciones guardadas</h2><div id="config-history"></div></section>
-      <section id="record-side">
-        <div id="record-actions" class="actions" hidden></div>
-        <button id="related-shortcut" type="button" aria-controls="related-section" hidden>Relacionado</button>
-        <section id="related-section" tabindex="-1" hidden><hoard-related id="related" limit="6"></hoard-related><p id="related-waiting" class="muted" role="status"></p></section>
-      </section>
-    </div>
-  </aside>
-  <footer class="h-estado h-barra h-abajo"><span id="state-line"></span></footer>
-</div>
+  </details>
+</section>
+<section>
+  <div id="record-actions" class="row" hidden></div>
+  <button id="related-shortcut" type="button" aria-controls="related-section" hidden>Relacionado</button>
+  <div class="card" id="out" tabindex="-1" aria-live="polite">
+    <p class="muted" data-en="Choose your options. Incompatible options show ✕ and remain selectable so you can see why they conflict.">Elige opciones. Las incompatibles se marcan con ✕ y siguen seleccionables para ver por qué fallan.</p>
+  </div>
+  <section id="related-section" tabindex="-1" hidden>
+    <hoard-related id="related" limit="6"></hoard-related>
+    <p id="related-waiting" class="muted" role="status"></p>
+  </section>
+</section>
+</main>
+<section id="saved-configurations" tabindex="-1">
+  <h2 data-en="Saved configurations">Configuraciones guardadas</h2>
+  <div id="config-history"></div>
+</section>
 <script type="module" src="/static/configurator.js"></script>
 </body>
 </html>
