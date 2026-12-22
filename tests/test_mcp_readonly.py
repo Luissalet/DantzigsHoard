@@ -17,7 +17,7 @@ def anyio_backend():
 async def test_pure_tools_are_readonly_but_persisting_tools_are_not(tmp_path):
     data = tmp_path / 'data'
     params = StdioServerParameters(command=sys.executable,
-        args=['-m', 'dantzig.mcp_server'], env={**os.environ, 'DANTZIG_DATA': str(data)})
+        args=['-m', 'dantzig.mcp_server'], env={**os.environ, 'DANTZIG_DATA': str(data), 'HOARD_SKILLS': '0'})
     async with stdio_client(params) as (read, write):
         async with ClientSession(read, write) as session:
             await session.initialize()
