@@ -208,12 +208,22 @@ def plan_body(key: str) -> dict:
     return {name: value for name, value in record.items() if name not in ("id", "kind", "uri")}
 
 
+@contextmanager
+def alone():
+    """Read a plan and write it with nobody writing in between; inside another transaction it is that one."""
+    if _shared.get() is not None:
+        yield _shared.get()
+    else:
+        with sandbox() as db:
+            yield db
+
+
 def update_problem(key: str, problem: dict) -> dict:
     """Change a saved plan in place. The earlier version stays in ``plan_revisions``; runs keep their own input."""
-    before = plan_body(key)
     clean = Problem.model_validate(problem, context={"editable_lot": True}).model_dump()
-    if clean != Problem.model_validate(before, context={"editable_lot": True}).model_dump():
-        with connect() as db:
+    with alone() as db:
+        before = plan_body(key)
+        if clean != Problem.model_validate(before, context={"editable_lot": True}).model_dump():
             db.execute(REVISIONS)
             number = db.execute("SELECT COALESCE(MAX(n), 0) + 1 FROM plan_revisions WHERE record_id=?", (key,)).fetchone()[0]
             db.execute("INSERT INTO plan_revisions(record_id, n, body) VALUES(?,?,?)", (key, number, json.dumps(before, ensure_ascii=False)))
@@ -222,18 +232,19 @@ def update_problem(key: str, problem: dict) -> dict:
 
 
 def edit_plan(key: str, changes: dict | None = None, jobs: list[dict] | None = None, remove_jobs: list[str] | None = None) -> dict:
-    """Apply fields of the plan, jobs by id (new ids are added) and removals to a saved plan."""
-    draft = plan_body(key)
-    draft.update({name: value for name, value in (changes or {}).items() if name != "jobs"})
-    gone = set(remove_jobs or [])
-    current = {job["id"]: dict(job) for job in draft["jobs"] if job["id"] not in gone}
-    for job in current.values():
-        job["after"] = [parent for parent in job.get("after", []) if parent not in gone]
-    for job in jobs or []:
-        if not job.get("id"):
-            raise ValueError("Cada pedido necesita su identificador en «id».")
-        current[job["id"]] = {**current.get(job["id"], {}), **job}
-    return update_problem(key, {**draft, "jobs": list(current.values())})
+    """Apply fields of the plan, jobs by id (new ids are added) and removals to a saved plan. Several at once all stay."""
+    with alone():
+        draft = plan_body(key)
+        draft.update({name: value for name, value in (changes or {}).items() if name != "jobs"})
+        gone = set(remove_jobs or [])
+        current = {job["id"]: dict(job) for job in draft["jobs"] if job["id"] not in gone}
+        for job in current.values():
+            job["after"] = [parent for parent in job.get("after", []) if parent not in gone]
+        for job in jobs or []:
+            if not job.get("id"):
+                raise ValueError("Cada pedido necesita su identificador en «id».")
+            current[job["id"]] = {**current.get(job["id"], {}), **job}
+        return update_problem(key, {**draft, "jobs": list(current.values())})
 
 
 def plan_revisions(key: str) -> list[dict]:

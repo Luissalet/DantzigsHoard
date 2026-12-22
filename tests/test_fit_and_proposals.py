@@ -96,6 +96,15 @@ def test_a_removed_job_comes_back_with_what_waited_for_it(by_tool):
     assert undone["conflicts"] == [] and service.plan_body(plan["id"])["jobs"] == before
 
 
+def test_several_edits_at_once_all_stay():
+    from concurrent.futures import ThreadPoolExecutor
+    plan = service.save_problem(service.example())
+    with ThreadPoolExecutor(6) as pool:
+        list(pool.map(lambda job: service.edit_plan(plan["id"], jobs=[{"id": job, "due": 77}]), "ABCDEF"))
+    assert [job["due"] for job in service.plan_body(plan["id"])["jobs"]] == [77] * 6
+    assert len(service.plan_revisions(plan["id"])) == 6
+
+
 def test_a_removed_job_leaves_no_dangling_dependency():
     problem = service.example()
     problem["jobs"][1]["after"] = ["A"]
