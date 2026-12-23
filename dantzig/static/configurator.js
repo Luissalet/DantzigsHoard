@@ -102,6 +102,7 @@ async function loadHistory() {
       const link = row.appendChild(document.createElement("a"));
       link.href = `#/run/${entry.id}`;
       link.textContent = entry.name;
+      if (entry.uri) Object.assign(link.dataset, { hoardThing: entry.uri, hoardType: "table", hoardTitle: entry.name });
     }
     target.replaceChildren(list);
   } catch {

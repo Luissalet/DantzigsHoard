@@ -2691,6 +2691,7 @@ function drawHistory() {
   };
   target.replaceChildren(...items.map(item => {
     const row = node("div", undefined, "history-row");
+    if (item.uri && item.kind !== "export") Object.assign(row.dataset, { hoardThing: item.uri, hoardType: item.kind === "comparison" ? "data" : "task", hoardTitle: item.name });
     const label = node("div", item.name);
     const detail = item.received_lot ? tr("Lote recibido", "Received lot") : labels[item.kind];
     const date = item.requested_by ? tr("Fecha solicitada: ", "Requested date: ") + item.requested_by : item.created + " UTC";
