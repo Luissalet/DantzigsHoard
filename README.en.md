@@ -16,13 +16,13 @@ The planner checks every returned schedule independently of the solver. A saved 
 
 **Will I make it?**
 
-- `dantzig_fit_tasks` (in the app, New plan, From a list of tasks) takes tasks with a length and a date, as JSON or written by hand (`- Script (2 h) by Friday`), and the hours there are each day. It spreads long work over several days, orders it and answers in one sentence: whether everything fits and when it ends, or what is late, by how much and how many hours are missing. The plan is saved with its dates and exports as an ICS calendar.
+- `dantzig_fit_tasks` (in the app, See if a list of tasks fits, on the planner) takes tasks with a length and a date, as JSON or written by hand (`- Script (2 h) by Friday`), and the hours there are each day. It spreads long work over several days, orders it and answers in one sentence: whether everything fits and when it ends, or what is late, by how much and how many hours are missing. The plan is saved with its dates and exports as an ICS calendar.
 - In any app of the family, the question appears next to a thing that has tasks or deadlines.
 
 **Planner** (`/`)
 
 - A run shows the order drawn by resource, with readable lengths (10 h 35 min) or dates when the plan has opening hours. Pointing at a job keeps lit what it waits for and what waits for it. Hours when everything is closed take no room.
-- Save writes over the same plan and keeps the earlier version (`GET /api/problems/{id}/revisions`, Earlier versions). Save as new creates another.
+- Save changes to this plan writes over the open plan and keeps the earlier version, which can be restored under Earlier versions. Save problem creates another.
 - An agent can propose changes to a plan: each length, date or job shows in its cell and is kept or discarded on its own.
 
 - Open a saved run and select **Use as baseline**. Open a second run and select **Compare with baseline**. **Jobs finishing later** links both positions and shows closures, direct changes and waits for predecessors or a shared resource. The analysis applies to the recorded sequence and flags unexplained waits. Timing comparisons require verified feasible plans with matching units.

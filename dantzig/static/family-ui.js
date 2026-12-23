@@ -30,6 +30,7 @@ export function localize() {
     for (const element of document.querySelectorAll("[data-en]")) {
       element.textContent = element.dataset.en;
     }
+    for (const element of document.querySelectorAll("[data-en-placeholder]")) element.placeholder = element.dataset.enPlaceholder;
     for (const element of document.querySelectorAll("[data-en-label]")) {
       element.setAttribute("aria-label", element.dataset.enLabel);
     }

@@ -90,6 +90,13 @@ p {
   margin-top: 12px;
 }
 
+#task-form { display: grid; gap: 8px; margin-block: 12px; }
+#task-form textarea { inline-size: 100%; resize: vertical; }
+#task-form p:empty { display: none; }
+#task-form .actions { align-items: end; }
+#plan-versions .history-row { padding-block: 8px; }
+.fit-answer { font-size: 17px; font-weight: 600; color: var(--ink); }
+
 .title h1,
 .section-title h2,
 .history-row > div {
@@ -116,6 +123,7 @@ p {
 button,
 .file,
 select,
+textarea,
 input {
   font: inherit;
 }
@@ -146,6 +154,7 @@ button:disabled {
   background: var(--hoard-accent-strong);
   color: var(--hoard-accent-ink);
 }
+textarea,
 input,
 select {
   color: var(--ink);
@@ -391,6 +400,7 @@ tbody tr:last-child td {
   min-height: 24px;
   color: var(--green);
 }
+#task-error,
 #notice.error {
   color: var(--hoard-danger);
 }

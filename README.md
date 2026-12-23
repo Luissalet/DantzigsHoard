@@ -15,12 +15,12 @@ Cada solución se comprueba fuera del solver. Un plan guardado se cambia en su s
 ## Qué hace
 
 **¿Llego a tiempo?**
-- `dantzig_fit_tasks` (en la app, «Nuevo plan», «Desde una lista de tareas») toma tareas con su duración y su fecha, en JSON o escritas a mano (`- Guion (2 h) para el viernes`), y las horas que hay al día. Reparte el trabajo largo en varios días, lo ordena y contesta en una frase: si se llega a todo y cuándo se acaba, o qué se pasa, cuánto y cuántas horas faltan. El plan queda guardado con sus fechas y sale como calendario ICS.
+- `dantzig_fit_tasks` (en la app, «Ver si llego a una lista de tareas», en el planificador) toma tareas con su duración y su fecha, en JSON o escritas a mano (`- Guion (2 h) para el viernes`), y las horas que hay al día. Reparte el trabajo largo en varios días, lo ordena y contesta en una frase: si se llega a todo y cuándo se acaba, o qué se pasa, cuánto y cuántas horas faltan. El plan queda guardado con sus fechas y sale como calendario ICS.
 - Desde cualquier app de la familia, la pregunta aparece junto a la cosa que tiene tareas o plazos.
 
 **Planificador**
 - La pantalla de un cálculo enseña el orden dibujado por recurso, con horas legibles («10 h 35 min») o fechas si el plan tiene horario. Al apuntar a un pedido se quedan encendidos los que espera y los que lo esperan. Las horas en las que todo está cerrado no ocupan sitio.
-- «Guardar» escribe sobre el mismo plan y conserva la versión anterior (`GET /api/problems/{id}/revisions`, «Versiones anteriores»); «Guardar como nuevo» crea otro.
+- «Guardar cambios en este plan» escribe sobre el plan abierto y conserva la versión anterior, que se recupera en «Versiones anteriores»; «Guardar problema» crea otro.
 - Un agente puede proponer cambios en un plan: cada duración, fecha o pedido se ve en su celda y se conserva o se descarta por separado.
 - Para comparar dos cálculos guardados, abre el primero y pulsa **Usar como base**. Abre el segundo y pulsa **Comparar con la base**. **Pedidos que terminan más tarde** enlaza las dos posiciones y muestra cierres, cambios directos y esperas por dependencia o recurso compartido. El análisis se limita al orden elegido y señala la espera sin explicar. Solo se comparan tiempos entre planes factibles verificados con la misma unidad.
 - Asigna cada trabajo a exactamente un recurso compatible, sin interrupciones, con tiempos enteros, disponibilidad, precedencias, fechas de liberación, fechas deseadas con retraso ponderado, fechas límite obligatorias y separación mínima entre trabajos consecutivos de familias distintas.

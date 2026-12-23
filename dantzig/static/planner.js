@@ -225,7 +225,10 @@ duplicateApply.onclick = async () => {
       return;
     }
     duplicatePanel.open = false;
+    const plan = editing;
     install(result.draft);
+    editing = plan;
+    showPlanTools();
     showJobCard(firstCopy);
     moveTo($("jobs").tBodies[0].rows[firstCopy].querySelector("input"));
     message(tr("Copias añadidas: ", "Copies added: ") + result.added.length + ".");
@@ -1328,8 +1331,103 @@ function render(lotReview = null) {
   showJobCard(selected);
   renderDuplicateList();
 }
+// The saved plan being edited. It stays through edits of the draft, so they can be kept on top of it.
+let editing = null;
+function showPlanTools() {
+  $("save-over").hidden = !editing;
+  $("plan-versions").hidden = !editing;
+  if (editing && $("plan-versions").open) listVersions();
+}
+async function listVersions() {
+  const plan = editing, list = $("plan-versions-list"), status = $("plan-versions-state");
+  if (!plan) return;
+  try {
+    const found = await api(`/api/problems/${plan}/revisions`);
+    if (plan !== editing) return;
+    status.textContent = found.length ? "" : tr("Este plan no ha cambiado desde que se guardó.", "This plan has not changed since it was saved.");
+    list.replaceChildren(...found.map(version => {
+      const row = node("div", undefined, "history-row");
+      const when = new Intl.DateTimeFormat(lang, { dateStyle: "medium", timeStyle: "short" }).format(new Date(version.saved.replace(" ", "T") + "Z"));
+      const label = node("div", when);
+      label.append(node("small", version.jobs + " " + tr(version.jobs === 1 ? "pedido" : "pedidos", version.jobs === 1 ? "job" : "jobs")));
+      const back = node("button", tr("Recuperar", "Restore"));
+      back.type = "button";
+      back.setAttribute("aria-label", back.textContent + " · " + when);
+      back.onclick = async () => {
+        back.disabled = true;
+        try {
+          await api(`/api/problems/${plan}/revisions/${version.n}/restore`, {});
+          await openRecord(plan);
+          await history();
+          listVersions();
+          message(tr("Versión recuperada. La anterior también se conserva.", "Version restored. The one before is kept too."));
+        } catch (error) {
+          back.disabled = false;
+          message(error.message, true);
+        }
+      };
+      row.append(label, back);
+      return row;
+    }));
+  } catch (error) {
+    if (plan === editing) status.textContent = error.message;
+  }
+}
+$("plan-versions").ontoggle = () => { if ($("plan-versions").open) listVersions(); };
+$("save-over").onclick = async () => {
+  if (busy || !editing || !formValid()) return;
+  const plan = editing;
+  setBusy(true);
+  try {
+    const version = epoch;
+    const response = await fetch(`/api/problems/${plan}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(problem) });
+    const saved = await response.json().catch(() => ({}));
+    if (!response.ok) throw Error(typeof saved.detail === "string" ? saved.detail : tr("No se pudo guardar", "Could not save"));
+    if (version === epoch) setRecord({ ...saved, kind: "problem" });
+    await history();
+    message(tr("Guardado. La versión anterior se conserva.", "Saved. The earlier version is kept."));
+  } catch (error) {
+    message(error.message, true);
+  } finally {
+    setBusy(false);
+  }
+};
+$("task-form").onsubmit = async event => {
+  event.preventDefault();
+  const button = event.submitter;
+  button.disabled = true;
+  $("task-error").textContent = "";
+  message(tr("Calculando plan…", "Calculating plan…"));
+  try {
+    const answer = await api("/api/fit", { tasks: $("task-text").value, name: $("task-name").value.trim() || null, hours_per_day: Number($("task-hours").value) });
+    $("task-list").open = false;
+    await openRecord(answer.run_id);
+    await history();
+  } catch (error) {
+    message("");
+    $("task-error").textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+};
+function fitReview(run) {
+  const block = node("div", undefined, "fit-review");
+  block.append(node("p", run.fit.answer.text[lang], "fit-answer"));
+  const facts = node("p", undefined, "summary");
+  facts.append(...run.fit.answer.facts.map(fact => node("span", fact.label[lang] + ": " + fact.value)));
+  block.append(facts);
+  const late = run.fit.tasks.filter(task => task.late_minutes);
+  if (late.length) {
+    const list = node("ul");
+    list.append(...late.map(task => node("li", task.title + ": " + task.late_minutes + tr(" min tarde", " min late"))));
+    block.append(list);
+  }
+  return block;
+}
 function install(value, { keepAddress = false, lotReview = null } = {}) {
   problem = structuredClone(value);
+  editing = null;
+  showPlanTools();
   epoch++;
   runs = [];
   $("results").hidden = true;
@@ -1358,7 +1456,7 @@ function formValid() {
 }
 function setBusy(value) {
   busy = value;
-  for (const id of ["compare", "save", "example", "import"])
+  for (const id of ["compare", "save", "save-over", "example", "import"])
     $(id).disabled = value;
   $("planner").querySelector("[type=submit]").disabled = value;
 }
@@ -2012,6 +2110,7 @@ function drawPlan(run, heading) {
         : tr("Prioridad: tiempo total", "Priority: total time")),
     ),
   );
+  if (run.fit) section.append(fitReview(run));
   section.append(node("p", labels[r.status] || r.status, "status"));
   if (run.deadline_review) section.append(deadlineReview(run));
   if (run.shared_workshop) section.append(sharedWorkshopSummary(run));
@@ -2699,6 +2798,8 @@ function setRecord(record, syncHash = true, { job, material } = {}) {
   const defaultTitle = tr("Plan de trabajo", "Work plan");
   $("plan-heading").textContent = kind === "problem" ? record.name : defaultTitle;
   $("results-heading").textContent = ["run", "comparison"].includes(kind) ? record.name : tr("Resultado", "Result");
+  if (kind === "problem" && !problem?.lot) editing = record.id;
+  showPlanTools();
   setRecordActions(record?.uri, { memory: kind !== "export", plan: kind === "problem" || kind === "run" });
   setRelated(kind === "export" ? null : record?.uri, record?.name);
   showLatestLotResults(record);
