@@ -19,6 +19,31 @@ const labels = {
   infeasible: tr("Sin plan posible", "No feasible plan"),
   unknown: tr("Búsqueda inconclusa", "Inconclusive search"),
 };
+const UNIT_MINUTES = { min: 1, minuto: 1, minutos: 1, minute: 1, minutes: 1, m: 1, h: 60, hora: 60, horas: 60, hour: 60, hours: 60, d: 1440, dia: 1440, dias: 1440, day: 1440, days: 1440 };
+const minutesOf = unit => UNIT_MINUTES[searchText(String(unit)).trim()];
+// «635 minutos» reads as «10 h 35 min»; units that are not time stay as they are.
+function span(value, unit) {
+  const step = minutesOf(unit);
+  if (value == null) return "—";
+  if (!step || !Number.isFinite(value)) return `${value} ${unit}`;
+  let left = Math.abs(value * step);
+  if (!left) return "0 min";
+  const parts = [];
+  for (const [size, name] of [[1440, "d"], [60, "h"], [1, "min"]]) {
+    const count = size === 1 ? left : Math.floor(left / size);
+    left -= count * size;
+    if (count) parts.push(`${count} ${name}`);
+  }
+  return (value < 0 ? "−" : "") + parts.join(" ");
+}
+// With a calendar, an instant is a date; without one, the time since the start.
+function instant(plan, value, unit = plan.unit) {
+  const step = minutesOf(unit);
+  if (value == null) return "—";
+  if (!plan.calendar?.start || !step) return span(value, unit);
+  return new Intl.DateTimeFormat(lang, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
+    .format(new Date(new Date(plan.calendar.start).getTime() + value * step * 60000));
+}
 let problem,
   epoch = 0,
   runs = [],
@@ -1419,7 +1444,7 @@ function fitReview(run) {
   const late = run.fit.tasks.filter(task => task.late_minutes);
   if (late.length) {
     const list = node("ul");
-    list.append(...late.map(task => node("li", task.title + ": " + task.late_minutes + tr(" min tarde", " min late"))));
+    list.append(...late.map(task => node("li", task.title + ": " + span(task.late_minutes, "min") + tr(" tarde", " late"))));
     block.append(list);
   }
   return block;
@@ -1486,7 +1511,7 @@ function drawCapacity(result, showSequence) {
   for (const entry of resources) {
     const item = node("li");
     const amount = entry.available
-      ? entry.work + " / " + entry.available + " " + result.unit + " (" + percent.format(entry.work / entry.available) + ")"
+      ? span(entry.work, result.unit) + tr(" de ", " of ") + span(entry.available, result.unit) + " (" + percent.format(entry.work / entry.available) + ")"
       : tr("Sin capacidad disponible", "No available capacity");
     const shortcut = node("button", entry.resource);
     shortcut.type = "button";
@@ -2099,8 +2124,46 @@ function sharedWorkshopProjects(run, endpoint = "projects") {
   return panel;
 }
 
+function niceStep(total, unit) {
+  const minutes = minutesOf(unit) || 1;
+  const steps = minutesOf(unit) ? [5, 10, 15, 30, 60, 120, 180, 240, 360, 480, 720, 1440, 2880, 7200, 10080, 20160, 43200].map(step => step / minutes) : [];
+  return steps.find(step => step >= 1 && total / step <= 9) || Math.max(1, 10 ** Math.floor(Math.log10(total / 2)) * (total / 10 ** Math.floor(Math.log10(total / 2)) > 9 ? 5 : 1));
+}
+// Hours when everything is closed take no room, so two hours of work a day still read as work.
+function timeScale(run) {
+  const r = run.result, plan = run.problem, end = r.makespan;
+  let shut = plan.resources.map(name => windows(r.closed_periods || plan.unavailability, name))
+    .reduce((left, right) => left.flatMap(a => right.map(b => ({ start: Math.max(a.start, b.start), end: Math.min(a.end, b.end) })).filter(gap => gap.start < gap.end)))
+    .map(gap => ({ start: gap.start, end: Math.min(gap.end, end) })).filter(gap => gap.start < gap.end);
+  const lost = shut.reduce((sum, gap) => sum + gap.end - gap.start, 0);
+  if (lost < end * .3) shut = [];
+  const total = end - (shut.length ? lost : 0) || 1;
+  const at = value => `${100 * (value - shut.reduce((sum, gap) => sum + Math.max(0, Math.min(value, gap.end) - gap.start), 0)) / total}%`;
+  const start = plan.calendar?.start ? new Date(plan.calendar.start) : null;
+  const minutes = minutesOf(r.unit);
+  const marks = [];
+  if (start && minutes) {
+    const day = new Intl.DateTimeFormat(lang, { weekday: "short", day: "numeric" }), hour = new Intl.DateTimeFormat(lang, { hour: "2-digit", minute: "2-digit" });
+    const when = value => new Date(start.getTime() + value * minutes * 60000);
+    const short = end * minutes < 2160;
+    const step = short ? niceStep(end, r.unit) : 1440 / minutes;
+    const midnight = short ? 0 : (1440 - start.getHours() * 60 - start.getMinutes()) / minutes;
+    marks.push([shut[0]?.start === 0 ? shut[0].end : 0, short ? hour.format(start) : day.format(start)]);
+    for (let value = midnight || step; value < end; value += step) {
+      const gap = shut.find(gap => gap.start <= value && value < gap.end);
+      const place = gap ? gap.end : value;
+      if (place < end) marks.push([place, short ? hour.format(when(value)) : day.format(when(value))]);
+    }
+  } else {
+    const step = niceStep(end, r.unit);
+    for (let value = 0; value <= end; value += step) marks.push([value, value ? span(value, r.unit) : "0"]);
+  }
+  return { at, marks };
+}
 function drawPlan(run, heading) {
   const r = run.result;
+  const moment = value => instant(run.problem, value, r.unit);
+  const between = (from, to) => `${moment(from)} – ${moment(to)}`;
   const section = node("article", undefined, "plan");
   section.append(
     node(
@@ -2125,30 +2188,41 @@ function drawPlan(run, heading) {
   }
   const summary = node("p", undefined, "summary");
   summary.append(
-    node("span", tr(`Retraso ponderado: ${r.weighted_tardiness} ${r.unit}`, `Weighted lateness: ${r.weighted_tardiness} ${r.unit}`)),
-    node("span", tr(`Finalización: ${r.makespan} ${r.unit}`, `Completion: ${r.makespan} ${r.unit}`)),
+    node("span", tr(`Retraso ponderado: ${span(r.weighted_tardiness, r.unit)}`, `Weighted lateness: ${span(r.weighted_tardiness, r.unit)}`)),
+    node("span", tr(`Finalización: ${moment(r.makespan)}`, `Completion: ${moment(r.makespan)}`)),
     node("span", r.verified ? tr("Restricciones comprobadas", "Constraints verified") : tr("Sin comprobación", "Not verified")),
   );
   section.append(summary);
   section.append(replanControls(run));
   const timeline = node("div", undefined, "timeline");
   timeline.setAttribute("aria-label", tr("Cronograma por recurso", "Resource timeline"));
+  const { at, marks } = timeScale(run);
   const ticks = node("div", undefined, "ticks");
-  for (let i = 0; i <= 4; i++)
-    ticks.append(node("span", String(Math.round((i * r.makespan) / 4))));
+  let previous = -1;
+  for (const [value, label] of marks) {
+    const place = parseFloat(at(value));
+    if (previous >= 0 && place - previous < 9) continue;
+    previous = place;
+    const mark = node("span", label);
+    mark.style.left = at(value);
+    if (place > 94) mark.className = "last";
+    ticks.append(mark);
+  }
   timeline.append(ticks);
+  const jobs = new Map(run.problem.jobs.map(job => [job.id, job]));
   const bars = new Map();
+  const wide = (from, to) => parseFloat(at(to)) - parseFloat(at(from)) + "%";
   for (const resource of run.problem.resources) {
     const lane = node("div", undefined, "lane");
     lane.append(node("span", resource));
     const track = node("div", undefined, "track");
     for (const period of windows(r.closed_periods || run.problem.unavailability, resource)) {
       const end = Math.min(period.end, r.makespan);
-      if (period.start >= end) continue;
+      if (period.start >= end || parseFloat(wide(period.start, end)) < .05) continue;
       const block = node("span", undefined, "unavailable");
-      block.style.left = `${(100 * period.start) / r.makespan}%`;
-      block.style.width = `${(100 * (end - period.start)) / r.makespan}%`;
-      block.title = tr(`Sin disponibilidad: ${period.start}–${period.end} ${r.unit}`, `Unavailable: ${period.start}–${period.end} ${r.unit}`);
+      block.style.left = at(period.start);
+      block.style.width = wide(period.start, end);
+      block.title = tr("Sin disponibilidad: ", "Unavailable: ") + between(period.start, period.end);
       track.append(block);
     }
     for (const row of r.schedule
@@ -2156,30 +2230,42 @@ function drawPlan(run, heading) {
       .sort((a, b) => a.start - b.start)) {
       if (row.setup) {
         const setup = node("span", undefined, "setup");
-        setup.style.left = `${(100 * row.setup.start) / r.makespan}%`;
-        setup.style.width = `${(100 * (row.setup.end - row.setup.start)) / r.makespan}%`;
-        setup.title = tr(`Preparación de ${row.job}: ${row.setup.start}–${row.setup.end} ${r.unit}`, `Setup for ${row.job}: ${row.setup.start}–${row.setup.end} ${r.unit}`);
+        setup.style.left = at(row.setup.start);
+        setup.style.width = wide(row.setup.start, row.setup.end);
+        setup.title = tr(`Preparación de ${row.job}: `, `Setup for ${row.job}: `) + between(row.setup.start, row.setup.end);
         track.append(setup);
       }
+      const job = jobs.get(row.job);
       const bar = node("button", row.job, "bar");
       bar.type = "button";
       bar.setAttribute("aria-label", tr("Ver pedido ", "Show job ") + row.job);
+      if (job.due != null && row.end > job.due) bar.classList.add("late");
       bars.set(row.job, bar);
-      bar.style.left = `${(100 * row.start) / r.makespan}%`;
-      bar.style.width = `${(100 * (row.end - row.start)) / r.makespan}%`;
-      bar.title = `${row.job}: ${row.start}–${row.end} ${r.unit}`;
+      bar.style.left = at(row.start);
+      bar.style.width = wide(row.start, row.end);
+      bar.title = `${row.job}: ${between(row.start, row.end)}` + (job.due != null ? `\n${tr("Entrega", "Due")}: ${moment(job.due)}` : "") + (job.family ? `\n${job.family}` : "");
       track.append(bar);
     }
     lane.append(track);
     timeline.append(lane);
   }
+  // Pointing at a job leaves lit what it waits for and what waits for it.
+  function trace(id) {
+    const kin = new Set(id == null ? [] : [...jobs.get(id).after || [], ...run.problem.jobs.filter(job => job.after?.includes(id)).map(job => job.id)]);
+    for (const [key, bar] of bars) bar.classList.toggle("kin", kin.has(key) || key === id);
+    timeline.classList.toggle("tracing", kin.size > 0);
+  }
+  for (const [id, bar] of bars) {
+    bar.onpointerenter = bar.onfocus = () => trace(id);
+    bar.onpointerleave = bar.onblur = () => trace(null);
+  }
   section.append(timeline);
   const calendarText = node("ul", undefined, "calendar-summary");
   for (const resource of run.problem.resources)
     for (const period of windows(r.closed_periods || run.problem.unavailability, resource))
-      calendarText.append(node("li", tr(`${resource}: sin disponibilidad ${period.start}–${period.end} ${r.unit}`, `${resource}: unavailable ${period.start}–${period.end} ${r.unit}`)));
+      calendarText.append(node("li", tr(`${resource}: sin disponibilidad ${between(period.start, period.end)}`, `${resource}: unavailable ${between(period.start, period.end)}`)));
   for (const row of r.schedule.filter(item => item.setup))
-    calendarText.append(node("li", tr(`Preparación de ${row.job} en ${row.resource}: ${row.setup.start}–${row.setup.end} ${r.unit}`, `Setup for ${row.job} on ${row.resource}: ${row.setup.start}–${row.setup.end} ${r.unit}`)));
+    calendarText.append(node("li", tr(`Preparación de ${row.job} en ${row.resource}: ${between(row.setup.start, row.setup.end)}`, `Setup for ${row.job} on ${row.resource}: ${between(row.setup.start, row.setup.end)}`)));
   for (const pool of r.summary?.shared || []) {
     const used = pool.available ? Math.round((100 * pool.work) / pool.available) : 0;
     calendarText.append(node("li", tr(`${pool.id}: ocupación ${used} %, como mucho ${pool.peak} de ${pool.capacity} a la vez`, `${pool.id}: ${used}% busy, at most ${pool.peak} of ${pool.capacity} at once`)));
@@ -2213,9 +2299,9 @@ function drawPlan(run, heading) {
     for (const v of [
       row.job,
       row.resource,
-      row.start,
-      row.end,
-      delay ?? "—",
+      moment(row.start),
+      moment(row.end),
+      due == null ? "—" : delay ? span(delay, r.unit) : tr("A tiempo", "On time"),
     ])
       tableRow.append(node("td", String(v)));
     const pin = node("button", pinLabel);
@@ -2804,8 +2890,11 @@ function setRecord(record, syncHash = true, { job, material } = {}) {
   setRecordActions(record?.uri, { memory: kind !== "export", plan: kind === "problem" || kind === "run" });
   setRelated(kind === "export" ? null : record?.uri, record?.name);
   showLatestLotResults(record);
+  if (kind === "problem") $("plan-proposal").setAttribute("uri", record.uri);
+  else $("plan-proposal").removeAttribute("uri");
 }
 
+document.addEventListener("hoard-proposal-applied", () => { const id = $("plan-proposal").getAttribute("uri")?.split("/").at(-1); if (id) void openRecord(id); });
 window.addEventListener("hashchange", () => {
   const route = routeRecord();
   if (route && location.hash !== current) openRecord(route.id, route.type, route);

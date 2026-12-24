@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="/static/planner.css" />
     <link rel="stylesheet" href="/static/family.css" />
     <script type="module" src="/static/planner.js"></script>
+    <script type="module" src="/api/family/proposals.js"></script>
   </head>
   <body>
     <header>
@@ -195,6 +196,7 @@
           </form>
         </details>
       </section>
+      <hoard-proposal id="plan-proposal"></hoard-proposal>
       <form id="planner" hidden>
         <div class="fields">
           <label><span data-en="Plan name">Nombre del plan</span><input id="name" required /></label
